@@ -1,0 +1,4 @@
+# Identité officielle — v1.2
+Nom : Allure Construction. Slogan : **Planifier. Calculer. Construire.**
+Logo : assets/branding/logo-original.png, fourni par le propriétaire, conservé octet pour octet (228 × 228, carré 1:1). Interdiction de redessiner, étirer, recadrer ou modifier ses proportions. Texte à l'extérieur du logo. Palette indicative : #16283B, #FFB347, #FFFFFF. Préparer les ressources natives Android/iOS à partir de l'original, sans déformer le motif; contrôler les masques système et les exigences des stores. L'original est de faible résolution : les agrandissements ne créent pas de détails. Nom commercial et identifiants de publication à vérifier avant diffusion.
+Modules : Allure Scan, Allure Plan, Allure Engine, Allure 3D, Allure Budget, Allure Chantier, Allure Design et Allure AI.
