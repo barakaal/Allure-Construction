@@ -1,0 +1,221 @@
+import 'package:meta/meta.dart';
+import 'package:rational/rational.dart';
+
+import 'calculator.dart';
+import 'catalog.dart';
+import 'estimate.dart';
+import 'framing.dart';
+import 'framing_estimate.dart';
+import 'plan.dart';
+import 'quantity.dart';
+import 'text.dart';
+
+/// Surfaces et longueurs d'une pièce, mesurées à l'intérieur des murs.
+@immutable
+class RoomTakeoff {
+  const RoomTakeoff({
+    required this.floorArea,
+    required this.perimeter,
+    required this.wallGrossArea,
+    required this.wallOpeningArea,
+    required this.floorOpeningWidth,
+  });
+
+  factory RoomTakeoff.of(Plan plan, Room room) {
+    final inside = plan.interior(room);
+    var openings = Rational.zero, widths = Rational.zero;
+    for (final f in inside.faces) {
+      for (final o in plan.openingsOf(f.wallId)) {
+        openings += o.area;
+        if (o.sill == Rational.zero) widths += o.width;
+      }
+    }
+    final p = inside.perimeter;
+    return RoomTakeoff(
+      floorArea: Quantity(inside.area, Dimension.area),
+      perimeter: Quantity(p, Dimension.linear),
+      wallGrossArea: Quantity(p * room.ceilingHeight, Dimension.area),
+      wallOpeningArea: Quantity(openings, Dimension.area),
+      floorOpeningWidth: Quantity(widths, Dimension.linear),
+    );
+  }
+
+  final Quantity floorArea,
+      perimeter,
+      wallGrossArea,
+      wallOpeningArea,
+      floorOpeningWidth;
+
+  Quantity get wallNetArea => wallGrossArea - wallOpeningArea;
+  Quantity get baseboard => perimeter - floorOpeningWidth;
+
+  RoomTakeoff operator +(RoomTakeoff o) => RoomTakeoff(
+    floorArea: floorArea + o.floorArea,
+    perimeter: perimeter + o.perimeter,
+    wallGrossArea: wallGrossArea + o.wallGrossArea,
+    wallOpeningArea: wallOpeningArea + o.wallOpeningArea,
+    floorOpeningWidth: floorOpeningWidth + o.floorOpeningWidth,
+  );
+
+  Quantity operator [](PlanMeasure m) => switch (m) {
+    PlanMeasure.floorArea => floorArea,
+    PlanMeasure.perimeter => perimeter,
+    PlanMeasure.wallGrossArea => wallGrossArea,
+    PlanMeasure.wallOpeningArea => wallOpeningArea,
+    PlanMeasure.floorOpeningWidth => floorOpeningWidth,
+  };
+}
+
+/// Calculateurs qui lisent directement les murs et ouvertures du plan.
+const _structural = {'wall_framing', 'casing'};
+
+bool supportsPlan(Calculator c) => c.planBound || _structural.contains(c.id);
+
+/// Paramètres restant à saisir lorsque le plan fournit les autres.
+List<ParamSpec> planParams(Calculator c) => switch (c.id) {
+  'wall_framing' => framingCommonParams,
+  'casing' => casingCommonParams,
+  _ => [
+    for (final p in c.params)
+      if (p.plan == null) p,
+  ],
+};
+
+/// Calcule [c] à partir du plan, pour les pièces choisies.
+///
+/// Les faces sont comptées par pièce (un mur mitoyen a deux faces à peindre);
+/// l'ossature et les portes sont comptées une seule fois par mur.
+EstimateResult runOnPlan(
+  Calculator c,
+  Plan plan,
+  Iterable<String> roomIds,
+  Map<String, Object?> values,
+) {
+  final rooms = [
+    for (final id in {...roomIds})
+      plan.rooms[id] ??
+          (throw planError(
+            'unknown_room',
+            'Pièce introuvable : $id.',
+            'Room not found: $id.',
+          )),
+  ];
+  if (rooms.isEmpty) {
+    throw planError(
+      'no_room',
+      'Aucune pièce sélectionnée.',
+      'No room selected.',
+    );
+  }
+  final drafts = [
+    if (rooms.any((r) => r.status == RoomStatus.draft))
+      const Bi(
+        'BROUILLON : au moins une pièce provient d’un relevé non confirmé.',
+        'DRAFT: at least one room comes from an unconfirmed survey.',
+      ),
+  ];
+  if (!_structural.contains(c.id)) {
+    final total = rooms
+        .map((r) => RoomTakeoff.of(plan, r))
+        .reduce((a, b) => a + b);
+    final r = c.run({
+      ...values,
+      for (final p in c.params)
+        if (p.plan != null) p.key: total[p.plan!],
+    });
+    return EstimateResult(
+      calculatorId: r.calculatorId,
+      version: r.version,
+      inputs: r.inputs,
+      lines: r.lines,
+      warnings: [...drafts, ...r.warnings],
+      status: r.status,
+    );
+  }
+
+  final p = Params.validate(planParams(c), values);
+  final walls = {
+    for (final r in rooms)
+      for (final w in plan.wallsOf(r)) w.id: w,
+  };
+  final Computed out;
+  if (c.id == 'casing') {
+    final seen = <String>{};
+    out = casingLines([
+      for (final r in rooms)
+        for (final w in plan.wallsOf(r))
+          for (final o in plan.openingsOf(w.id))
+            // Fenêtre : une seule face intérieure. Porte : une par pièce
+            // choisie, l'autre face appartenant à la pièce voisine.
+            if (o.kind != OpeningKind.window || seen.add(o.id))
+              (_len(o.width), _len(o.height), o.kind == OpeningKind.window),
+    ], p);
+  } else {
+    final framed = <WallFraming>[];
+    var bearing = p.flag('loadBearing');
+    Quantity? tallest;
+    for (final w in walls.values) {
+      bearing = bearing || w.loadBearing;
+      final h = _len(w.height);
+      if (tallest == null || h > tallest) tallest = h;
+      framed.add(
+        frameWallWith(
+          p,
+          length: _len(plan.wallLength(w)),
+          height: h,
+          openings: [
+            for (final o in plan.openingsOf(w.id))
+              FramingOpening(
+                offset: _len(o.offset),
+                width: _len(o.width),
+                height: _len(o.height),
+                sill: _len(o.sill),
+              ),
+          ],
+        ),
+      );
+    }
+    final ends = {
+      for (final w in walls.values) ...[w.a, w.b],
+    };
+    final corners = ends.where(plan.isJunction).length;
+    final c0 = framingLines(
+      framed,
+      corners * p.count('studsPerCorner'),
+      studLengthFor(p, tallest!),
+      p,
+    );
+    out = Computed(
+      c0.lines,
+      warnings: [
+        ...c0.warnings,
+        const Bi(
+          'Longueurs prises à l’axe des murs; ouvertures du plan utilisées comme ouvertures brutes.',
+          'Lengths taken along wall axes; plan openings used as rough openings.',
+        ),
+        if (bearing && !p.flag('loadBearing'))
+          const Bi(
+            'Au moins un mur est marqué porteur : à valider selon un plan approuvé.',
+            'At least one wall is marked load-bearing: validate against an approved plan.',
+          ),
+      ],
+    );
+  }
+  return EstimateResult(
+    calculatorId: c.id,
+    version: c.version,
+    inputs: {
+      ...p.toJson(),
+      'walls': [for (final w in walls.values) w.id],
+    },
+    lines: out.lines,
+    warnings: [
+      ...drafts,
+      ...out.warnings,
+      if (c.status == ResultStatus.nonCertified) Calculator.nonCertifiedWarning,
+    ],
+    status: c.status,
+  );
+}
+
+Quantity _len(Rational r) => Quantity(r, Dimension.linear);
