@@ -38,3 +38,11 @@ jobs:
           java-version: '17'
       - *flutter
       - run: flutter build apk --debug
+  ios:
+    # Gratuit tant que le dépôt est public; à revoir s'il devient privé.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - *flutter
+      - run: flutter build ios --debug --no-codesign
