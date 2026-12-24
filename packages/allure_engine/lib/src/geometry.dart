@@ -28,6 +28,7 @@ class Pt {
 
   /// Normale à gauche (intérieur d'un polygone antihoraire).
   Pt get left => Pt(-y, x);
+  Pt operator -() => Pt(-x, -y);
 
   Map<String, Object?> toJson() => {
     'x': encodeRational(x),

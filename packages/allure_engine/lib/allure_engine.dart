@@ -8,11 +8,15 @@ export 'src/catalog.dart';
 export 'src/cutting.dart';
 export 'src/estimate.dart';
 export 'src/framing.dart';
+export 'src/framing_estimate.dart'
+    show framingCommonParams, framingSections, studThickness;
 export 'src/geometry.dart';
 export 'src/history.dart';
+export 'src/mesh.dart';
 export 'src/numeric.dart';
 export 'src/parse.dart';
 export 'src/plan.dart';
 export 'src/quantity.dart';
+export 'src/survey.dart';
 export 'src/takeoff.dart';
 export 'src/text.dart';

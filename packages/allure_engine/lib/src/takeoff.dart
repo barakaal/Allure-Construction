@@ -158,22 +158,7 @@ EstimateResult runOnPlan(
       bearing = bearing || w.loadBearing;
       final h = _len(w.height);
       if (tallest == null || h > tallest) tallest = h;
-      framed.add(
-        frameWallWith(
-          p,
-          length: _len(plan.wallLength(w)),
-          height: h,
-          openings: [
-            for (final o in plan.openingsOf(w.id))
-              FramingOpening(
-                offset: _len(o.offset),
-                width: _len(o.width),
-                height: _len(o.height),
-                sill: _len(o.sill),
-              ),
-          ],
-        ),
-      );
+      framed.add(framePlanWall(plan, w, p));
     }
     final ends = {
       for (final w in walls.values) ...[w.a, w.b],
@@ -217,5 +202,22 @@ EstimateResult runOnPlan(
     status: c.status,
   );
 }
+
+/// Ossature d'un mur du plan selon des paramètres déjà validés; partagée par
+/// le calcul des matériaux et la vue 3D.
+WallFraming framePlanWall(Plan plan, Wall w, Params p) => frameWallWith(
+  p,
+  length: _len(plan.wallLength(w)),
+  height: _len(w.height),
+  openings: [
+    for (final o in plan.openingsOf(w.id))
+      FramingOpening(
+        offset: _len(o.offset),
+        width: _len(o.width),
+        height: _len(o.height),
+        sill: _len(o.sill),
+      ),
+  ],
+);
 
 Quantity _len(Rational r) => Quantity(r, Dimension.linear);
