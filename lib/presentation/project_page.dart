@@ -1,0 +1,284 @@
+import 'package:allure_engine/allure_engine.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../application/providers.dart';
+import '../data/database.dart';
+import '../data/repository.dart';
+import '../export/project_export.dart';
+import 'format.dart';
+import 'purchases_view.dart';
+import 'result_view.dart';
+import 'widgets.dart';
+
+enum _Action { pdf, csv, backup, rename, notes, delete }
+
+class ProjectPage extends ConsumerWidget {
+  const ProjectPage({super.key, required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l;
+    final state = ref.watch(projectProvider(id));
+    final b = state.value;
+    if (b == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: state.isLoading
+              ? const CircularProgressIndicator()
+              : Text(state.hasError ? l.loadError : l.projectMissing),
+        ),
+      );
+    }
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(b.project.name),
+          actions: [
+            PopupMenuButton<_Action>(
+              onSelected: (a) => _run(context, ref, b, a),
+              itemBuilder: (_) => [
+                for (final (a, icon, text) in [
+                  (_Action.pdf, Icons.picture_as_pdf_outlined, l.exportPdf),
+                  (_Action.csv, Icons.table_chart_outlined, l.exportCsv),
+                  (_Action.backup, Icons.save_alt, l.exportBackup),
+                  (_Action.notes, Icons.notes, l.notes),
+                  (_Action.rename, Icons.edit_outlined, l.rename),
+                  (_Action.delete, Icons.delete_outline, l.delete),
+                ])
+                  PopupMenuItem(
+                    value: a,
+                    child: Row(
+                      children: [
+                        Icon(icon),
+                        const SizedBox(width: 12),
+                        Text(text),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          bottom: TabBar(
+            tabs: [
+              Tab(text: l.plans),
+              Tab(text: l.materials),
+              Tab(text: l.purchases),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [_PlansTab(b), _EstimatesTab(b), PurchasesView(b)],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _run(
+    BuildContext context,
+    WidgetRef ref,
+    ProjectBundle b,
+    _Action a,
+  ) async {
+    final repo = ref.read(repositoryProvider), l = context.l;
+    switch (a) {
+      case _Action.pdf || _Action.csv || _Action.backup:
+        await exportProject(context, ref, b, switch (a) {
+          _Action.pdf => ExportFormat.pdf,
+          _Action.csv => ExportFormat.csv,
+          _ => ExportFormat.backup,
+        });
+      case _Action.rename:
+        final name = await askText(
+          context,
+          title: l.projectName,
+          initial: b.project.name,
+        );
+        if (name != null) await repo.updateProject(id, name: name);
+      case _Action.notes:
+        final notes = await askText(
+          context,
+          title: l.notes,
+          initial: b.project.notes,
+          maxLines: 6,
+          allowEmpty: true,
+        );
+        if (notes != null) await repo.updateProject(id, notes: notes);
+      case _Action.delete:
+        final router = GoRouter.of(context);
+        if (await confirm(
+          context,
+          title: l.deleteProject(b.project.name),
+          message: l.deleteProjectWarning,
+          action: l.delete,
+        )) {
+          router.go('/');
+          await repo.deleteProject(id);
+        }
+    }
+  }
+}
+
+class _PlansTab extends ConsumerWidget {
+  const _PlansTab(this.b);
+  final ProjectBundle b;
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final router = GoRouter.of(context), l = context.l;
+    final name = await askText(
+      context,
+      title: l.levelName,
+      initial: b.plans.isEmpty ? l.groundFloor : '',
+    );
+    if (name == null) return;
+    final id = await ref
+        .read(repositoryProvider)
+        .createPlan(b.project.id, name);
+    router.go('/project/${b.project.id}/plan/$id');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l, fmt = fmtOf(context, ref);
+    return PageBody(
+      children: [
+        if (b.project.notes.isNotEmpty) Text(b.project.notes),
+        if (b.plans.isEmpty)
+          Padding(padding: const EdgeInsets.all(8), child: Text(l.noPlans)),
+        for (final row in b.plans) _tile(context, ref, row, fmt),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: () => _add(context, ref),
+          icon: const Icon(Icons.add),
+          label: Text(l.newPlan),
+        ),
+      ],
+    );
+  }
+
+  Widget _tile(BuildContext context, WidgetRef ref, PlanRow row, Fmt fmt) {
+    final l = context.l, plan = row.plan, repo = ref.read(repositoryProvider);
+    final area = plan.rooms.values.fold(
+      Quantity.zero(Dimension.area),
+      (s, r) => s + RoomTakeoff.of(plan, r).floorArea,
+    );
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.architecture),
+        title: Text(row.name),
+        subtitle: Text(l.planSummary(plan.rooms.length, fmt.area(area))),
+        onTap: () => context.go('/project/${b.project.id}/plan/${row.id}'),
+        trailing: PopupMenuButton<bool>(
+          itemBuilder: (_) => [
+            PopupMenuItem(value: true, child: Text(l.rename)),
+            PopupMenuItem(value: false, child: Text(l.delete)),
+          ],
+          onSelected: (rename) async {
+            if (rename) {
+              final n = await askText(
+                context,
+                title: l.levelName,
+                initial: row.name,
+              );
+              if (n != null) await repo.renamePlan(row.id, n);
+            } else if (await confirm(
+              context,
+              title: l.deletePlan(row.name),
+              message: l.deletePlanWarning,
+              action: l.delete,
+            )) {
+              await repo.deletePlan(
+                row.id,
+                reason: Bi(
+                  'Le plan « ${row.name} » a été supprimé.',
+                  'Plan “${row.name}” was deleted.',
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _EstimatesTab extends ConsumerWidget {
+  const _EstimatesTab(this.b);
+  final ProjectBundle b;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l, fmt = fmtOf(context, ref);
+    final base = '/project/${b.project.id}/estimate';
+    return PageBody(
+      children: [
+        if (b.estimates.isEmpty)
+          Padding(padding: const EdgeInsets.all(8), child: Text(l.noEstimates)),
+        for (final e in b.estimates)
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              leading: Icon(
+                e.stale != null
+                    ? Icons.sync_problem
+                    : e.planId == null
+                    ? Icons.calculate_outlined
+                    : Icons.architecture,
+              ),
+              title: Text(e.name),
+              subtitle: Text(
+                e.stale != null
+                    ? l.staleShort
+                    : e.value.lines
+                          .map(
+                            (x) =>
+                                '${context.bi(x.label)} : ${fmt.purchase(x)}',
+                          )
+                          .join(' · '),
+              ),
+              childrenPadding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                ResultView(e.value, fmt: fmt, stale: e.staleReason),
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        if (await confirm(
+                          context,
+                          title: l.deleteEstimate(e.name),
+                          message: l.cannotUndo,
+                          action: l.delete,
+                        )) {
+                          await ref
+                              .read(repositoryProvider)
+                              .deleteEstimate(e.id);
+                        }
+                      },
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text(l.delete),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => context.go('$base/${e.id}'),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: Text(l.edit),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: () => context.go('$base/new'),
+          icon: const Icon(Icons.add),
+          label: Text(l.newEstimate),
+        ),
+      ],
+    );
+  }
+}

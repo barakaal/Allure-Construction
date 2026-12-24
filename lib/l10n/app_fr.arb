@@ -1,1 +1,397 @@
-{"@@locale":"fr","appTitle":"Allure Construction"}
+{
+  "@@locale": "fr",
+  "about": "À propos",
+  "aboutText": "Quantités calculées sur l’appareil, sans compte ni Internet. Les résultats sont des estimations : ils ne certifient ni la structure, ni la conformité, ni la précision d’un relevé.",
+  "accept": "Accepter",
+  "acceptAll": "Tout accepter",
+  "addPrice": "Ajouter un prix",
+  "addRoom": "Ajouter une pièce",
+  "addSide": "Ajouter un côté",
+  "adjacentRoom": "Pièce contiguë",
+  "affects": "Pièces touchées : {rooms}",
+  "@affects": {
+    "placeholders": {
+      "rooms": {
+        "type": "String"
+      }
+    }
+  },
+  "anchorNone": "Aucun (répartir l’écart)",
+  "anchorSide": "Mur inchangé servant de référence",
+  "appTitle": "Allure Construction",
+  "applyAccepted": "Appliquer les changements acceptés",
+  "assumptions": "Hypothèses",
+  "back": "Retour",
+  "beforeTaxes": "Prix avant taxes",
+  "bought": "Acheté",
+  "budget": "Budget",
+  "calculator": "Calcul",
+  "cancel": "Annuler",
+  "cannotUndo": "Cette action est définitive.",
+  "ceilingHeight": "Hauteur du plafond",
+  "closure": "Erreur de fermeture : {value}",
+  "@closure": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "compareWithRoom": "Comparer à une pièce existante",
+  "completeFields": "Remplissez les champs requis pour voir le résultat.",
+  "confirmRoom": "Confirmer les dimensions",
+  "confirmed": "Confirmé",
+  "conflict": "Conflit : {reason}",
+  "@conflict": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "cornerNumber": "Coin {n}",
+  "@cornerNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cost": "Coût",
+  "createDraftRoom": "Créer une pièce brouillon",
+  "decrease": "Diminuer : {label}",
+  "@decrease": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "delete": "Supprimer",
+  "deleteEstimate": "Supprimer « {name} » ?",
+  "@deleteEstimate": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deletePlan": "Supprimer le plan « {name} » ?",
+  "@deletePlan": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deletePlanWarning": "Le plan et ses révisions seront supprimés. Les calculs qui en dépendent resteront, marqués périmés.",
+  "deleteProject": "Supprimer « {name} » ?",
+  "@deleteProject": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteProjectWarning": "Plans, calculs, prix et relevés seront supprimés définitivement. Exportez d’abord une sauvegarde au besoin.",
+  "delivery": "Livraison",
+  "deliveryEdit": "Livraison (toucher pour modifier)",
+  "deviceLanguage": "Appareil",
+  "dimensions": "Cotes intérieures",
+  "distributeClosure": "Répartir l’écart de fermeture",
+  "distributeClosureHint": "Ajuste les coins au prorata de la distance. Les mesures brutes restent visibles ici.",
+  "door": "Porte",
+  "draft": "Brouillon",
+  "draftNotice": "BROUILLON : dimensions non confirmées ou calcul périmé. Ne pas utiliser pour commander ni couper.",
+  "draftRoom": "Relevé non confirmé : vérifiez chaque cote au ruban ou au laser.",
+  "edit": "Modifier",
+  "editorHint": "Touchez un mur pour le modifier, puis glissez-le. Glissez ailleurs pour déplacer la vue, pincez pour zoomer.",
+  "estimateName": "Nom du calcul",
+  "exportBackup": "Sauvegarde du projet",
+  "exportCsv": "Exporter en CSV",
+  "exportPdf": "Exporter en PDF",
+  "finishView": "Finition",
+  "fitView": "Ajuster à l’écran",
+  "floorArea": "Surface du plancher",
+  "formula": "Formule",
+  "formulaVersion": "Calcul {id}, version {version}",
+  "@formulaVersion": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "fromDimensions": "Depuis les dimensions",
+  "fromPlan": "Plan : {name}",
+  "@fromPlan": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "grossQuantity": "Avec pertes",
+  "groundFloor": "Rez-de-chaussée",
+  "height": "Hauteur",
+  "imperial": "Pieds et pouces",
+  "importFailed": "Fichier refusé : ce n’est pas une sauvegarde Allure valide. Rien n’a été modifié.",
+  "importProject": "Restaurer",
+  "increase": "Augmenter : {label}",
+  "@increase": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "installed": "Installé",
+  "interiorLength": "Longueur intérieure ({room})",
+  "@interiorLength": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "language": "Langue",
+  "levelName": "Nom du niveau",
+  "licenses": "Licences",
+  "loadBearing": "Mur porteur",
+  "loadBearingHint": "Indication seulement; à valider selon un plan approuvé.",
+  "loadError": "Lecture des données impossible.",
+  "loadFixture": "Données simulées (débogage)",
+  "lockDimension": "Verrouiller la cote confirmée",
+  "manualEntry": "Saisie manuelle",
+  "matchingCorner": "Coin du plan correspondant au coin 1 du relevé",
+  "material": "Matériau",
+  "materials": "Matériaux",
+  "measurementSource": "Source des mesures",
+  "metric": "Métrique",
+  "netOfGross": "{net} nets sur {gross}",
+  "@netOfGross": {
+    "placeholders": {
+      "net": {
+        "type": "String"
+      },
+      "gross": {
+        "type": "String"
+      }
+    }
+  },
+  "netQuantity": "Quantité nette",
+  "newEstimate": "Nouveau calcul",
+  "newPlan": "Nouveau plan",
+  "newProject": "Nouveau projet",
+  "nextAngle": "Angle suivant : {angle}°",
+  "@nextAngle": {
+    "placeholders": {
+      "angle": {
+        "type": "String"
+      }
+    }
+  },
+  "noDifference": "Aucune différence au-delà de l’écart ignoré.",
+  "noEstimates": "Aucun calcul. Ajoutez-en un, à la main ou à partir d’un plan.",
+  "noPackage": "Format d’emballage non fourni : nombre à acheter non calculé.",
+  "noPlans": "Aucun plan. Créez un niveau pour dessiner les pièces.",
+  "noProjects": "Aucun projet pour l’instant.",
+  "noPurchases": "La liste d’achat se remplit à partir des calculs du projet.",
+  "noResult": "Aucun calcul trouvé.",
+  "noRevisions": "Aucune révision enregistrée.",
+  "noRooms": "Le plan est vide. Ajoutez une première pièce.",
+  "notes": "Notes",
+  "offset": "Distance du début du mur",
+  "ok": "OK",
+  "openingCount": "{n, plural, =1{1 ouverture} other{{n} ouvertures}}",
+  "@openingCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "openings": "Ouvertures",
+  "optional": "facultatif",
+  "packageCount": "Emballages",
+  "packageSize": "Format",
+  "passage": "Passage",
+  "pdfDisclaimer": "Estimation de quantités, sans certification structurelle, réglementaire ni de précision. Vérifiez les mesures avant toute commande ou coupe.",
+  "perimeter": "Périmètre",
+  "plan": "Plan",
+  "planCanvas": "Dessin du plan",
+  "planCanvasHint": "Les pièces et les murs sont aussi modifiables dans le panneau voisin.",
+  "planMissing": "Plan introuvable.",
+  "planSummary": "{n, plural, =0{Aucune pièce} =1{1 pièce · {area}} other{{n} pièces · {area}}}",
+  "@planSummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "area": {
+        "type": "String"
+      }
+    }
+  },
+  "plans": "Plans",
+  "preview": "Aperçu",
+  "pricePerPackage": "Prix à l’unité ou par emballage",
+  "pricePerUnit": "Prix par {unit}",
+  "@pricePerUnit": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "projectMissing": "Projet introuvable.",
+  "projectName": "Nom du projet",
+  "projects": "Projets",
+  "proposedChanges": "Différences proposées",
+  "proposedChangesHint": "Rien n’est modifié sans votre accord. Décidez de chaque changement; le plan actuel sera archivé.",
+  "purchased": "À acheter",
+  "purchases": "Achats",
+  "purchasesHint": "Les emballages de chaque calcul sont additionnés, sans supposer le partage des restes.",
+  "quantity": "Quantité",
+  "quickCalc": "Calcul rapide",
+  "redo": "Rétablir",
+  "references": "Référentiels à vérifier",
+  "referencesNotice": "Aucune règle n’est validée. Aucun calcul ne vérifie la conformité à un code.",
+  "reject": "Refuser",
+  "rejectAll": "Tout refuser",
+  "remaining": "Reste à acheter : {n}",
+  "@remaining": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "removePrice": "Retirer",
+  "rename": "Renommer",
+  "restore": "Restaurer",
+  "results": "Résultats",
+  "revisionBeforeEdit": "Avant modification",
+  "revisionBeforeScan": "Avant intégration d’un relevé",
+  "revisions": "Révisions",
+  "revisionsHint": "État du plan avant chaque séance de modification ou relevé.",
+  "room": "Pièce",
+  "roomName": "Nom de la pièce",
+  "roomNumber": "Pièce {n}",
+  "@roomNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "rooms": "Pièces",
+  "rotateLeft": "Tourner à gauche",
+  "rotateRight": "Tourner à droite",
+  "ruleSuperseded": "Remplacée",
+  "ruleUnverified": "Non vérifiée",
+  "ruleVerified": "Vérifiée",
+  "save": "Enregistrer",
+  "saveToProject": "Enregistrer dans un projet",
+  "saved": "Calcul enregistré.",
+  "scan": "Allure Scan (relevé)",
+  "scanManualOnly": "Mesure par caméra indisponible dans cette version. Relevez la pièce au ruban ou au laser.",
+  "scanNativePending": "Cet appareil prend en charge le suivi spatial, mais la mesure par caméra n’est pas encore offerte ici. Utilisez le relevé au ruban.",
+  "search": "Rechercher un calcul",
+  "settings": "Réglages",
+  "shared": "mitoyen",
+  "sideNumber": "Côté {n}",
+  "@sideNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "sill": "Allège",
+  "slogan": "Planifier. Calculer. Construire.",
+  "sourceApprovedPlan": "À relever sur un plan validé",
+  "sourceHypothesis": "Hypothèse modifiable",
+  "sourceManufacturer": "Selon la fiche du fabricant",
+  "splitRoom": "Diviser",
+  "staleResult": "Résultat périmé, recalcul impossible : {reason}",
+  "@staleResult": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "staleShort": "Résultat périmé",
+  "status": "Statut",
+  "statusEstimate": "Estimation",
+  "statusNonCertified": "Estimation non certifiée",
+  "structureNotice": "Ossature illustrative : 2x4 aux 16 po, valeurs par défaut. Linteaux non dimensionnés. Ne remplace pas un plan de structure.",
+  "structureView": "Structure",
+  "subtotal": "Sous-total",
+  "supplier": "Fournisseur",
+  "taxable": "Taxable",
+  "taxes": "Taxes",
+  "taxesNotice": "Taux proposés à vérifier; modifiez-les au besoin.",
+  "thickness": "Épaisseur",
+  "total": "Total",
+  "traverseHint": "Partez d’un coin et longez les murs en gardant la pièce à votre gauche. Pour chaque côté, entrez la longueur puis l’angle du coin suivant : 90° pour un coin rentrant, 270° pour un coin saillant.",
+  "undo": "Annuler",
+  "unit": "Unité",
+  "units": "Unités",
+  "unpriced": "{n, plural, =1{1 article sans prix : total partiel.} other{{n} articles sans prix : total partiel.}}",
+  "@unpriced": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "updatedAt": "Modifié le {date}",
+  "@updatedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "useValue": "Utiliser {value}",
+  "@useValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "view3d": "Vue 3D",
+  "view3dLabel": "Vue 3D du plan : {rooms} pièces, {walls} murs",
+  "@view3dLabel": {
+    "placeholders": {
+      "rooms": {
+        "type": "int"
+      },
+      "walls": {
+        "type": "int"
+      }
+    }
+  },
+  "view3dNotice": "Volume simplifié tiré du plan 2D. Couleurs indicatives.",
+  "wallArea": "Murs",
+  "wallNumber": "Mur {n}",
+  "@wallNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "walls": "Murs",
+  "waste": "Pertes",
+  "width": "Largeur",
+  "window": "Fenêtre",
+  "zoomIn": "Agrandir",
+  "zoomOut": "Réduire"
+}
