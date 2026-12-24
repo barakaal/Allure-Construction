@@ -46,6 +46,7 @@ Date | phase | changements | tests et résultats | blocages | décisions | proch
 - Taxes par défaut 5 % et 9,975 % : modifiables, **à vérifier** par l'utilisateur.
 - Icônes générées par redimensionnement du logo original, inchangé. À 228 px, l'icône iOS de 1024 px est un agrandissement un peu flou : une source plus grande est souhaitable avant publication.
 - Identifiant `ca.allureconstruction.allure_construction` provisoire. Il devient définitif à la première publication.
+- APK de débogage téléchargeable depuis la CI pendant 14 jours, avec l'accord du propriétaire, pour les essais sur appareils (`.github/workflows/ci.yml`). La clé de débogage change à chaque compilation : il faut désinstaller avant d'installer une autre version, donc sauvegarder ses projets d'abord.
 
 ### Tests réellement exécutés
 | Vérification | Résultat |

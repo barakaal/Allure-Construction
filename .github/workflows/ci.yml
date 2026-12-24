@@ -40,6 +40,13 @@ jobs:
       - run: flutter build apk --debug
       - run: ./gradlew :app:testDebugUnitTest
         working-directory: android
+      # APK de débogage pour les essais sur appareils, pas une publication.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: allure-construction-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
   ios:
     # Gratuit tant que le dépôt est public; à revoir s'il devient privé.
     runs-on: macos-latest
