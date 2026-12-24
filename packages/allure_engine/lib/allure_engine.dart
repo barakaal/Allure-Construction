@@ -3,8 +3,10 @@ library;
 
 export 'package:rational/rational.dart' show Rational;
 
+export 'src/budget.dart';
 export 'src/calculator.dart';
 export 'src/catalog.dart';
+export 'src/csv.dart';
 export 'src/cutting.dart';
 export 'src/estimate.dart';
 export 'src/framing.dart';
@@ -17,6 +19,7 @@ export 'src/numeric.dart';
 export 'src/parse.dart';
 export 'src/plan.dart';
 export 'src/quantity.dart';
+export 'src/regulation.dart';
 export 'src/survey.dart';
 export 'src/takeoff.dart';
 export 'src/text.dart';
