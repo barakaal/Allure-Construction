@@ -3,6 +3,7 @@ library;
 
 export 'package:rational/rational.dart' show Rational;
 
+export 'src/bsp.dart';
 export 'src/budget.dart';
 export 'src/calculator.dart';
 export 'src/catalog.dart';

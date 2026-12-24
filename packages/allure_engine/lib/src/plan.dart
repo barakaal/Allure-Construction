@@ -388,11 +388,16 @@ class Plan {
 
   /// Pièce contiguë, de l'autre côté de [wallId], de profondeur intérieure
   /// [depth]. Le mur reste unique et mitoyen.
+  ///
+  /// [length] : longueur intérieure le long du mur (mur entier par défaut),
+  /// mesurée depuis son début, ou depuis sa fin si [fromEnd].
   Plan addAdjacent({
     required String wallId,
     required String name,
     required Quantity depth,
     required Quantity thickness,
+    Quantity? length,
+    bool fromEnd = false,
   }) {
     final w = _wall(wallId), owners = roomsOf(wallId);
     if (owners.length != 1) {
@@ -404,9 +409,17 @@ class Plan {
     }
     final r = owners.single, ids = r.nodeIds;
     final i = wallsOf(r).indexWhere((x) => x.id == wallId);
-    final p = nodes[ids[i]]!, q = nodes[ids[(i + 1) % ids.length]]!;
-    final out =
-        (q - p).unit.left * -(depth.si + (w.thickness + thickness.si) / rat(2));
+    var p = nodes[ids[i]]!, q = nodes[ids[(i + 1) % ids.length]]!;
+    final dir = (q - p).unit;
+    if (length != null) {
+      final run = dir * (length + thickness).si;
+      if (fromEnd) {
+        p = q - run;
+      } else {
+        q = p + run;
+      }
+    }
+    final out = dir.left * -(depth.si + (w.thickness + thickness.si) / rat(2));
     return addPolygon(
       name: name,
       axis: [q, p, p + out, q + out],

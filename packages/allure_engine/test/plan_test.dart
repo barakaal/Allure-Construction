@@ -185,6 +185,24 @@ void main() {
       expect(back.openings.values.single.offset, ft(15).si);
     });
 
+    test('pièce contiguë plus courte ou plus longue que le mur', () {
+      final p = rect(l: 20, w: 10);
+      final s = p.walls.keys.first;
+      for (final (len, end) in [(8, false), (8, true), (25, false)]) {
+        final q = p.addAdjacent(
+          wallId: s,
+          name: 'B',
+          depth: ft(6),
+          thickness: wallT,
+          length: ft(len),
+          fromEnd: end,
+        );
+        expect(takeoff(q, q.rooms.keys.last).floorArea, sf(6 * len));
+        expect(takeoff(q, q.rooms.keys.first).floorArea, sf(200));
+        expect(q.walls.length, 8);
+      }
+    });
+
     test('chevauchements refusés', () {
       final p = rect();
       expect(() => rect(on: p, at: Pt.of(1, 1)), throwsCode('walls_cross'));

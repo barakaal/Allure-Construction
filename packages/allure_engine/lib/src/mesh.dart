@@ -30,7 +30,18 @@ class Face3 {
   final String? ref;
   final MemberKind? member;
 
-  V3 get normal => (points[1] - points[0]).cross(points[2] - points[0]);
+  /// Normale de Newell (longueur = deux fois l'aire), valable aussi pour un
+  /// polygone concave ou dont trois sommets sont alignés.
+  V3 get normal {
+    var x = 0.0, y = 0.0, z = 0.0;
+    for (var i = 1; i < points.length - 1; i++) {
+      final n = (points[i] - points[0]).cross(points[i + 1] - points[0]);
+      x += n.x;
+      y += n.y;
+      z += n.z;
+    }
+    return V3(x, y, z);
+  }
 }
 
 /// Repère d'un mur : s le long de l'axe, d en travers, z vertical.
@@ -64,8 +75,9 @@ class _WallFrame {
         Face3(k, [for (final x in i) c(x)], ref: ref, member: member);
     yield f(side, [0, 1, 5, 4]);
     yield f(side, [3, 2, 6, 7]);
-    yield f(edge, [2, 0, 4, 6]);
-    yield f(edge, [1, 3, 7, 5]);
+    // Bouts verticaux : même teinte que les faces, les coins restent unis.
+    yield f(side, [2, 0, 4, 6]);
+    yield f(side, [1, 3, 7, 5]);
     yield f(edge, [4, 5, 7, 6]);
     yield f(edge, [2, 3, 1, 0]);
   }
