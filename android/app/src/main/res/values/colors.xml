@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bleu relevé au bord du logo original. -->
+    <color name="ic_launcher_background">#172B40</color>
+</resources>
