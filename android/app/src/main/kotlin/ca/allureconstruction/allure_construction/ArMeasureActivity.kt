@@ -42,7 +42,7 @@ import javax.microedition.khronos.opengles.GL10
  */
 class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     private lateinit var surface: GLSurfaceView
-    private lateinit var overlay: Overlay
+    private lateinit var guides: Overlay
     private lateinit var status: TextView
     private lateinit var add: Button
     private lateinit var undo: Button
@@ -88,7 +88,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             setEGLConfigChooser(8, 8, 8, 8, 16, 0)
             setRenderer(this@ArMeasureActivity)
         }
-        overlay = Overlay(this)
+        guides = Overlay(this)
         fun panelText(size: Float) = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = size
@@ -128,7 +128,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         }
         val root = FrameLayout(this).apply {
             addView(surface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(guides, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(top, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
             addView(bottom, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
             // Bords système : les panneaux évitent les barres et l'encoche.
@@ -398,8 +398,8 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         ceiling.isEnabled = state.tracking && state.corners > 0
         loop.isEnabled = state.aiming && state.corners >= 3
         done.isEnabled = state.tracking && state.corners >= 3
-        overlay.state = state
-        overlay.invalidate()
+        guides.state = state
+        guides.invalidate()
     }
 
     private class Overlay(context: Context) : View(context) {
