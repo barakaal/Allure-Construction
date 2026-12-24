@@ -1,3 +1,4 @@
+import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/services.dart';
 
 /// Capacités de relevé annoncées par l'appareil à l'exécution.
@@ -39,5 +40,21 @@ class ScanBridge {
     } on PlatformException {
       return const ScanCapabilities(ScanSupport.manualOnly);
     }
+  }
+
+  /// Ouvre l'écran de mesure natif. Rend `null` si l'utilisateur annule.
+  /// L'image de la caméra reste dans l'écran natif : seules des coordonnées
+  /// reviennent.
+  Future<Capture?> capture(
+    ScanSupport mode, {
+    required bool imperial,
+    required Map<String, String> labels,
+  }) async {
+    final m = await channel.invokeMethod<Map<Object?, Object?>>('capture', {
+      'mode': mode.name,
+      'imperial': imperial,
+      'labels': labels,
+    });
+    return m == null ? null : Capture.fromJson(m);
   }
 }

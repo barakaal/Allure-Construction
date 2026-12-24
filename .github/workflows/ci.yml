@@ -38,6 +38,8 @@ jobs:
           java-version: '17'
       - *flutter
       - run: flutter build apk --debug
+      - run: ./gradlew :app:testDebugUnitTest
+        working-directory: android
   ios:
     # Gratuit tant que le dépôt est public; à revoir s'il devient privé.
     runs-on: macos-latest

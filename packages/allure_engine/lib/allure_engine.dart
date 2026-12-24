@@ -6,6 +6,7 @@ export 'package:rational/rational.dart' show Rational;
 export 'src/bsp.dart';
 export 'src/budget.dart';
 export 'src/calculator.dart';
+export 'src/capture.dart';
 export 'src/catalog.dart';
 export 'src/csv.dart';
 export 'src/cutting.dart';

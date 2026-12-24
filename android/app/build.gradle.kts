@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation("com.google.ar:core:1.54.0")
+    testImplementation("junit:junit:4.13.2")
+}

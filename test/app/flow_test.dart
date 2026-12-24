@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:allure_construction/application/settings.dart';
 import 'package:allure_construction/data/repository.dart';
+import 'package:allure_construction/platform/scan_bridge.dart';
 import 'package:allure_engine/allure_engine.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -204,6 +206,74 @@ void main() {
     await h.tapText('Confirmer les dimensions');
     plan = (await h.run(() => h.repo.loadPlan(ids.$2)))!;
     expect(plan.document, isNot(contains('"status":"draft"')));
+    await h.stop();
+  });
+
+  testWidgets('relevé par caméra simulé : recalage puis brouillon', (t) async {
+    const channel = MethodChannel(ScanBridge.channelName);
+    var calls = 0;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'capabilities') {
+        return {'support': 'roomCapture', 'device': 'fixture'};
+      }
+      expect((call.arguments as Map)['mode'], 'guidedPoints');
+      if (calls++ == 0) throw PlatformException(code: 'permission_denied');
+      return {
+        'schema': 'allure.capture',
+        'version': 1,
+        'source': 'fixture',
+        'device': 'fixture',
+        'quality': 'limited',
+        'corners': [
+          [0.0, 0.0],
+          [3.0, 0.0],
+          [3.0, 2.0],
+          [0.0, 2.0],
+        ],
+        'returnPoint': [0.0, 0.0],
+        'height': 2.0,
+      };
+    });
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    late (String, String) ids;
+    final h = await Harness.start(
+      t,
+      settings: const AppSettings(language: 'fr', imperial: false),
+      seed: (r) async {
+        final p = await r.createProject('P');
+        ids = (p, await r.createPlan(p, 'RDC'));
+      },
+    );
+    await h.tapText('P');
+    await h.tapText('RDC');
+    await h.menu('Allure Scan (relevé)');
+    await h.see(find.textContaining('Mesures par caméra indicatives'));
+    expect(find.text('Numériser la pièce (LiDAR)'), findsOneWidget);
+    await h.tapText('Pointer les coins à la caméra');
+    expect(find.textContaining('Accès à la caméra refusé'), findsOneWidget);
+    await h.tapText('Pointer les coins à la caméra');
+    await h.see(find.textContaining('Suivi spatial limité'));
+    // Le premier côté mesure en réalité 3,3 m : tout le relevé est recalé.
+    await h.see(find.text('Côtés mesurés par caméra'));
+    await h.tap(find.byIcon(Icons.straighten).first);
+    await h.enter('real', '3,3');
+    await h.tapText('OK');
+    await h.see(find.text('Longueur de référence'));
+    await h.tapText('Créer une pièce brouillon');
+    expect(find.byType(SnackBar), findsNothing);
+    final plan = (await h.run(() => h.repo.loadPlan(ids.$2)))!.plan;
+    final room = plan.rooms.values.single;
+    expect(room.status, RoomStatus.draft);
+    expect(room.provenance, Provenance.fixture);
+    expect(room.ceilingHeight, rat('22/10'));
+    expect(RoomTakeoff.of(plan, room).floorArea.si, rat('726/100'));
     await h.stop();
   });
 

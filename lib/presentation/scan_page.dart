@@ -1,5 +1,6 @@
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,8 +33,8 @@ final _height = lengthParam(
   fallback: ('8', Unit.foot),
 );
 
-/// Allure Scan. Sans adaptateur natif, relevé guidé au ruban : côtés
-/// successifs, contrôle de fermeture, puis pièce brouillon ou comparaison.
+/// Allure Scan : relevé par caméra si l'appareil le permet, sinon au ruban,
+/// puis contrôle de fermeture, pièce brouillon ou comparaison.
 class ScanPage extends ConsumerStatefulWidget {
   const ScanPage({super.key, required this.projectId, required this.planId});
   final String projectId, planId;
@@ -49,6 +50,11 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   bool _distribute = false, _fixture = false;
   Plan? _plan;
 
+  /// Relevé par caméra; remplace les côtés au ruban tant qu'il est présent.
+  Capture? _capture;
+  (int, Quantity)? _reference;
+  int _formVersion = 0;
+
   @override
   void initState() {
     super.initState();
@@ -58,7 +64,15 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   }
 
   Survey? get _raw {
-    final o = _options;
+    final o = _options, c = _capture;
+    if (c != null && o != null && o.complete) {
+      return c.toSurvey(
+        id: _id,
+        takenAt: _started,
+        height: o.values['height']! as Quantity,
+        reference: _reference,
+      );
+    }
     if (_sides.isEmpty || o == null || !o.complete) return null;
     return Survey.traverse(
       id: _id,
@@ -69,6 +83,83 @@ class _ScanPageState extends ConsumerState<ScanPage> {
       height: o.values['height']! as Quantity,
     );
   }
+
+  Future<void> _scan(ScanSupport mode, bool imperial) async {
+    final l = context.l;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    try {
+      final c = await ref
+          .read(scanBridgeProvider)
+          .capture(
+            mode,
+            imperial: imperial,
+            labels: {
+              'close': l.cancel,
+              'aimFloor': l.scanAimFloor,
+              'aimNext': l.scanAimNext,
+              'searching': l.scanSearching,
+              'addCorner': l.scanAddCorner,
+              'undo': l.undo,
+              'ceiling': l.scanCeiling,
+              'aimCeiling': l.scanAimCeiling,
+              'closeLoop': l.scanCloseLoop,
+              'done': l.scanDone,
+              'height': l.scanHeight,
+              'closure': l.scanClosure,
+              'indicative': l.scanIndicative,
+            },
+          );
+      if (c == null || !mounted) return;
+      setState(() {
+        _capture = c;
+        _reference = null;
+        _distribute = false;
+        _useHeight(c.height);
+      });
+    } on EngineException catch (e) {
+      if (mounted) _message(context.bi(e.message));
+    } on FormatException {
+      if (mounted) _message(l.scanFailed);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      _message(switch (e.code) {
+        'permission_denied' => l.scanPermissionDenied,
+        'unsupported' => l.scanManualOnly,
+        _ => l.scanFailed,
+      });
+    }
+  }
+
+  void _message(String text) => ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  /// Reporte une hauteur mesurée dans le formulaire, où elle reste modifiable.
+  void _useHeight(Quantity? h) {
+    final o = _options;
+    if (h == null || o == null) return;
+    _options = ParamFormState({...o.values, 'height': h}, o.errors);
+    _formVersion++;
+  }
+
+  Future<void> _calibrate(Fmt fmt, int side, Quantity measured) =>
+      showParamDialog(
+        context,
+        title: context.l.calibrateSide(side + 1),
+        fmt: fmt,
+        specs: [
+          lengthParam('real', 'Longueur réelle au ruban', 'Actual tape length'),
+        ],
+        initial: {'real': measured},
+        onSubmit: (v) => setState(() {
+          final real = v['real']! as Quantity, c = _capture!;
+          final raw = c
+              .toSurvey(id: _id, takenAt: _started, height: measured)
+              .sideLength(side);
+          _reference = (side, real);
+          _useHeight(c.height?.scale((real / raw).si));
+        }),
+      );
 
   Future<void> _editSide(Fmt fmt, [int? index]) async {
     final old = index == null ? null : _sides[index];
@@ -120,7 +211,9 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   @override
   Widget build(BuildContext context) {
     final l = context.l, fmt = fmtOf(context, ref), raw = _raw, plan = _plan;
-    final caps = ref.watch(scanCapabilitiesProvider).value;
+    final support =
+        ref.watch(scanCapabilitiesProvider).value?.support ??
+        ScanSupport.manualOnly;
     final tolerance = _options?.values['tolerance'] as Quantity?;
     final issues = raw == null || tolerance == null
         ? const <SurveyIssue>[]
@@ -132,55 +225,93 @@ class _ScanPageState extends ConsumerState<ScanPage> {
       appBar: AppBar(title: Text(l.scan)),
       body: PageBody(
         children: [
-          Notice(switch (caps?.support) {
-            ScanSupport.guidedPoints ||
-            ScanSupport.roomCapture => l.scanNativePending,
-            _ => l.scanManualOnly,
-          }),
-          Text(l.traverseHint),
-          for (final (i, s) in _sides.indexed)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(child: Text('${i + 1}')),
-              title: Text(fmt.length(s.$1)),
-              subtitle: Text(l.nextAngle(fmt.number(rat(180) - s.$2))),
-              onTap: () => _editSide(fmt, i),
-              trailing: IconButton(
-                tooltip: l.delete,
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => setState(() => _sides.removeAt(i)),
+          if (support == ScanSupport.manualOnly)
+            Notice(l.scanManualOnly)
+          else ...[
+            Notice(l.scanIndicative, icon: Icons.warning_amber),
+            if (support == ScanSupport.roomCapture)
+              FilledButton.icon(
+                onPressed: () => _scan(ScanSupport.roomCapture, fmt.imperial),
+                icon: const Icon(Icons.view_in_ar),
+                label: Text(l.scanRoom),
               ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: () => _scan(ScanSupport.guidedPoints, fmt.imperial),
+              icon: const Icon(Icons.control_point),
+              label: Text(l.scanCorners),
             ),
-          Wrap(
-            spacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: () => _editSide(fmt),
-                icon: const Icon(Icons.add),
-                label: Text(l.addSide),
+            const SizedBox(height: 8),
+          ],
+          if (_capture != null && raw != null) ...[
+            SectionTitle(l.scanMeasured),
+            for (final w in _capture!.warnings)
+              Notice(context.bi(w), icon: Icons.warning_amber),
+            for (var i = 0; i < raw.corners.length; i++)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(child: Text('${i + 1}')),
+                title: Text(fmt.length(raw.sideLength(i))),
+                subtitle: _reference?.$1 == i ? Text(l.calibrated) : null,
+                trailing: const Icon(Icons.straighten),
+                onTap: () => _calibrate(fmt, i, raw.sideLength(i)),
               ),
-              if (kDebugMode && _sides.isEmpty)
-                TextButton(
-                  onPressed: () => setState(() {
-                    _fixture = true;
-                    _sides.addAll([
-                      for (final (len, turn) in const [
-                        ('12', 90),
-                        ('5', 90),
-                        ('7', -90),
-                        ('5', 90),
-                        ('5', 90),
-                        ('9.95', 90),
-                      ])
-                        (Quantity.of(len, Unit.foot), rat(turn)),
-                    ]);
-                  }),
-                  child: Text(l.loadFixture),
+            Text(l.calibrateHint),
+            TextButton.icon(
+              onPressed: () => setState(() {
+                _capture = null;
+                _reference = null;
+              }),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(l.discardCapture),
+            ),
+          ],
+          if (_capture == null) Text(l.traverseHint),
+          if (_capture == null)
+            for (final (i, s) in _sides.indexed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(child: Text('${i + 1}')),
+                title: Text(fmt.length(s.$1)),
+                subtitle: Text(l.nextAngle(fmt.number(rat(180) - s.$2))),
+                onTap: () => _editSide(fmt, i),
+                trailing: IconButton(
+                  tooltip: l.delete,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => setState(() => _sides.removeAt(i)),
                 ),
-            ],
-          ),
+              ),
+          if (_capture == null)
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: () => _editSide(fmt),
+                  icon: const Icon(Icons.add),
+                  label: Text(l.addSide),
+                ),
+                if (kDebugMode && _sides.isEmpty)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _fixture = true;
+                      _sides.addAll([
+                        for (final (len, turn) in const [
+                          ('12', 90),
+                          ('5', 90),
+                          ('7', -90),
+                          ('5', 90),
+                          ('5', 90),
+                          ('9.95', 90),
+                        ])
+                          (Quantity.of(len, Unit.foot), rat(turn)),
+                      ]);
+                    }),
+                    child: Text(l.loadFixture),
+                  ),
+              ],
+            ),
           ParamForm(
-            key: ValueKey(fmt.imperial),
+            key: ValueKey((fmt.imperial, _formVersion)),
             fmt: fmt,
             specs: [_height, thicknessParam(), _tolerance],
             initial: _options?.values ?? const {},
@@ -210,7 +341,8 @@ class _ScanPageState extends ConsumerState<ScanPage> {
                 error: i.blocking,
                 icon: i.blocking ? Icons.error_outline : Icons.warning_amber,
               ),
-            if (!issues.any((i) => i.blocking) && !raw.closureError!.isZero)
+            if (!issues.any((i) => i.blocking) &&
+                !(raw.closureError?.isZero ?? true))
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l.distributeClosure),

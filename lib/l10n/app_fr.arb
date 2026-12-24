@@ -298,8 +298,7 @@
   "saveToProject": "Enregistrer dans un projet",
   "saved": "Calcul enregistré.",
   "scan": "Allure Scan (relevé)",
-  "scanManualOnly": "Mesure par caméra indisponible dans cette version. Relevez la pièce au ruban ou au laser.",
-  "scanNativePending": "Cet appareil prend en charge le suivi spatial, mais la mesure par caméra n’est pas encore offerte ici. Utilisez le relevé au ruban.",
+  "scanManualOnly": "Mesure par caméra indisponible sur cet appareil. Relevez la pièce au ruban ou au laser.",
   "search": "Rechercher un calcul",
   "settings": "Réglages",
   "shared": "mitoyen",
@@ -393,5 +392,32 @@
   "width": "Largeur",
   "window": "Fenêtre",
   "zoomIn": "Agrandir",
-  "zoomOut": "Réduire"
+  "zoomOut": "Réduire",
+  "scanIndicative": "Mesures par caméra indicatives : vérifiez au ruban avant toute commande ou coupe.",
+  "scanRoom": "Numériser la pièce (LiDAR)",
+  "scanCorners": "Pointer les coins à la caméra",
+  "scanMeasured": "Côtés mesurés par caméra",
+  "calibrated": "Longueur de référence",
+  "calibrateHint": "Touchez un côté mesuré au ruban pour recaler l’échelle du relevé.",
+  "discardCapture": "Effacer le relevé par caméra",
+  "scanFailed": "La mesure par caméra a échoué. Reprenez, ou utilisez le ruban.",
+  "scanPermissionDenied": "Accès à la caméra refusé. Autorisez-le dans les réglages de l’appareil, ou utilisez le ruban.",
+  "scanAimFloor": "Visez un coin de la pièce au niveau du plancher",
+  "scanAimNext": "Longez les murs et visez le coin suivant au plancher",
+  "scanSearching": "Suivi limité : bougez lentement et éclairez la pièce",
+  "scanAddCorner": "Ajouter le coin",
+  "scanCeiling": "Hauteur",
+  "scanAimCeiling": "Visez le plafond à la verticale du dernier coin, puis touchez Hauteur",
+  "scanCloseLoop": "Refermer au coin 1",
+  "scanDone": "Terminer",
+  "scanHeight": "Hauteur : ",
+  "scanClosure": "Visez de nouveau le coin 1 pour vérifier la fermeture",
+  "calibrateSide": "Recaler sur le côté {n}",
+  "@calibrateSide": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

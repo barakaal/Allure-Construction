@@ -224,6 +224,8 @@ class Survey {
     scale: scale ?? this.scale,
   );
 
+  Survey withHeight(Quantity height) => _with(height: height);
+
   /// Écart entre le premier coin et son second relevé; null si non mesuré.
   Quantity? get closureError => returnPoint == null || corners.isEmpty
       ? null
