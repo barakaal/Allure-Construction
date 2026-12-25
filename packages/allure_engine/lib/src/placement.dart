@@ -26,6 +26,51 @@ Rational? _near(Rational v, Iterable<Rational> among, Rational reach) {
   return best;
 }
 
+/// Déplacement d'une pièce aimanté sur les murs des autres : arrivée à moins
+/// de [reach] d'un alignement, elle s'y pose et partage le mur.
+Plan slideRoom(
+  Plan plan,
+  String roomId,
+  Pt delta, {
+  required Rational step,
+  required Rational reach,
+}) {
+  final r = plan.rooms[roomId]!, ring = r.nodeIds.toSet();
+  final others = {
+    for (final o in plan.rooms.values)
+      if (o.id != roomId) ...o.nodeIds,
+  };
+  Rational? near(Rational v, Rational Function(Pt) k) {
+    Rational? best;
+    for (final n in ring) {
+      for (final m in others) {
+        final e = k(plan.nodes[m]!) - k(plan.nodes[n]!) - v;
+        if (e.abs() <= reach && (best == null || e.abs() < best.abs())) {
+          best = e;
+        }
+      }
+    }
+    return best == null ? null : v + best;
+  }
+
+  final free = Pt(snapTo(delta.x, step), snapTo(delta.y, step));
+  final x = near(delta.x, (p) => p.x), y = near(delta.y, (p) => p.y);
+  EngineException? first;
+  for (final d in {
+    Pt(x ?? free.x, y ?? free.y),
+    Pt(x ?? free.x, free.y),
+    Pt(free.x, y ?? free.y),
+    free,
+  }) {
+    try {
+      return plan.moveRoom(roomId, d);
+    } on EngineException catch (e) {
+      first ??= e;
+    }
+  }
+  throw first!;
+}
+
 // ----------------------------------------------------------------- Dessin
 
 /// Rectangle en cours de dessin, aux axes des murs.

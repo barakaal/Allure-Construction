@@ -600,24 +600,115 @@ class Plan {
     );
   }
 
-  /// Déplace une pièce isolée avec son contenu.
+  /// Déplace une pièce avec son contenu et les ouvertures de ses murs.
+  ///
+  /// Elle se détache de ses voisines, qui gardent le mur mitoyen et ses
+  /// ouvertures, et partage tout mur sur lequel elle arrive.
   Plan moveRoom(String roomId, Pt delta) {
-    final r = _room(roomId), ring = r.nodeIds.toSet();
-    if (rooms.values.any(
-      (x) => x.id != roomId && x.nodeIds.any(ring.contains),
-    )) {
-      throw planError(
-        'room_attached',
-        'Cette pièce partage un mur : déplacez plutôt le mur.',
-        'This room shares a wall: move the wall instead.',
-      );
-    }
-    final content = itemsIn(r);
+    final r = _room(roomId), old = wallsOf(r), content = itemsIn(r);
+    final ring = [for (final n in r.nodeIds) nodes[n]! + delta];
+    final own = {
+      for (final w in old)
+        if (roomsOf(w.id).length == 1) w.id,
+    };
+    if (delta == Pt.of(0, 0)) return this;
     return _edit((d) {
-      d.moveNodes({for (final n in ring) n: nodes[n]! + delta});
       for (final i in content) {
-        d.items[i.id] = i.copyWith(at: i.at + delta);
+        d.items.remove(i.id);
       }
+      d.rooms.remove(roomId);
+      d.prune();
+
+      final ids = [for (final p in ring) d.nodeAt(p)];
+      // Tronçons nouveaux de chaque ancien mur, avec leur distance à son
+      // premier coin dans le sens de la pièce.
+      final parts = <String, List<(String wall, Rational s0, Rational s1)>>{};
+      final loop = <String>[];
+      for (var i = 0; i < ids.length; i++) {
+        final w = old[i], before = d.walls.keys.toSet();
+        final path = d.connect(
+          ids[i],
+          ids[(i + 1) % ids.length],
+          w.thickness,
+          w.height,
+        );
+        final from = d.nodes[path.first]!, list = parts[w.id] = [];
+        for (var k = 0; k + 1 < path.length; k++) {
+          var x = d.walls.values.firstWhere(
+            (x) => x.joins(path[k], path[k + 1]),
+          );
+          if (!before.contains(x.id)) {
+            d.walls.remove(x.id);
+            x = Wall(
+              // Un mur d'un seul tenant garde son identité et son verrou.
+              id: own.contains(w.id) && k == 0 ? w.id : x.id,
+              a: x.a,
+              b: x.b,
+              thickness: x.thickness,
+              height: x.height,
+              loadBearing: own.contains(w.id) && w.loadBearing,
+              locked: own.contains(w.id) && w.locked && path.length == 2,
+            );
+            d.walls[x.id] = x;
+          }
+          list.add((
+            x.id,
+            (d.nodes[path[k]]! - from).norm,
+            (d.nodes[path[k + 1]]! - from).norm,
+          ));
+        }
+        loop.addAll(path..removeLast());
+      }
+      d.rooms[roomId] = r.copyWith(nodeIds: List.unmodifiable(loop));
+      final sorted = {for (final k in rooms.keys) k: d.rooms[k]!};
+      d.rooms
+        ..clear()
+        ..addAll(sorted);
+
+      for (var i = 0; i < old.length; i++) {
+        final w = old[i], length = wallLength(w), forward = w.a == r.nodeIds[i];
+        // Position depuis le premier coin de l'ancien mur.
+        if (own.contains(w.id)) {
+          for (final o in openingsOf(w.id)) {
+            final s = forward ? o.offset : length - o.end;
+            final part = parts[w.id]!
+                .where((p) => p.$2 <= s && p.$3 >= s + o.width)
+                .firstOrNull;
+            if (part == null) {
+              throw planError(
+                'opening_split',
+                'Un mur rejoindrait une ouverture existante.',
+                'A wall would run into an existing opening.',
+              );
+            }
+            final x = d.walls[part.$1]!;
+            final same =
+                (d.nodes[x.b]! - d.nodes[x.a]!).dot(end(w) - start(w)).signum >
+                0;
+            final along =
+                d.nodes[x.a] ==
+                d.nodeOf(x, ring[i], ring[(i + 1) % ring.length]);
+            d.openings[o.id] = o.copyWith(
+              wallId: x.id,
+              offset: along ? s - part.$2 : part.$3 - s - o.width,
+              hingeAtEnd: same ? null : !o.hingeAtEnd,
+              swingLeft: same ? null : !o.swingLeft,
+            );
+          }
+        }
+      }
+      for (final i in content) {
+        final k = old.indexWhere((w) => w.id == i.wallId);
+        String? wall;
+        if (k >= 0) {
+          final u = (ring[(k + 1) % ring.length] - ring[k]).unit;
+          final s = (i.at + delta - ring[k]).dot(u);
+          final list = parts[i.wallId]!;
+          wall = (list.where((p) => p.$3 >= s).firstOrNull ?? list.last).$1;
+        }
+        d.items[i.id] = i.copyWith(at: i.at + delta, wallId: () => wall);
+      }
+      d.prune();
     });
   }
 
@@ -1152,6 +1243,12 @@ class _Draft {
       _next,
     );
   }
+
+  /// Extrémité de [w] la plus proche de [from] sur le segment [from]–[to].
+  Pt nodeOf(Wall w, Pt from, Pt to) =>
+      (nodes[w.b]! - nodes[w.a]!).dot(to - from).signum > 0
+      ? nodes[w.a]!
+      : nodes[w.b]!;
 
   String nodeAt(Pt p) {
     for (final e in nodes.entries) {

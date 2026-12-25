@@ -11,6 +11,7 @@ final Rational in1 = inch(1).si;
 Item make(String type) => newItem(itemType(type));
 
 void main() {
+  moreTests();
   final plan = rect();
   final walls = plan.walls.keys.toList();
   final room = plan.rooms.keys.single;
@@ -325,5 +326,131 @@ void main() {
       () => runOnPlan(furnishings, plan, plan.rooms.keys, {}),
       throwsCode('nothing_to_compute'),
     );
+  });
+}
+
+/// Maison de trois pièces types accolées.
+Plan kitHouse() => ['living', 'kitchen', 'bathroom', 'bedroom'].fold(
+  Plan.empty,
+  (p, k) => attachKitRoom(p, roomKit(k), name: k, thickness: wallT),
+);
+
+void moreTests() {
+  group('pièces emboîtées', () {
+    int shared(Plan p) =>
+        p.walls.values.where((w) => p.roomsOf(w.id).length == 2).length;
+
+    test('pièces types accolées, chacune accessible, sans fenêtre interne', () {
+      final p = kitHouse();
+      expect(p.rooms.length, 4);
+      for (final r in p.rooms.values) {
+        final walls = p.wallsOf(r);
+        expect(walls.any((w) => p.roomsOf(w.id).length == 2), isTrue);
+        expect(
+          walls.expand((w) => p.openingsOf(w.id)).map((o) => o.kind),
+          contains(OpeningKind.door),
+        );
+      }
+      // Aucune porte ne s'ouvre derrière un meuble ou une prise.
+      for (final o in p.openings.values.where(
+        (o) => o.kind == OpeningKind.door,
+      )) {
+        final w = p.walls[o.wallId]!, a = p.start(w);
+        final u = (p.end(w) - a).unit;
+        for (final i in p.items.values) {
+          if (itemType(i.type).mount == Mount.ceiling) continue;
+          final f = ItemFrame(i);
+          for (final side in [rat('1/5'), rat('-1/5')]) {
+            for (final k in ['1/10', '1/2', '9/10']) {
+              final q = a + u * (o.offset + o.width * rat(k)) + u.left * side;
+              expect(
+                f.contains(q.x.toDouble(), q.y.toDouble()),
+                isFalse,
+                reason: '${i.type} devant ${o.id}',
+              );
+            }
+          }
+        }
+      }
+      for (final o in p.openings.values) {
+        if (o.kind == OpeningKind.window) {
+          expect(p.roomsOf(o.wallId).length, 1);
+        }
+      }
+    });
+
+    test('détacher puis raccrocher une pièce la retrouve à l’identique', () {
+      final p = kitHouse();
+      for (final r in p.rooms.values) {
+        final away = p.moveRoom(r.id, Pt.of(40, 30));
+        expect(away.rooms.keys, p.rooms.keys);
+        expect(away.interior(away.rooms[r.id]!).area, p.interior(r).area);
+        expect(away.itemsIn(away.rooms[r.id]!).length, p.itemsIn(r).length);
+        expect(away.items.length, p.items.length);
+        final back = away.moveRoom(r.id, Pt.of(-40, -30));
+        expect(back.interior(back.rooms[r.id]!).area, p.interior(r).area);
+        expect(shared(back), shared(p));
+        for (final i in p.items.values) {
+          expect(back.items[i.id]!.at, i.at);
+          expect(back.items[i.id]!.wallId == null, i.wallId == null);
+        }
+        expect(back.openings.length, p.openings.length);
+      }
+    });
+
+    test('les ouvertures gardent leur place réelle et leur sens', () {
+      final p = kitHouse();
+      List<String> places(Plan p, Pt shift, Iterable<String> ids) => [
+        for (final id in ids)
+          () {
+            final o = p.openings[id]!, w = p.walls[o.wallId]!;
+            final u = (p.end(w) - p.start(w)).unit;
+            final a = p.start(w) + u * o.offset - shift;
+            final b = p.start(w) + u * o.end - shift;
+            final hinge = o.hingeAtEnd ? b : a;
+            final n = o.swingLeft ? u.left : -u.left;
+            final side = o.hingeAtEnd ? a : b;
+            return '$id ${hinge.x},${hinge.y} ${side.x},${side.y} ${n.x},${n.y}';
+          }(),
+      ];
+      final delta = Pt.of(40, 0);
+      for (final r in p.rooms.values) {
+        final own = [
+          for (final w in p.wallsOf(r))
+            if (p.roomsOf(w.id).length == 1)
+              for (final o in p.openingsOf(w.id)) o.id,
+        ];
+        expect(
+          places(p.moveRoom(r.id, delta), delta, own),
+          places(p, Pt.of(0, 0), own),
+        );
+      }
+    });
+
+    test('aimantée à l’arrivée, refusée sur une autre pièce', () {
+      var p = rect();
+      p = p.addRectangle(
+        name: 'B',
+        length: ft(8),
+        width: ft(10),
+        height: ft(8),
+        thickness: wallT,
+        origin: Pt.of(6, 0),
+      );
+      final id = p.rooms.keys.last;
+      final x = (ft(10) + wallT).si - rat(6);
+      final near = slideRoom(
+        p,
+        id,
+        Pt(x + rat('1/10'), rat('-1/20')),
+        step: in1,
+        reach: rat('15/100'),
+      );
+      expect(shared(near), 1);
+      expect(
+        () => slideRoom(p, id, Pt.of(-5, 0), step: in1, reach: rat('1/100')),
+        throwsA(isA<EngineException>()),
+      );
+    });
   });
 }

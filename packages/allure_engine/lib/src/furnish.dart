@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 import 'package:rational/rational.dart';
 
@@ -225,19 +227,187 @@ Plan addKitRoom(
     thickness: thickness,
     origin: origin,
   );
-  final r = p.rooms.values.last, walls = p.wallsOf(r);
+  final r = p.rooms.values.last;
   OpeningStyle style(String id) => openingStyles.firstWhere((s) => s.id == id);
-  final len = p.wallLength(walls[0]);
-  p = addOpeningAt(p, style('swing'), walls[0].id, len / rat(5), step: _step);
-  p = addOpeningAt(
-    p,
-    style('casement'),
-    walls[2].id,
-    p.wallLength(walls[2]) / rat(2),
-    step: _step,
+  // Porte vers une pièce voisine s'il y en a une, fenêtre vers l'extérieur.
+  List<Wall> side(bool shared) => [
+    for (final w in p.wallsOf(r))
+      if ((p.roomsOf(w.id).length > 1) == shared) w,
+  ]..sort((x, y) => p.wallLength(y).compareTo(p.wallLength(x)));
+  void open(String id, Iterable<Wall> walls, List<String> spots) {
+    for (final w in walls) {
+      // Un mur mitoyen déjà ouvert mène déjà à la pièce.
+      if (p.roomsOf(w.id).length > 1 && p.openingsOf(w.id).isNotEmpty) return;
+      for (final at in spots) {
+        try {
+          final s = p.wallLength(w) * rat(at);
+          final next = addOpeningAt(p, style(id), w.id, s, step: _step);
+          if (_blocked(next, next.openings.values.last)) continue;
+          p = next;
+          return;
+        } on EngineException {
+          continue;
+        }
+      }
+    }
+  }
+
+  final shared = side(true);
+  final outer = side(false);
+  final front = p.wallsOf(r).first;
+  open('swing', shared.isEmpty ? [front] : [...shared, ...outer], const [
+    '1/5',
+    '4/5',
+    '1/2',
+    '1/3',
+    '2/3',
+    '0',
+    '1',
+  ]);
+  open(
+    'casement',
+    [
+      for (final w in outer)
+        if (w.id != front.id) w,
+      ...outer,
+    ],
+    const ['1/2'],
   );
   p = p.updateRoom(r.id, floor: kit.floor, paint: kit.paint);
   return furnished ? furnishRoom(p, r.id, kit) : p;
+}
+
+/// Vrai si un objet déjà posé gêne le passage de [o], d'un côté ou de l'autre.
+bool _blocked(Plan plan, Opening o) {
+  final w = plan.walls[o.wallId]!, a = plan.start(w);
+  final u = (plan.end(w) - a).unit, n = u.left;
+  final reach = w.thickness / rat(2) + rat('3/5');
+  final s0 = o.offset.toDouble() - .02, s1 = o.end.toDouble() + .02;
+  for (final i in plan.items.values) {
+    final t = itemType(i.type);
+    if (t.mount == Mount.ceiling || i.height < rat('1/20')) continue;
+    final f = ItemFrame(i);
+    final corners = [
+      for (final (x, y) in const [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (0.0, 1.0),
+        (1.0, 1.0),
+      ])
+        f.at(x, y),
+    ];
+    double along((double, double) q) =>
+        (q.$1 - a.x.toDouble()) * u.x.toDouble() +
+        (q.$2 - a.y.toDouble()) * u.y.toDouble();
+    double off((double, double) q) =>
+        (q.$1 - a.x.toDouble()) * n.x.toDouble() +
+        (q.$2 - a.y.toDouble()) * n.y.toDouble();
+    final s = corners.map(along), d = corners.map(off);
+    if (s.reduce(math.max) > s0 &&
+        s.reduce(math.min) < s1 &&
+        d.reduce(math.max) > -reach.toDouble() &&
+        d.reduce(math.min) < reach.toDouble()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Ajoute une pièce type accolée au plan : elle partage un mur existant et
+/// garde l'ensemble le plus compact possible.
+Plan attachKitRoom(
+  Plan plan,
+  RoomKit kit, {
+  required String name,
+  required Quantity thickness,
+}) {
+  Plan at(Pt origin, {bool furnished = true}) => addKitRoom(
+    plan,
+    kit,
+    name: name,
+    origin: origin,
+    thickness: thickness,
+    furnished: furnished,
+  );
+  if (plan.nodes.isEmpty) return at(Pt.of(0, 0));
+  final xs = {for (final n in plan.nodes.values) n.x};
+  final ys = {for (final n in plan.nodes.values) n.y};
+  final l = Quantity.of(kit.feet.$1, Unit.foot).si + thickness.si;
+  final w = Quantity.of(kit.feet.$2, Unit.foot).si + thickness.si;
+  final x0 = xs.reduce(minR), x1 = xs.reduce(maxR);
+  final y0 = ys.reduce(minR), y1 = ys.reduce(maxR);
+  final spots = [
+    for (final x in {
+      for (final v in xs) ...[v, v - l],
+    })
+      for (final y in {
+        for (final v in ys) ...[v, v - w],
+      })
+        Pt(x, y),
+  ];
+  // Diagonale au carré de l'ensemble : préfère un carré à une enfilade.
+  Rational size(Pt o) {
+    final d = Pt(
+      maxR(x1, o.x + l) - minR(x0, o.x),
+      maxR(y1, o.y + w) - minR(y0, o.y),
+    );
+    return d.dot(d);
+  }
+
+  spots.sort((a, b) {
+    final c = size(a).compareTo(size(b));
+    if (c != 0) return c;
+    final d = a.y.compareTo(b.y);
+    return d != 0 ? d : a.x.compareTo(b.x);
+  });
+  final boxes = [
+    for (final r in plan.rooms.values)
+      () {
+        final p = plan.axisPolygon(r);
+        final x = p.map((q) => q.x), y = p.map((q) => q.y);
+        return (
+          p.length == 4,
+          x.reduce(minR),
+          x.reduce(maxR),
+          y.reduce(minR),
+          y.reduce(maxR),
+        );
+      }(),
+  ];
+  // Premier emplacement accolé, faute d'un qui donne aussi un passage.
+  Pt? closed;
+  for (final o in spots) {
+    // Refus rapide : recouvre une pièce rectangulaire droite.
+    if (boxes.any(
+      (b) =>
+          b.$1 && o.x < b.$3 && o.x + l > b.$2 && o.y < b.$5 && o.y + w > b.$4,
+    )) {
+      continue;
+    }
+    try {
+      final p = at(o, furnished: false), r = p.rooms.values.last;
+      final joint = [
+        for (final w in p.wallsOf(r))
+          if (p.roomsOf(w.id).length > 1) w,
+      ];
+      // Une fenêtre existante ne doit pas se retrouver entre deux pièces.
+      if (joint.isEmpty ||
+          joint.any(
+            (w) => p.openingsOf(w.id).any((o) => o.kind == OpeningKind.window),
+          )) {
+        continue;
+      }
+      if (joint.any(
+        (w) => p.openingsOf(w.id).any((o) => o.kind != OpeningKind.window),
+      )) {
+        return at(o);
+      }
+      closed ??= o;
+    } on EngineException {
+      continue;
+    }
+  }
+  return at(closed ?? Pt(x1 + rat(1), y0));
 }
 
 /// Place le contenu de [kit] sans chevauchement ni devant les portes. Un objet
