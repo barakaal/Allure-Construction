@@ -8,6 +8,8 @@ import '../data/database.dart';
 import '../data/repository.dart';
 import '../export/project_export.dart';
 import 'format.dart';
+import 'materials_sheet.dart';
+import 'plan_thumb.dart';
 import 'purchases_view.dart';
 import 'result_view.dart';
 import 'widgets.dart';
@@ -166,18 +168,27 @@ class _PlansTab extends ConsumerWidget {
       Quantity.zero(Dimension.area),
       (s, r) => s + RoomTakeoff.of(plan, r).floorArea,
     );
-    return Card(
+    void open() => context.go('/project/${b.project.id}/plan/${row.id}');
+    return PlanCard(
+      plan: plan,
+      name: row.name,
+      onTap: open,
       child: ListTile(
-        leading: const Icon(Icons.architecture),
         title: Text(row.name),
         subtitle: Text(l.planSummary(plan.rooms.length, fmt.area(area))),
-        onTap: () => context.go('/project/${b.project.id}/plan/${row.id}'),
-        trailing: PopupMenuButton<bool>(
+        onTap: open,
+        trailing: PopupMenuButton<bool?>(
           itemBuilder: (_) => [
             PopupMenuItem(value: true, child: Text(l.rename)),
+            PopupMenuItem(
+              onTap: () =>
+                  repo.createPlan(b.project.id, l.copyOf(row.name), plan: plan),
+              child: Text(l.duplicatePlan),
+            ),
             PopupMenuItem(value: false, child: Text(l.delete)),
           ],
           onSelected: (rename) async {
+            if (rename == null) return;
             if (rename) {
               final n = await askText(
                 context,
@@ -217,7 +228,14 @@ class _EstimatesTab extends ConsumerWidget {
     return PageBody(
       children: [
         if (b.estimates.isEmpty)
-          Padding(padding: const EdgeInsets.all(8), child: Text(l.noEstimates)),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              b.plans.any((p) => p.plan.rooms.isNotEmpty)
+                  ? l.noEstimates
+                  : l.noPlanYet,
+            ),
+          ),
         for (final e in b.estimates)
           Card(
             clipBehavior: Clip.antiAlias,
@@ -274,6 +292,14 @@ class _EstimatesTab extends ConsumerWidget {
           ),
         const SizedBox(height: 8),
         FilledButton.icon(
+          onPressed: b.plans.any((p) => p.plan.rooms.isNotEmpty)
+              ? () => showMaterials(context, b.project.id)
+              : null,
+          icon: const Icon(Icons.checklist),
+          label: Text(l.materialsFromPlan),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
           onPressed: () => context.go('$base/new'),
           icon: const Icon(Icons.add),
           label: Text(l.newEstimate),

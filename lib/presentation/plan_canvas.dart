@@ -55,6 +55,22 @@ class ToolSurface extends StatelessWidget {
   );
 }
 
+/// Point réellement touché au début d'un geste à un doigt.
+///
+/// Le détecteur ne signale un geste qu'après une vingtaine de pixels : sans ce
+/// repère, on saisirait à côté et l'élément resterait en retard sur le doigt.
+class TouchPoint {
+  int _fingers = 0;
+
+  /// `null` après un geste à deux doigts : le doigt restant ne saisit rien.
+  Offset? at;
+
+  void down(PointerDownEvent e) =>
+      at = _fingers++ == 0 ? e.localPosition : null;
+
+  void up(PointerEvent _) => _fingers--;
+}
+
 /// Dessin 2D. Un doigt choisit, déplace, étire ou trace selon l'outil; deux
 /// doigts déplacent et zooment toujours la vue.
 class PlanCanvas extends ConsumerStatefulWidget {
@@ -64,7 +80,11 @@ class PlanCanvas extends ConsumerStatefulWidget {
     required this.tools,
     this.padding = EdgeInsets.zero,
     this.onEditSide,
+    this.shot,
   });
+
+  /// Zone à capturer pour partager l'image.
+  final Key? shot;
   final PlanEditor editor;
   final PlanTools tools;
 
@@ -124,11 +144,15 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
     editor.select(scene.hit(w, 16 / v.scale));
   }
 
+  final _touch = TouchPoint();
+
   void _start(ScaleStartDetails d) {
     _zoom = 1;
     _drawing = false;
     if (d.pointerCount != 1) return;
-    final at = d.localFocalPoint, w = _view!.toWorld(at);
+    final at = _touch.at;
+    if (at == null) return;
+    final w = _view!.toWorld(at);
     if (tools.draws) {
       if (editor.tool == EditorTool.outline) return;
       tools.begin(w.dx, w.dy);
@@ -140,7 +164,7 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
       editor.selection,
       at,
       (v) => _view!.toScreen(Offset(v.x, v.y)),
-      flat: true,
+      show: (k) => !k.vertical,
     );
     if (best == null) {
       final s = editor.selection, under = scene.hit(w, 16 / _view!.scale);
@@ -205,6 +229,9 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
                 label: l.planCanvas,
                 hint: l.planCanvasHint,
                 child: Listener(
+                  onPointerDown: _touch.down,
+                  onPointerUp: _touch.up,
+                  onPointerCancel: _touch.up,
                   onPointerSignal: (s) {
                     if (s is PointerScrollEvent) {
                       setState(
@@ -224,6 +251,7 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
                     onScaleUpdate: _update,
                     onScaleEnd: _end,
                     child: RepaintBoundary(
+                      key: widget.shot,
                       child: CustomPaint(
                         size: Size.infinite,
                         painter: PlanPainter(

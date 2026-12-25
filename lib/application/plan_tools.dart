@@ -316,7 +316,14 @@ class PlanTools {
   Handle? get handle => _handle;
   V3 get grabbed => _grab;
 
+  /// Petit signal tactile : élément saisi, pièce accolée.
+  void Function()? onTick;
+
+  static int _shared(Plan p) =>
+      p.walls.values.where((w) => p.roomsOf(w.id).length > 1).length;
+
   void grab(Handle h, V3 at) {
+    onTick?.call();
     _handle = h;
     _grab = at;
   }
@@ -325,8 +332,10 @@ class PlanTools {
   void drag(V3 to, {String? wallId}) {
     final h = _handle, s = editor.selection;
     if (h == null) return;
-    final d = to - _grab;
+    final d = to - _grab, room = s.id == s.room && h.kind == HandleKind.body;
+    final joined = room ? _shared(editor.plan) : 0;
     editor.preview((p) => _drag(p, h, s, to, d, wallId));
+    if (room && _shared(editor.plan) > joined) onTick?.call();
   }
 
   void drop({required bool keep}) {
@@ -369,7 +378,8 @@ class PlanTools {
       return next;
     }
     if (s.wall != null) return _pull(p, s.wall!, d);
-    return p.moveRoom(s.room!, Pt(_snap(d.x), _snap(d.y)));
+    // Près d'une voisine, la pièce s'y accole et partage le mur.
+    return slideRoom(p, s.room!, _pt(d.x, d.y), step: step, reach: rat('1/5'));
   }
 
   Plan _dragItem(Plan p, HandleKind k, Item i, V3 to, V3 d) {
@@ -444,7 +454,11 @@ class PlanTools {
             ((at - a).dot(u.left)).toDouble().abs() < .6 &&
             along.abs() < p.wallLength(w).toDouble();
         final other = wallId ?? (here ? o.wallId : near?.wallId);
-        final next = other == null || other == o.wallId
+        final still = along.abs() < .03;
+        final next = still && (other == null || other == o.wallId)
+            // Un geste vertical ne décale pas l'ouverture.
+            ? p
+            : other == null || other == o.wallId
             ? slideOpening(
                 p,
                 o.id,

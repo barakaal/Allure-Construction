@@ -2,7 +2,6 @@ import 'package:allure_engine/allure_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../application/plan_editor.dart';
-import '../application/plan_ops.dart';
 import '../application/plan_tools.dart';
 import 'format.dart';
 import 'plan_canvas.dart';
@@ -387,13 +386,7 @@ Future<void> addKit(BuildContext context, PlanEditor editor) async {
   final name = context.bi(kit.name);
   await guard(context, () async {
     editor.apply(
-      (p) => addKitRoom(
-        p,
-        kit,
-        name: name,
-        origin: freeSpot(p),
-        thickness: PlanTools.thickness,
-      ),
+      (p) => attachKitRoom(p, kit, name: name, thickness: PlanTools.thickness),
     );
     editor
       ..use(EditorTool.select)

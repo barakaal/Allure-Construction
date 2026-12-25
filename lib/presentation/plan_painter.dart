@@ -615,40 +615,18 @@ class PlanPainter extends CustomPainter {
     bool bold = false,
     bool halo = false,
     bool chip = false,
-  }) {
-    final p = TextPainter(
-      text: TextSpan(
-        text: s,
-        style: textStyle.copyWith(
-          color: chip ? colors.onAccent : colors.text,
-          fontSize: bold ? 14 : 12,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
-        ),
-      ),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-      textScaler: textScaler,
-      maxLines: 4,
-      ellipsis: '…',
-    )..layout(maxWidth: maxWidth);
-    if (halo || chip) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: at,
-            width: p.width + (chip ? 14 : 8),
-            height: p.height + (chip ? 6 : 2),
-          ),
-          Radius.circular(chip ? 10 : 6),
-        ),
-        Paint()
-          ..color = chip ? colors.accent : colors.room.withValues(alpha: .78),
-      );
-    }
-    p
-      ..paint(canvas, at - Offset(p.width / 2, p.height / 2))
-      ..dispose();
-  }
+  }) => paintLabel(
+    canvas,
+    s,
+    at,
+    colors: colors,
+    textStyle: textStyle,
+    textScaler: textScaler,
+    maxWidth: maxWidth,
+    bold: bold,
+    halo: halo,
+    chip: chip,
+  );
 
   // ---- Retour visuel des gestes
 
@@ -710,7 +688,7 @@ class PlanPainter extends CustomPainter {
       scene.plan,
       selection,
       (v) => view.toScreen(Offset(v.x, v.y)),
-      flat: true,
+      show: (k) => !k.vertical,
     );
     for (final (h, at) in placed) {
       drawHandle(canvas, at, colors, icon: h.kind);
@@ -796,17 +774,64 @@ class PlanPainter extends CustomPainter {
       old.textScaler != textScaler;
 }
 
+/// Texte centré en [at], avec fond translucide ([halo]) ou pastille ([chip]).
+void paintLabel(
+  Canvas canvas,
+  String s,
+  Offset at, {
+  required PlanColors colors,
+  required TextStyle textStyle,
+  required TextScaler textScaler,
+  double maxWidth = 240,
+  bool bold = false,
+  bool halo = false,
+  bool chip = false,
+}) {
+  final p = TextPainter(
+    text: TextSpan(
+      text: s,
+      style: textStyle.copyWith(
+        color: chip ? colors.onAccent : colors.text,
+        fontSize: bold ? 14 : 12,
+        fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
+      ),
+    ),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+    textScaler: textScaler,
+    maxLines: 4,
+    ellipsis: '…',
+  )..layout(maxWidth: maxWidth);
+  if (halo || chip) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: at,
+          width: p.width + (chip ? 14 : 8),
+          height: p.height + (chip ? 6 : 2),
+        ),
+        Radius.circular(chip ? 10 : 6),
+      ),
+      Paint()
+        ..color = chip ? colors.accent : colors.room.withValues(alpha: .78),
+    );
+  }
+  p
+    ..paint(canvas, at - Offset(p.width / 2, p.height / 2))
+    ..dispose();
+}
+
 /// Poignées à l'écran, écartées du centre quand l'élément y est trop petit
 /// pour les distinguer au doigt.
 List<(Handle, Offset)> placeHandles(
   Plan plan,
   Selection s,
   Offset? Function(V3) project, {
-  required bool flat,
+  required bool Function(HandleKind) show,
 }) {
   final out = <(Handle, Offset)>[
     for (final h in handlesOf(plan, s))
-      if (!flat || !h.kind.vertical)
+      if (show(h.kind))
         if (project(h.at) case final p?) (h, p),
   ];
   final c = _centre(plan, s, project);
@@ -850,12 +875,12 @@ Handle? handleAt(
   Selection s,
   Offset at,
   Offset? Function(V3) project, {
-  required bool flat,
+  required bool Function(HandleKind) show,
 }) {
   Handle? best;
   final c = _centre(plan, s, project);
   var near = c == null ? 26.0 : math.min(26.0, (c - at).distance);
-  for (final (h, p) in placeHandles(plan, s, project, flat: flat)) {
+  for (final (h, p) in placeHandles(plan, s, project, show: show)) {
     final d = (p - at).distance;
     if (d < near) (best, near) = (h, d);
   }

@@ -4,6 +4,7 @@ import 'package:allure_construction/application/settings.dart';
 import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/platform/scan_bridge.dart';
 import 'package:allure_construction/presentation/plan_panel.dart';
+import 'package:allure_construction/presentation/plan_painter.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,21 +147,20 @@ void main() {
     await h.tapText('Salon');
     await h.tapText('Mur 1');
     final before = (await h.run(() => h.repo.loadPlan(ids.$2)))!;
-    final canvas = t.getRect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is CustomPaint &&
-            w.painter.runtimeType.toString() == 'PlanPainter',
-      ),
+    final canvas = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is PlanPainter,
     );
-    // Milieu bas du dessin : le mur sud du salon est cherché verticalement.
-    final x = canvas.left + canvas.width * 0.4;
-    for (var y = canvas.bottom - 60; y > canvas.center.dy; y -= 6) {
-      await t.dragFrom(Offset(x, y), const Offset(0, 30));
-      await h.settle();
-      final now = (await h.run(() => h.repo.loadPlan(ids.$2)))!;
-      if (now.document != before.document) break;
-    }
+    final p = (t.widget(canvas) as CustomPaint).painter! as PlanPainter;
+    final drawn = p.scene.plan;
+    final south = drawn.wallsOf(drawn.rooms.values.first).first;
+    final a = toOffset(drawn.start(south)), b = toOffset(drawn.end(south));
+    // Entre le coin et la fenêtre; un pied vers l'extérieur.
+    await t.timedDragFrom(
+      t.getTopLeft(canvas) + p.view.toScreen(Offset.lerp(a, b, .15)!),
+      Offset(0, ft(1).si.toDouble() * p.view.scale),
+      const Duration(milliseconds: 300),
+    );
+    await h.settle();
     final row = (await h.run(() => h.repo.loadProject(ids.$1)))!;
     final plan = row.plans.single;
     expect(plan.document, isNot(before.document));
@@ -171,8 +171,8 @@ void main() {
           side.wallsOf(side.rooms.values.first)[1].id,
         ) -
         ft(12);
-    expect(grown.inUnit(Unit.inch).isInteger, isTrue);
-    expect(grown > inch(0), isTrue);
+    // L'élément suit exactement le doigt, sans retard.
+    expect(grown, ft(1));
     // Les matériaux liés ont suivi, sans nouveau calcul.
     expect(row.estimates.length, 3);
     expect(

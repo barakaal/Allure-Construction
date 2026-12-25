@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:allure_construction/application/plan_editor.dart';
 import 'package:allure_construction/application/plan_tools.dart';
 import 'package:allure_construction/application/settings.dart';
 import 'package:allure_construction/data/repository.dart';
+import 'package:allure_construction/presentation/elevation_view.dart';
 import 'package:allure_construction/presentation/plan_painter.dart';
 import 'package:allure_construction/presentation/scene3d.dart';
 import 'package:allure_engine/allure_engine.dart';
@@ -246,6 +249,71 @@ void main() {
     });
   });
 
+  test('visite : on passe par la porte, pas à travers le mur', () {
+    final (e, _) = _drawn();
+    final south = e.plan.wallsOf(e.plan.rooms.values.single).first.id;
+    final open = addOpeningAt(
+      e.plan,
+      openingStyles.firstWhere((s) => s.id == 'swing'),
+      south,
+      _ft(3).si,
+      step: _ft(1).si,
+    );
+    final o = open.openings.values.single;
+    final mid = (o.offset + o.end).toDouble() / 2;
+    // Regard vers le sud, à 30 cm du mur.
+    Camera3 at(double x) =>
+        Camera3(target: V3(x, .3, 1.6), yaw: 0, pitch: 0, walking: true);
+    final through = walkStep(open, at(mid), .5).target;
+    final back = walkStep(open, at(mid), -.5).target;
+    // Un seul des deux sens traverse, et seulement devant la porte.
+    expect(math.min(through.y, back.y), lessThan(0));
+    final m = at(_m(9));
+    expect(walkStep(open, m, .5).target.y, greaterThan(0));
+    expect(walkStep(open, m, -.5).target.y, greaterThan(0));
+    // Sans porte, rien ne retient.
+    expect(
+      math.min(
+        walkStep(e.plan, m, .5).target.y,
+        walkStep(e.plan, m, -.5).target.y,
+      ),
+      lessThan(0),
+    );
+  });
+
+  test('glisser une pièce près d’une autre les accole', () {
+    final (e, t) = _drawn();
+    final a = e.plan.rooms.keys.single;
+    e
+      ..apply(
+        (p) => p.addRectangle(
+          name: 'B',
+          length: _ft(8),
+          width: _ft(10),
+          height: _ft(8),
+          thickness: PlanTools.thickness,
+          origin: Pt.of(6, 0),
+        ),
+      )
+      ..use(EditorTool.select);
+    final b = e.plan.rooms.keys.firstWhere((k) => k != a);
+    var ticks = 0;
+    t.onTick = () => ticks++;
+    e.select(Selection(room: b));
+    final x = e.plan.wallLength(e.plan.wallsOf(e.plan.rooms[a]!).first);
+    t
+      ..grab(const Handle(HandleKind.body, V3(7, 1, 0)), const V3(7, 1, 0))
+      ..drag(V3(7 + x.toDouble() - 6 + .1, 1.05, 0))
+      ..drop(keep: true);
+    int shared() => e.plan.walls.values
+        .where((w) => e.plan.roomsOf(w.id).length == 2)
+        .length;
+    expect(shared(), 1);
+    expect(ticks, 2);
+    e.undo();
+    expect(shared(), 0);
+  });
+
   group('écrans', () {
     Finder canvas() => find.byWidgetPredicate(
       (w) => w is CustomPaint && w.painter is PlanPainter,
@@ -253,6 +321,20 @@ void main() {
     Finder view() => find.byWidgetPredicate(
       (w) => w is CustomPaint && w.painter is Scene3Painter,
     );
+
+    /// Touche le mur [id] sur le dessin, près d'un coin, et l'ouvre de face.
+    Future<void> front(WidgetTester t, Harness h, String id) async {
+      final p = (t.widget(canvas()) as CustomPaint).painter! as PlanPainter;
+      final plan = p.scene.plan, w = plan.walls[id]!;
+      final spot = Offset.lerp(
+        toOffset(plan.start(w)),
+        toOffset(plan.end(w)),
+        .15,
+      )!;
+      await t.tapAt(t.getTopLeft(canvas()) + p.view.toScreen(spot));
+      await h.settle();
+      await h.tapText('Vue de face');
+    }
 
     testWidgets('dessiner, meubler et poser un objet, conservés', (t) async {
       late String plan;
@@ -284,6 +366,93 @@ void main() {
       await t.tapAt(c + const Offset(0, 110));
       await h.settle();
       expect((await saved()).openings.values.single.style, 'double');
+      await h.stop();
+    });
+
+    testWidgets('vue de face : déplacer une fenêtre, partager l’image', (
+      t,
+    ) async {
+      late String plan;
+      final h = await Harness.start(
+        t,
+        seed: (r) async => plan = (await seedHouse(r)).$2,
+      );
+      Future<Opening> window() async =>
+          (await h.run(() => h.repo.loadPlan(plan)))!.plan.openings.values
+              .firstWhere((o) => o.kind == OpeningKind.window);
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Rez-de-chaussée');
+      final before = await window();
+      await front(t, h, before.wallId);
+      final face = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is ElevationPainter,
+      );
+      final f = (t.widget(face) as CustomPaint).painter! as ElevationPainter;
+      final mid = f.view.toScreen(
+        Offset(
+          (before.offset + before.end).toDouble() / 2,
+          (before.sill + before.top).toDouble() / 2,
+        ),
+      );
+      await t.timedDragFrom(
+        t.renderObject<RenderBox>(face).localToGlobal(mid),
+        Offset(0, _m(1) * f.view.scale),
+        const Duration(milliseconds: 300),
+      );
+      await h.settle();
+      final after = await window();
+      expect(
+        after.sill.toDouble(),
+        closeTo(before.sill.toDouble() - _m(1), .02),
+      );
+      expect(after.offset, before.offset);
+      await h.tap(find.byTooltip('Voir l’ossature'));
+      expect(find.text('Ossature indicative, non certifiée.'), findsOneWidget);
+      await h.tap(find.byTooltip('Mur de droite'));
+      await h.tap(find.byTooltip('Quitter la vue de face'));
+      expect(canvas(), findsOneWidget);
+
+      await h.menu('Partager l’image');
+      for (var i = 0; i < 20 && h.gateway.shared.isEmpty; i++) {
+        await h.settle();
+      }
+      expect(h.gateway.shared['Rez-de-chaussée.png']!.sublist(1, 4), [
+        80, 78, 71, //
+      ]);
+      await h.stop();
+    });
+
+    testWidgets('listes de matériaux calculées depuis le plan', (t) async {
+      late String project;
+      final h = await Harness.start(
+        t,
+        seed: (r) async => project = (await seedHouse(r)).$1,
+      );
+      Future<List<String>> ids() async =>
+          (await h.run(() => h.repo.loadProject(project)))!.estimates
+              .map((e) => e.calculatorId)
+              .toList();
+      final before = await ids();
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Matériaux');
+      await h.tapText('Liste depuis le plan');
+      expect(find.text('Déjà dans la liste'), findsWidgets);
+      await h.tapText('Gypse');
+      await h.tap(find.textContaining(RegExp(r'^Calculer \d+ listes')));
+      final after = await ids();
+      expect(after.length, greaterThan(before.length));
+      expect(after.toSet().length, after.length);
+      expect(after.sublist(0, before.length), before);
+      expect(after, isNot(contains('drywall')));
+      expect(after, isNot(contains('tile')));
+
+      // Valeur de produit exigée : le formulaire s'ouvre, déjà réglé.
+      await h.tapText('Liste depuis le plan');
+      await h.reveal(find.text('Compléter').first);
+      await t.tap(find.text('Compléter').first);
+      await h.settle();
+      expect(find.text('Nouveau calcul'), findsOneWidget);
+      expect(find.byKey(const ValueKey('param-tileLength')), findsWidgets);
       await h.stop();
     });
 
@@ -353,7 +522,18 @@ void main() {
         }
 
         await h.tapText('Maison Tremblay');
+        await check('projet');
+        await h.tapText('Matériaux');
+        await h.tapText('Liste depuis le plan');
+        await check('listes');
+        await t.tapAt(const Offset(200, 20));
+        await h.settle();
+        await h.tapText('Plans');
         await h.tapText('Rez-de-chaussée');
+        await front(t, h, 'w5');
+        await h.tap(find.byTooltip('Voir l’ossature'));
+        await check('vue de face');
+        await h.tap(find.byTooltip('Quitter la vue de face'));
         await h.tapText('Objets');
         await check('bibliothèque');
         await h.tapText('Îlot de cuisine');
@@ -379,7 +559,15 @@ void main() {
         seed: seedHouse,
       );
       await h.tapText('Maison Tremblay');
+      await h.tapText('Matériaux');
+      await h.tapText('Liste depuis le plan');
+      await t.tapAt(const Offset(180, 20));
+      await h.settle();
+      await h.tapText('Plans');
       await h.tapText('Rez-de-chaussée');
+      await front(t, h, 'w5');
+      await h.tap(find.byTooltip('Voir l’ossature'));
+      await h.tap(find.byTooltip('Quitter la vue de face'));
       await h.tapText('Objets');
       await h.tapText('Îlot de cuisine');
       await h.tapText('Placer au centre');

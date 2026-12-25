@@ -64,6 +64,19 @@ class Camera3 {
 
   V3 get eye => walking ? target : target + toEye * distance;
 
+  /// Vue intermédiaire; l'angle prend le chemin le plus court.
+  static Camera3 lerp(Camera3 a, Camera3 b, double t) {
+    var turn = (b.yaw - a.yaw) % (2 * math.pi);
+    if (turn > math.pi) turn -= 2 * math.pi;
+    return Camera3(
+      target: a.target + (b.target - a.target) * t,
+      distance: a.distance + (b.distance - a.distance) * t,
+      yaw: a.yaw + turn * t,
+      pitch: a.pitch + (b.pitch - a.pitch) * t,
+      walking: b.walking,
+    );
+  }
+
   Camera3 copyWith({
     V3? target,
     double? distance,
@@ -149,6 +162,55 @@ class Camera3 {
   @override
   int get hashCode =>
       Object.hash(target.x, target.y, target.z, distance, yaw, pitch, walking);
+}
+
+/// Un pas de visite. On traverse un mur seulement par une ouverture au sol; de
+/// biais, on glisse le long. Une pièce sans porte ne retient personne.
+Camera3 walkStep(Plan plan, Camera3 c, double metres) {
+  final next = c.step(metres), a = c.target;
+  final room = plan.roomAt(Pt(fromDouble(a.x), fromDouble(a.y)));
+  bool door(Opening o) => o.sill == Rational.zero;
+  if (room == null ||
+      !plan.wallsOf(room).any((w) => plan.openingsOf(w.id).any(door))) {
+    return next;
+  }
+  bool free(V3 b) {
+    // Garde une petite distance avec le mur.
+    final d = b - a, l = d.length;
+    if (l < 1e-9) return true;
+    final q = b + d * (.2 / l);
+    for (final w in plan.walls.values) {
+      final p = plan.start(w), u = (plan.end(w) - p).unit;
+      final ux = u.x.toDouble(), uy = u.y.toDouble();
+      (double, double) local(V3 v) {
+        final x = v.x - p.x.toDouble(), y = v.y - p.y.toDouble();
+        return (x * ux + y * uy, x * -uy + y * ux);
+      }
+
+      final (s0, t0) = local(a);
+      final (s1, t1) = local(q);
+      if ((t0 > 0) == (t1 > 0)) continue;
+      final s = s0 + (s1 - s0) * t0 / (t0 - t1);
+      if (s < 0 || s > plan.wallLength(w).toDouble()) continue;
+      if (!plan
+          .openingsOf(w.id)
+          .any(
+            (o) => door(o) && s > o.offset.toDouble() && s < o.end.toDouble(),
+          )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  for (final b in [
+    next.target,
+    V3(next.target.x, a.y, a.z),
+    V3(a.x, next.target.y, a.z),
+  ]) {
+    if (free(b)) return c.copyWith(target: b);
+  }
+  return c;
 }
 
 /// Scène triable. Un élément déplacé est inséré à la volée : l'arbre de tri

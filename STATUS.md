@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit, éditeur visuel 2D/3D et aménagement ajoutés; essais sur appareils non commencés (3D et 9).
+Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit, éditeur visuel 2D/3D et aménagement ajoutés; 3D confirmée fluide sur le téléphone du propriétaire; essais de mesure AR non commencés (3D et 9).
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -97,8 +97,40 @@ Demande du propriétaire : dessiner au lieu de remplir des champs, déplacer et 
 | Fluidité et gestes sur un vrai téléphone, précision AR | **Non testé** |
 
 ### Limites connues
-- Une pièce attachée à une autre se modifie par ses murs; elle ne se déplace pas en bloc.
 - Un seul étage par plan; pas d'escalier reliant deux plans, de toit ni d'éclairage simulé.
 
 ### Prochaine action
 Essai tactile sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.
+
+## Session du 2026-12-25 (suite) — finition
+Retour du propriétaire après installation : la 3D est fluide sur son téléphone; il reste à peaufiner.
+
+### Changements
+- **Pièces emboîtées** : une pièce se déplace en bloc avec ses meubles et ouvertures, s'accole à sa voisine et partage le mur (`plan.dart`, `placement.dart`). Les pièces modèles s'accolent seules, porte vers la voisine, sans gêner un meuble ni enfermer une fenêtre (`furnish.dart`).
+- **Vue de face d'un mur** : cotes, ouvertures et objets à glisser en hauteur, ossature en option (`elevation_view.dart`).
+- **Listes de matériaux depuis le plan** : tout ce qui est calculable se coche d'un coup; une valeur de produit manquante ouvre le formulaire, elle n'est jamais supposée (`materials_sheet.dart`).
+- **Cartes** : maquette 3D des projets et des plans, plan dupliqué (`plan_thumb.dart`).
+- **3D** : transitions de caméra, noms des pièces, marche continue en maintenant le bouton, murs infranchissables sauf par une porte ou un passage.
+- **Divers** : image de la vue partagée en PNG, retour tactile à la saisie et à l'accolage.
+
+### Erreurs corrigées
+- La saisie partait d'un point situé une vingtaine de pixels après le toucher : mauvaise cible possible et élément en retard sur le doigt, en 2D et en 3D. Elle part maintenant du point touché.
+- Après un geste à deux doigts, le doigt restant pouvait saisir un élément par accident.
+- Glisser une fenêtre en hauteur pouvait la décaler de côté d'une fraction de pouce.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 169 réussis |
+| `flutter test` | 41 réussis |
+| Captures de rendu, format téléphone, thème clair | Contrôlées |
+| Fluidité de la 3D sur téléphone (version précédente) | Confirmée par le propriétaire |
+| Nouveaux gestes, retour tactile, partage d'image sur téléphone; précision AR | **Non testé** |
+
+### Limites connues
+- Un seul étage par plan; pas d'escalier reliant deux plans, de toit ni d'éclairage simulé. Les ajouter serait un changement de périmètre à valider.
+- Un mur diagonal ne s'aimante pas à une voisine; un déplacement qui ferait tomber un mur sur une ouverture est refusé avec sa raison.
+
+### Prochaine action
+Essai des nouveaux gestes sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.

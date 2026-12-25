@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../application/providers.dart';
+import '../data/repository.dart';
 import 'format.dart';
+import 'plan_thumb.dart';
 import 'widgets.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -116,16 +118,29 @@ class _Projects extends ConsumerWidget {
           AsyncData(:final value) when value.isEmpty => [Text(l.noProjects)],
           AsyncData(:final value) => [
             for (final p in value)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.home_work_outlined),
-                  title: Text(p.name),
-                  subtitle: Text(
-                    l.updatedAt(fmtOf(context, ref).date(p.updatedAt)),
+              () {
+                final plan = ref
+                    .watch(projectProvider(p.id))
+                    .value
+                    ?.plans
+                    .map((r) => r.plan)
+                    .where((x) => x.rooms.isNotEmpty)
+                    .firstOrNull;
+                void open() => context.go('/project/${p.id}');
+                return PlanCard(
+                  plan: plan,
+                  name: p.name,
+                  onTap: open,
+                  child: ListTile(
+                    title: Text(p.name),
+                    subtitle: Text(
+                      l.updatedAt(fmtOf(context, ref).date(p.updatedAt)),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: open,
                   ),
-                  onTap: () => context.go('/project/${p.id}'),
-                ),
-              ),
+                );
+              }(),
           ],
           AsyncError() => [Notice(l.loadError, error: true)],
           _ => [const Center(child: CircularProgressIndicator())],

@@ -13,9 +13,18 @@ import 'widgets.dart';
 /// Création ou modification d'une estimation enregistrée dans un projet,
 /// manuelle ou liée à un plan.
 class EstimatePage extends ConsumerStatefulWidget {
-  const EstimatePage({super.key, required this.projectId, this.estimateId});
+  const EstimatePage({
+    super.key,
+    required this.projectId,
+    this.estimateId,
+    this.calculatorId,
+    this.planId,
+  });
   final String projectId;
   final String? estimateId;
+
+  /// Choix de départ d'une nouvelle estimation.
+  final String? calculatorId, planId;
   @override
   ConsumerState<EstimatePage> createState() => _EstimatePageState();
 }
@@ -32,7 +41,12 @@ class _EstimatePageState extends ConsumerState<EstimatePage> {
     _loaded = true;
     final e = b.estimates.where((e) => e.id == widget.estimateId).firstOrNull;
     if (e == null) {
-      _planId = b.plans.where((p) => p.plan.rooms.isNotEmpty).firstOrNull?.id;
+      final drawn = b.plans.where((p) => p.plan.rooms.isNotEmpty);
+      _planId =
+          (drawn.where((p) => p.id == widget.planId).firstOrNull ??
+                  drawn.firstOrNull)
+              ?.id;
+      _calculator = widget.calculatorId;
       if (_planId != null) _rooms = _roomsOf(b, _planId!);
       return;
     }

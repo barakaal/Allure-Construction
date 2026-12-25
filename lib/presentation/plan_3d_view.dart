@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:allure_engine/allure_engine.dart';
@@ -21,16 +22,21 @@ class Plan3dView extends ConsumerStatefulWidget {
     required this.tools,
     required this.structure,
     this.padding = EdgeInsets.zero,
+    this.shot,
   });
   final PlanEditor editor;
   final PlanTools tools;
   final bool structure;
+
+  /// Zone à capturer pour partager l'image.
+  final Key? shot;
   final EdgeInsets padding;
   @override
   ConsumerState<Plan3dView> createState() => _Plan3dViewState();
 }
 
-class _Plan3dViewState extends ConsumerState<Plan3dView> {
+class _Plan3dViewState extends ConsumerState<Plan3dView>
+    with SingleTickerProviderStateMixin {
   Camera3? _camera;
   Camera3? _orbit;
   Scene3? _finish, _framing;
@@ -81,6 +87,44 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
       _part = null;
       if (widget.structure && _camera!.walking) _camera = _orbit;
     }
+  }
+
+  // ---- Mouvements de caméra
+
+  late final _flight = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  )..addListener(_fly);
+  late Camera3 _from, _to;
+
+  void _fly() => setState(
+    () => _camera = Camera3.lerp(
+      _from,
+      _to,
+      Curves.easeInOutCubic.transform(_flight.value),
+    ),
+  );
+
+  /// Va vers [to] en douceur, ou d'un coup si les animations sont réduites.
+  void _go(Camera3 to) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        to.walking != _camera!.walking) {
+      _flight.stop();
+      setState(() => _camera = to);
+      return;
+    }
+    _from = _camera!;
+    _to = to;
+    _flight.forward(from: 0);
+  }
+
+  /// Vue visée, y compris pendant un déplacement.
+  Camera3 get _aim => _flight.isAnimating ? _to : _camera!;
+
+  @override
+  void dispose() {
+    _flight.dispose();
+    super.dispose();
   }
 
   /// Petit côté libre sur grand côté de la vue.
@@ -164,7 +208,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
     editor.selection,
     at,
     (v) => _camera!.project(v, _size),
-    flat: false,
+    show: (_) => true,
   );
 
   (V3, V3)? _plane;
@@ -236,11 +280,15 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
 
   // ---- Gestes
 
+  final _touch = TouchPoint();
+
   void _start(ScaleStartDetails d) {
+    _flight.stop();
     _zoom = 1;
     _moved = false;
     if (d.pointerCount != 1) return;
-    final at = d.localFocalPoint;
+    final at = _touch.at;
+    if (at == null) return;
     if (tools.draws && !widget.structure) {
       if (editor.tool == EditorTool.outline) return;
       final g = _ground(at);
@@ -319,8 +367,34 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
     );
   });
 
-  void _overlay(Canvas canvas, Size size, PlanColors colors) {
+  void _overlay(
+    Canvas canvas,
+    Size size,
+    PlanColors colors,
+    TextStyle style,
+    TextScaler scaler,
+  ) {
     Offset? at(V3 p) => _camera!.project(p, size);
+    if (!widget.structure &&
+        !_camera!.walking &&
+        editor.selection.isEmpty &&
+        !tools.draws) {
+      for (final r in editor.plan.rooms.values) {
+        final c = RoomCenter.of(editor.plan, r);
+        if (at(V3(c.dx, c.dy, 0)) case final p?) {
+          paintLabel(
+            canvas,
+            r.name,
+            p,
+            colors: colors,
+            textStyle: style,
+            textScaler: scaler,
+            bold: true,
+            halo: true,
+          );
+        }
+      }
+    }
     final color = editor.problem != null ? colors.refused : colors.accent;
     final line = Paint()
       ..color = color
@@ -345,7 +419,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
       editor.plan,
       editor.selection,
       at,
-      flat: false,
+      show: (_) => true,
     )) {
       drawHandle(canvas, p, colors, icon: h.kind);
     }
@@ -368,6 +442,9 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
                 label: l.view3dLabel(plan.rooms.length, plan.walls.length),
                 image: true,
                 child: Listener(
+                  onPointerDown: _touch.down,
+                  onPointerUp: _touch.up,
+                  onPointerCancel: _touch.up,
                   onPointerSignal: (s) {
                     if (s is PointerScrollEvent) {
                       setState(
@@ -385,6 +462,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
                     onScaleUpdate: _update,
                     onScaleEnd: _end,
                     child: RepaintBoundary(
+                      key: widget.shot,
                       child: CustomPaint(
                         size: Size.infinite,
                         painter: Scene3Painter(
@@ -396,7 +474,13 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
                           accent: colors.accent,
                           dark: theme.brightness == Brightness.dark,
                           cut: _cut && !widget.structure,
-                          overlay: (c, s) => _overlay(c, s, colors),
+                          overlay: (c, s) => _overlay(
+                            c,
+                            s,
+                            colors,
+                            DefaultTextStyle.of(context).style,
+                            MediaQuery.textScalerOf(context),
+                          ),
                         ),
                       ),
                     ),
@@ -414,7 +498,9 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
                 left: 12,
                 bottom: widget.padding.bottom + 12,
                 child: _WalkPad(
-                  onStep: (m) => setState(() => _camera = _camera!.step(m)),
+                  onStep: (m) => setState(
+                    () => _camera = walkStep(editor.plan, _camera!, m),
+                  ),
                   onTurn: (a) => setState(
                     () => _camera = _camera!.copyWith(yaw: _camera!.yaw + a),
                   ),
@@ -463,30 +549,22 @@ class _Plan3dViewState extends ConsumerState<Plan3dView> {
           button(
             Icons.center_focus_strong,
             l.fitView,
-            () => setState(() {
-              _camera = Camera3.fit(editor.plan, aspect: _aspect);
-            }),
+            () => _go(Camera3.fit(editor.plan, aspect: _aspect)),
           ),
           if (!_camera!.walking) ...[
-            button(
-              Icons.map_outlined,
-              l.topView,
-              () => setState(() {
-                final top = _camera!.pitch > 1.5;
-                _camera = _camera!.copyWith(
+            button(Icons.map_outlined, l.topView, () {
+              final top = _aim.pitch > 1.5;
+              _go(
+                _aim.copyWith(
                   pitch: top ? .85 : math.pi / 2 - .001,
                   yaw: top ? -.6 : 0,
-                );
-              }),
-            ),
+                ),
+              );
+            }),
             button(
               Icons.rotate_right,
               l.rotateRight,
-              () => setState(
-                () => _camera = _camera!.copyWith(
-                  yaw: _camera!.yaw + math.pi / 4,
-                ),
-              ),
+              () => _go(_aim.copyWith(yaw: _aim.yaw + math.pi / 4)),
             ),
             if (!widget.structure)
               button(
@@ -530,23 +608,76 @@ class _WalkPad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l;
-    Widget b(IconData i, String t, VoidCallback f) =>
-        IconButton(tooltip: t, icon: Icon(i), onPressed: f);
+    Widget b(IconData i, String t, void Function(double k) f) =>
+        _HoldButton(icon: i, label: t, onStep: f);
     return ToolSurface(
       child: Column(
         children: [
-          b(Icons.arrow_upward, l.forward, () => onStep(.5)),
+          b(Icons.arrow_upward, l.forward, (k) => onStep(.5 * k)),
           Row(
             children: [
-              b(Icons.turn_left, l.turnLeft, () => onTurn(.35)),
-              b(Icons.arrow_downward, l.backward, () => onStep(-.5)),
-              b(Icons.turn_right, l.turnRight, () => onTurn(-.35)),
+              b(Icons.turn_left, l.turnLeft, (k) => onTurn(.35 * k)),
+              b(Icons.arrow_downward, l.backward, (k) => onStep(-.5 * k)),
+              b(Icons.turn_right, l.turnRight, (k) => onTurn(-.35 * k)),
             ],
           ),
         ],
       ),
     );
   }
+}
+
+/// Un toucher fait un pas; maintenir le bouton avance en continu.
+class _HoldButton extends StatefulWidget {
+  const _HoldButton({
+    required this.icon,
+    required this.label,
+    required this.onStep,
+  });
+  final IconData icon;
+  final String label;
+
+  /// Reçoit la fraction de pas à faire.
+  final void Function(double fraction) onStep;
+  @override
+  State<_HoldButton> createState() => _HoldButtonState();
+}
+
+class _HoldButtonState extends State<_HoldButton> {
+  Timer? _timer;
+  bool _held = false;
+
+  void _press(PointerDownEvent _) {
+    _held = false;
+    _timer?.cancel();
+    _timer = Timer(const Duration(milliseconds: 220), () {
+      _held = true;
+      _timer = Timer.periodic(
+        const Duration(milliseconds: 16),
+        (_) => widget.onStep(.055),
+      );
+    });
+  }
+
+  void _release([PointerEvent? _]) => _timer?.cancel();
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _press,
+    onPointerUp: _release,
+    onPointerCancel: _release,
+    child: IconButton(
+      tooltip: widget.label,
+      icon: Icon(widget.icon),
+      onPressed: () => _held ? _held = false : widget.onStep(1),
+    ),
+  );
 }
 
 /// Couches, légende et fiche de la pièce touchée.

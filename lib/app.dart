@@ -35,6 +35,8 @@ GoRouter buildRouter() => GoRouter(
                 estimateId: s.pathParameters['estimate'] == 'new'
                     ? null
                     : s.pathParameters['estimate'],
+                calculatorId: s.uri.queryParameters['calc'],
+                planId: s.uri.queryParameters['plan'],
               ),
             ),
             GoRoute(

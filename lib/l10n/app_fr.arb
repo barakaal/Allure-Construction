@@ -6,6 +6,14 @@
   "acceptAll": "Tout accepter",
   "addPrice": "Ajouter un prix",
   "addRoom": "Ajouter une pièce",
+  "addRooms": "{n, plural, =1{Ajouter 1 pièce manquante} other{Ajouter {n} pièces manquantes}}",
+  "@addRooms": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "addSide": "Ajouter un côté",
   "adjacentRoom": "Pièce contiguë",
   "affects": "Pièces touchées : {rooms}",
@@ -16,10 +24,11 @@
       }
     }
   },
+  "alreadyListed": "Déjà dans la liste",
   "anchorNone": "Aucun (répartir l’écart)",
   "anchorSide": "Mur inchangé servant de référence",
-  "appTitle": "Allure Construction",
   "applyAccepted": "Appliquer les changements acceptés",
+  "appTitle": "Allure Construction",
   "assumptions": "Hypothèses",
   "back": "Retour",
   "backward": "Reculer",
@@ -27,6 +36,7 @@
   "bought": "Acheté",
   "budget": "Budget",
   "calculator": "Calcul",
+  "calibrated": "Longueur de référence",
   "calibrateHint": "Touchez un côté mesuré au ruban pour recaler l’échelle du relevé.",
   "calibrateSide": "Recaler sur le côté {n}",
   "@calibrateSide": {
@@ -36,12 +46,12 @@
       }
     }
   },
-  "calibrated": "Longueur de référence",
   "cancel": "Annuler",
   "cannotUndo": "Cette action est définitive.",
   "ceiling": "Plafond",
   "ceilingHeight": "Hauteur du plafond",
   "close": "Fermer",
+  "closeElevation": "Quitter la vue de face",
   "closeOutline": "Fermer le contour",
   "closure": "Erreur de fermeture : {value}",
   "@closure": {
@@ -53,13 +63,22 @@
   },
   "color": "Couleur",
   "compareWithRoom": "Comparer à une pièce existante",
+  "complete": "Compléter",
   "completeFields": "Remplissez les champs requis pour voir le résultat.",
-  "confirmRoom": "Confirmer les dimensions",
   "confirmed": "Confirmé",
+  "confirmRoom": "Confirmer les dimensions",
   "conflict": "Conflit : {reason}",
   "@conflict": {
     "placeholders": {
       "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "copyOf": "{name} (copie)",
+  "@copyOf": {
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
@@ -74,6 +93,14 @@
   },
   "cost": "Coût",
   "createDraftRoom": "Créer une pièce brouillon",
+  "createLists": "{n, plural, =0{Rien de coché} =1{Calculer 1 liste} other{Calculer {n} listes}}",
+  "@createLists": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "decor": "Décor",
   "decorNotice": "Apparence seulement : les quantités viennent des calculs de matériaux.",
   "decrease": "Diminuer : {label}",
@@ -128,9 +155,18 @@
   "dragWallHint": "glissez le mur ou ses coins",
   "drawRoomHint": "Glissez d’un coin à l’autre. Les murs voisins sont partagés automatiquement.",
   "duplicate": "Dupliquer",
+  "duplicatePlan": "Dupliquer",
   "edit": "Modifier",
   "editorHint": "Touchez un élément pour le modifier, puis glissez-le ou tirez ses poignées. Deux doigts déplacent et zooment la vue.",
   "elevation": "Hauteur au-dessus du plancher",
+  "elevationLabel": "Mur de {room} vu de face, avec ses ouvertures et ses objets",
+  "@elevationLabel": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
   "enterSizes": "Saisir les dimensions",
   "estimateName": "Nom du calcul",
   "exportBackup": "Sauvegarde du projet",
@@ -162,6 +198,7 @@
       }
     }
   },
+  "frontView": "Vue de face",
   "furnish": "Meubler",
   "genericSizes": "Dimensions génériques de départ, à remplacer par celles du produit choisi.",
   "grossQuantity": "Avec pertes",
@@ -203,6 +240,8 @@
   "matchingCorner": "Coin du plan correspondant au coin 1 du relevé",
   "material": "Matériau",
   "materials": "Matériaux",
+  "materialsFromPlan": "Liste depuis le plan",
+  "materialsFromPlanHint": "Cochez ce que vous voulez calculer. Les valeurs de départ (pertes, couches, espacements…) sont des hypothèses, modifiables ensuite.",
   "measurementSource": "Source des mesures",
   "metric": "Métrique",
   "model": "Modèle",
@@ -229,10 +268,12 @@
       }
     }
   },
+  "nextWall": "Mur de droite",
   "noDifference": "Aucune différence au-delà de l’écart ignoré.",
   "noEstimates": "Aucun calcul. Ajoutez-en un, à la main ou à partir d’un plan.",
   "noPackage": "Format d’emballage non fourni : nombre à acheter non calculé.",
   "noPlans": "Aucun plan. Créez un niveau pour dessiner les pièces.",
+  "noPlanYet": "Dessinez d’abord une pièce : la liste se calcule à partir du plan.",
   "noProjects": "Aucun projet pour l’instant.",
   "noPurchases": "La liste d’achat se remplit à partir des calculs du projet.",
   "noResult": "Aucun calcul trouvé.",
@@ -274,7 +315,16 @@
   "plan": "Plan",
   "planCanvas": "Dessin du plan",
   "planCanvasHint": "Les mêmes modifications sont offertes par listes et champs dans Détails.",
+  "planImage": "Aperçu de {name}",
+  "@planImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "planMissing": "Plan introuvable.",
+  "plans": "Plans",
   "planSummary": "{n, plural, =0{Aucune pièce} =1{1 pièce · {area}} other{{n} pièces · {area}}}",
   "@planSummary": {
     "placeholders": {
@@ -286,8 +336,8 @@
       }
     }
   },
-  "plans": "Plans",
   "preview": "Aperçu",
+  "previousWall": "Mur de gauche",
   "pricePerPackage": "Prix à l’unité ou par emballage",
   "pricePerUnit": "Prix par {unit}",
   "@pricePerUnit": {
@@ -339,15 +389,15 @@
       }
     }
   },
-  "roomTemplates": "Pièces modèles",
   "rooms": "Pièces",
+  "roomTemplates": "Pièces modèles",
   "rotateRight": "Tourner à droite",
   "ruleSuperseded": "Remplacée",
   "ruleUnverified": "Non vérifiée",
   "ruleVerified": "Vérifiée",
   "save": "Enregistrer",
-  "saveToProject": "Enregistrer dans un projet",
   "saved": "Calcul enregistré.",
+  "saveToProject": "Enregistrer dans un projet",
   "scan": "Allure Scan (relevé)",
   "scanAddCorner": "Ajouter le coin",
   "scanAimCeiling": "Visez le plafond à la verticale du dernier coin, puis touchez Hauteur",
@@ -377,6 +427,9 @@
   },
   "settings": "Réglages",
   "shared": "mitoyen",
+  "shareFailed": "L’image n’a pas pu être créée.",
+  "shareImage": "Partager l’image",
+  "showStuds": "Voir l’ossature",
   "sideNumber": "Côté {n}",
   "@sideNumber": {
     "placeholders": {
@@ -412,6 +465,7 @@
   "statusNonCertified": "Estimation non certifiée",
   "structureNotice": "Ossature et assemblages illustratifs, non certifiés : sections, linteaux, clouage et connecteurs selon un plan validé.",
   "structureView": "Structure",
+  "studsNotice": "Ossature indicative, non certifiée.",
   "subtotal": "Sous-total",
   "supplier": "Fournisseur",
   "taxable": "Taxable",

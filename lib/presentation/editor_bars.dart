@@ -195,18 +195,23 @@ class ContextBar extends ConsumerWidget {
     required this.editor,
     required this.tools,
     required this.fmt,
+    this.onFront,
   });
   final PlanEditor editor;
   final PlanTools tools;
   final Fmt fmt;
 
+  /// Ouvre la vue de face; `null` quand elle est déjà affichée.
+  final void Function(String room, String wall)? onFront;
+
   static ContextBar? of({
     required PlanEditor editor,
     required PlanTools tools,
     required Fmt fmt,
+    void Function(String room, String wall)? onFront,
   }) => editor.tool == EditorTool.select && editor.selection.isEmpty
       ? null
-      : ContextBar._(editor: editor, tools: tools, fmt: fmt);
+      : ContextBar._(editor: editor, tools: tools, fmt: fmt, onFront: onFront);
 
   Plan get plan => editor.plan;
   PlanForms get forms => PlanForms(editor);
@@ -481,8 +486,16 @@ class ContextBar extends ConsumerWidget {
       });
       return (
         '${l.wallNumber(n)} · ${room.name}',
-        '${fmt.length(side)} · ${l.dragWallHint}',
+        onFront == null
+            ? fmt.length(side)
+            : '${fmt.length(side)} · ${l.dragWallHint}',
         [
+          if (onFront case final open?)
+            _action(
+              Icons.crop_landscape,
+              l.frontView,
+              () => open(room.id, w.id),
+            ),
           _action(
             Icons.straighten,
             l.length,

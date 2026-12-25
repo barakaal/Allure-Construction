@@ -6,13 +6,22 @@
   "acceptAll": "Accept all",
   "addPrice": "Add price",
   "addRoom": "Add room",
+  "addRooms": "{n, plural, =1{Add 1 missing room} other{Add {n} missing rooms}}",
+  "@addRooms": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "addSide": "Add side",
   "adjacentRoom": "Adjacent room",
   "affects": "Affected rooms: {rooms}",
+  "alreadyListed": "Already in the list",
   "anchorNone": "None (spread the difference)",
   "anchorSide": "Unchanged reference wall",
-  "appTitle": "Allure Construction",
   "applyAccepted": "Apply accepted changes",
+  "appTitle": "Allure Construction",
   "assumptions": "Assumptions",
   "back": "Back",
   "backward": "Backward",
@@ -20,25 +29,43 @@
   "bought": "Bought",
   "budget": "Budget",
   "calculator": "Calculation",
+  "calibrated": "Reference length",
   "calibrateHint": "Tap a side you measured with a tape to rescale the survey.",
   "calibrateSide": "Calibrate on side {n}",
-  "calibrated": "Reference length",
   "cancel": "Cancel",
   "cannotUndo": "This cannot be undone.",
   "ceiling": "Ceiling",
   "ceilingHeight": "Ceiling height",
   "close": "Close",
+  "closeElevation": "Leave front view",
   "closeOutline": "Close outline",
   "closure": "Closure error: {value}",
   "color": "Colour",
   "compareWithRoom": "Compare with an existing room",
+  "complete": "Complete",
   "completeFields": "Fill in the required fields to see the result.",
-  "confirmRoom": "Confirm dimensions",
   "confirmed": "Confirmed",
+  "confirmRoom": "Confirm dimensions",
   "conflict": "Conflict: {reason}",
+  "copyOf": "{name} (copy)",
+  "@copyOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "cornerNumber": "Corner {n}",
   "cost": "Cost",
   "createDraftRoom": "Create a draft room",
+  "createLists": "{n, plural, =0{Nothing ticked} =1{Calculate 1 list} other{Calculate {n} lists}}",
+  "@createLists": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "decor": "Decor",
   "decorNotice": "Appearance only: quantities come from the material calculations.",
   "decrease": "Decrease: {label}",
@@ -65,9 +92,18 @@
   "dragWallHint": "drag the wall or its corners",
   "drawRoomHint": "Drag from corner to corner. Neighbouring walls are shared automatically.",
   "duplicate": "Duplicate",
+  "duplicatePlan": "Duplicate",
   "edit": "Edit",
   "editorHint": "Tap an element to edit it, then drag it or pull its handles. Two fingers pan and zoom the view.",
   "elevation": "Height above floor",
+  "elevationLabel": "Front view of a wall in {room}, with its openings and objects",
+  "@elevationLabel": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
   "enterSizes": "Enter sizes",
   "estimateName": "Calculation name",
   "exportBackup": "Project backup",
@@ -82,6 +118,7 @@
   "forward": "Forward",
   "fromDimensions": "From dimensions",
   "fromPlan": "Plan: {name}",
+  "frontView": "Front view",
   "furnish": "Furnish",
   "genericSizes": "Generic starting sizes, to be replaced by those of the chosen product.",
   "grossQuantity": "With waste",
@@ -109,6 +146,8 @@
   "matchingCorner": "Plan corner matching survey corner 1",
   "material": "Material",
   "materials": "Materials",
+  "materialsFromPlan": "List from the plan",
+  "materialsFromPlanHint": "Tick what you want to calculate. Starting values (waste, coats, spacing…) are assumptions you can change later.",
   "measurementSource": "Measurement source",
   "metric": "Metric",
   "model": "Style",
@@ -118,10 +157,12 @@
   "newPlan": "New plan",
   "newProject": "New project",
   "nextAngle": "Next angle: {angle}°",
+  "nextWall": "Wall to the right",
   "noDifference": "No difference beyond the ignored threshold.",
   "noEstimates": "No calculations yet. Add one manually or from a plan.",
   "noPackage": "No package size given: purchase count not computed.",
   "noPlans": "No plans yet. Create a level to draw rooms.",
+  "noPlanYet": "Draw a room first: the list is calculated from the plan.",
   "noProjects": "No projects yet.",
   "noPurchases": "The shopping list is built from the project’s calculations.",
   "noResult": "No calculation found.",
@@ -149,10 +190,19 @@
   "plan": "Plan",
   "planCanvas": "Plan drawing",
   "planCanvasHint": "The same edits are available as lists and fields under Details.",
+  "planImage": "Preview of {name}",
+  "@planImage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "planMissing": "Plan not found.",
-  "planSummary": "{n, plural, =0{No rooms} =1{1 room · {area}} other{{n} rooms · {area}}}",
   "plans": "Plans",
+  "planSummary": "{n, plural, =0{No rooms} =1{1 room · {area}} other{{n} rooms · {area}}}",
   "preview": "Preview",
+  "previousWall": "Wall to the left",
   "pricePerPackage": "Price per item or package",
   "pricePerUnit": "Price per {unit}",
   "projectMissing": "Project not found.",
@@ -183,15 +233,15 @@
   "room": "Room",
   "roomName": "Room name",
   "roomNumber": "Room {n}",
-  "roomTemplates": "Room templates",
   "rooms": "Rooms",
+  "roomTemplates": "Room templates",
   "rotateRight": "Rotate right",
   "ruleSuperseded": "Superseded",
   "ruleUnverified": "Unverified",
   "ruleVerified": "Verified",
   "save": "Save",
-  "saveToProject": "Save to a project",
   "saved": "Calculation saved.",
+  "saveToProject": "Save to a project",
   "scan": "Allure Scan (survey)",
   "scanAddCorner": "Add corner",
   "scanAimCeiling": "Aim at the ceiling straight above the last corner, then tap Height",
@@ -214,6 +264,9 @@
   "searchObject": "Search {n} objects",
   "settings": "Settings",
   "shared": "shared",
+  "shareFailed": "The image could not be created.",
+  "shareImage": "Share image",
+  "showStuds": "Show framing",
   "sideNumber": "Side {n}",
   "sill": "Sill",
   "sizes": "Sizes",
@@ -235,6 +288,7 @@
   "statusNonCertified": "Uncertified estimate",
   "structureNotice": "Illustrative framing and connections, not certified: sizes, headers, nailing and connectors per an approved plan.",
   "structureView": "Structure",
+  "studsNotice": "Indicative framing, not certified.",
   "subtotal": "Subtotal",
   "supplier": "Supplier",
   "taxable": "Taxable",
