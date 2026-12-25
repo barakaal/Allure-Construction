@@ -118,7 +118,8 @@ class Harness {
   Future<void> reveal(Finder f) async {
     // Les listes sont construites à la demande : défiler jusqu'à l'élément.
     if (f.evaluate().isEmpty) {
-      final lists = find.byType(ListView);
+      final grids = find.byType(GridView);
+      final lists = grids.evaluate().isEmpty ? find.byType(ListView) : grids;
       if (lists.evaluate().isNotEmpty) {
         // `first` : les champs de texte contiennent aussi un `Scrollable`.
         final list = find
@@ -138,6 +139,16 @@ class Harness {
       s = Scrollable.maybeOf(s.context, axis: Axis.vertical)
     ) {
       await s.position.ensureVisible(element.renderObject!, alignment: 0.5);
+    }
+    // Barres d'outils : un défilement horizontal que l'utilisateur fait aussi.
+    if (find
+        .ancestor(of: f, matching: find.byType(SingleChildScrollView))
+        .evaluate()
+        .isNotEmpty) {
+      await Scrollable.maybeOf(
+        element,
+        axis: Axis.horizontal,
+      )?.position.ensureVisible(element.renderObject!, alignment: 0.5);
     }
     await tester.pump();
   }

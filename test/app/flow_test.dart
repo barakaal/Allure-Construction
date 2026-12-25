@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:allure_construction/application/settings.dart';
 import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/platform/scan_bridge.dart';
+import 'package:allure_construction/presentation/plan_panel.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,11 +82,17 @@ void main() {
       await h.enter('length', '10');
       await h.enter('width', "12'");
       await h.tapText('OK');
-      expect(find.text('120 pi²'), findsOneWidget);
+      expect(find.textContaining('120 pi²'), findsWidgets);
+      await h.tapText('Détails');
 
       // Porte sur le premier mur.
       await h.tapText('Mur 1');
-      await h.tapText('Porte');
+      await h.tap(
+        find.descendant(
+          of: find.byType(PlanPanel),
+          matching: find.text('Porte'),
+        ),
+      );
       await h.enter('offset', '2');
       await h.enter('width', '36');
       await h.enter('height', '84');
@@ -202,6 +209,7 @@ void main() {
     await h.tapText('Créer une pièce brouillon');
     var plan = (await h.run(() => h.repo.loadPlan(ids.$2)))!;
     expect(plan.document, contains('"status":"draft"'));
+    await h.tapText('Détails');
     await h.tapText('Pièce 1');
     await h.tapText('Confirmer les dimensions');
     plan = (await h.run(() => h.repo.loadPlan(ids.$2)))!;
@@ -476,9 +484,10 @@ void main() {
     final h = await Harness.start(t, seed: seedHouse);
     await h.tapText('Maison Tremblay');
     await h.tapText('Rez-de-chaussée');
-    await h.tap(find.byTooltip('Vue 3D'));
+    await h.tapText('3D');
+    expect(t.takeException(), isNull);
     await h.tapText('Structure');
-    expect(find.textContaining('Ossature illustrative'), findsOneWidget);
+    expect(find.textContaining('non certifiés'), findsOneWidget);
     await h.tap(find.byTooltip('Tourner à droite'));
     expect(t.takeException(), isNull);
     await h.stop();

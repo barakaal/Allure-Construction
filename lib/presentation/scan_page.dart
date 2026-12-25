@@ -10,7 +10,7 @@ import '../data/repository.dart';
 import '../platform/scan_bridge.dart';
 import 'format.dart';
 import 'param_form.dart';
-import 'plan_editor_page.dart';
+import 'plan_panel.dart';
 import 'plan_painter.dart';
 import 'widgets.dart';
 
@@ -422,7 +422,11 @@ class SurveyPainter extends CustomPainter {
       box = box.expandToInclude(Rect.fromPoints(p, p));
     }
     if (box.longestSide == 0) return;
-    final v = PlanViewport.fit(box.inflate(0.05), size, margin: 24);
+    final v = PlanViewport.fit(
+      box.inflate(0.05),
+      size,
+      padding: const EdgeInsets.all(24),
+    );
     canvas.drawPath(
       Path()..addPolygon(open.map(v.toScreen).toList(), false),
       Paint()

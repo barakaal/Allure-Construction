@@ -34,6 +34,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Pas de réduction du code tant que la mesure ARCore n'a pas été
+            // vérifiée sur appareil avec celle-ci.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

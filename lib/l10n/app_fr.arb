@@ -22,13 +22,27 @@
   "applyAccepted": "Appliquer les changements acceptés",
   "assumptions": "Hypothèses",
   "back": "Retour",
+  "backward": "Reculer",
   "beforeTaxes": "Prix avant taxes",
   "bought": "Acheté",
   "budget": "Budget",
   "calculator": "Calcul",
+  "calibrateHint": "Touchez un côté mesuré au ruban pour recaler l’échelle du relevé.",
+  "calibrateSide": "Recaler sur le côté {n}",
+  "@calibrateSide": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "calibrated": "Longueur de référence",
   "cancel": "Annuler",
   "cannotUndo": "Cette action est définitive.",
+  "ceiling": "Plafond",
   "ceilingHeight": "Hauteur du plafond",
+  "close": "Fermer",
+  "closeOutline": "Fermer le contour",
   "closure": "Erreur de fermeture : {value}",
   "@closure": {
     "placeholders": {
@@ -37,6 +51,7 @@
       }
     }
   },
+  "color": "Couleur",
   "compareWithRoom": "Comparer à une pièce existante",
   "completeFields": "Remplissez les champs requis pour voir le résultat.",
   "confirmRoom": "Confirmer les dimensions",
@@ -59,6 +74,8 @@
   },
   "cost": "Coût",
   "createDraftRoom": "Créer une pièce brouillon",
+  "decor": "Décor",
+  "decorNotice": "Apparence seulement : les quantités viennent des calculs de matériaux.",
   "decrease": "Diminuer : {label}",
   "@decrease": {
     "placeholders": {
@@ -96,23 +113,33 @@
   "deleteProjectWarning": "Plans, calculs, prix et relevés seront supprimés définitivement. Exportez d’abord une sauvegarde au besoin.",
   "delivery": "Livraison",
   "deliveryEdit": "Livraison (toucher pour modifier)",
+  "depth": "Profondeur",
+  "details": "Détails",
   "deviceLanguage": "Appareil",
   "dimensions": "Cotes intérieures",
+  "discardCapture": "Effacer le relevé par caméra",
   "distributeClosure": "Répartir l’écart de fermeture",
   "distributeClosureHint": "Ajuste les coins au prorata de la distance. Les mesures brutes restent visibles ici.",
   "door": "Porte",
   "draft": "Brouillon",
   "draftNotice": "BROUILLON : dimensions non confirmées ou calcul périmé. Ne pas utiliser pour commander ni couper.",
   "draftRoom": "Relevé non confirmé : vérifiez chaque cote au ruban ou au laser.",
+  "dragRoomHint": "glissez-la ou tirez ses murs",
+  "dragWallHint": "glissez le mur ou ses coins",
+  "drawRoomHint": "Glissez d’un coin à l’autre. Les murs voisins sont partagés automatiquement.",
+  "duplicate": "Dupliquer",
   "edit": "Modifier",
-  "editorHint": "Touchez un mur pour le modifier, puis glissez-le. Glissez ailleurs pour déplacer la vue, pincez pour zoomer.",
+  "editorHint": "Touchez un élément pour le modifier, puis glissez-le ou tirez ses poignées. Deux doigts déplacent et zooment la vue.",
+  "elevation": "Hauteur au-dessus du plancher",
+  "enterSizes": "Saisir les dimensions",
   "estimateName": "Nom du calcul",
   "exportBackup": "Sauvegarde du projet",
   "exportCsv": "Exporter en CSV",
   "exportPdf": "Exporter en PDF",
-  "finishView": "Finition",
   "fitView": "Ajuster à l’écran",
+  "flip": "Inverser",
   "floorArea": "Surface du plancher",
+  "flooring": "Plancher",
   "formula": "Formule",
   "formulaVersion": "Calcul {id}, version {version}",
   "@formulaVersion": {
@@ -125,6 +152,7 @@
       }
     }
   },
+  "forward": "Avancer",
   "fromDimensions": "Depuis les dimensions",
   "fromPlan": "Plan : {name}",
   "@fromPlan": {
@@ -134,9 +162,12 @@
       }
     }
   },
+  "furnish": "Meubler",
+  "genericSizes": "Dimensions génériques de départ, à remplacer par celles du produit choisi.",
   "grossQuantity": "Avec pertes",
   "groundFloor": "Rez-de-chaussée",
   "height": "Hauteur",
+  "hideWalls": "Escamoter les murs de devant",
   "imperial": "Pieds et pouces",
   "importFailed": "Fichier refusé : ce n’est pas une sauvegarde Allure valide. Rien n’a été modifié.",
   "importProject": "Restaurer",
@@ -157,7 +188,10 @@
       }
     }
   },
+  "itemHint": "Touchez l’endroit voulu ou glissez pour ajuster.",
+  "kitNotice": "Disposition de départ, à adapter. Aucune conformité n’est garantie.",
   "language": "Langue",
+  "length": "Longueur",
   "levelName": "Nom du niveau",
   "licenses": "Licences",
   "loadBearing": "Mur porteur",
@@ -171,6 +205,7 @@
   "materials": "Matériaux",
   "measurementSource": "Source des mesures",
   "metric": "Métrique",
+  "model": "Modèle",
   "netOfGross": "{net} nets sur {gross}",
   "@netOfGross": {
     "placeholders": {
@@ -204,6 +239,7 @@
   "noRevisions": "Aucune révision enregistrée.",
   "noRooms": "Le plan est vide. Ajoutez une première pièce.",
   "notes": "Notes",
+  "objects": "Objets",
   "offset": "Distance du début du mur",
   "ok": "OK",
   "openingCount": "{n, plural, =1{1 ouverture} other{{n} ouvertures}}",
@@ -214,16 +250,30 @@
       }
     }
   },
+  "openingHint": "Touchez un mur. Vous pourrez ensuite la glisser et l’étirer.",
   "openings": "Ouvertures",
   "optional": "facultatif",
+  "originalColor": "Couleur d’origine",
+  "otherObject": "Autre objet",
+  "outlineHint": "Touchez chaque coin, puis le premier pour fermer.",
+  "outlinePoints": "{n} coins posés. Touchez le premier pour fermer.",
+  "@outlinePoints": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "packageCount": "Emballages",
   "packageSize": "Format",
+  "partitionHint": "Tracez un trait à travers une pièce : il se prolonge jusqu’aux murs.",
   "passage": "Passage",
   "pdfDisclaimer": "Estimation de quantités, sans certification structurelle, réglementaire ni de précision. Vérifiez les mesures avant toute commande ou coupe.",
   "perimeter": "Périmètre",
+  "placeCentre": "Placer au centre",
   "plan": "Plan",
   "planCanvas": "Dessin du plan",
-  "planCanvasHint": "Les pièces et les murs sont aussi modifiables dans le panneau voisin.",
+  "planCanvasHint": "Les mêmes modifications sont offertes par listes et champs dans Détails.",
   "planMissing": "Plan introuvable.",
   "planSummary": "{n, plural, =0{Aucune pièce} =1{1 pièce · {area}} other{{n} pièces · {area}}}",
   "@planSummary": {
@@ -270,6 +320,7 @@
       }
     }
   },
+  "removePoint": "Retirer le point",
   "removePrice": "Retirer",
   "rename": "Renommer",
   "restore": "Restaurer",
@@ -288,8 +339,8 @@
       }
     }
   },
+  "roomTemplates": "Pièces modèles",
   "rooms": "Pièces",
-  "rotateLeft": "Tourner à gauche",
   "rotateRight": "Tourner à droite",
   "ruleSuperseded": "Remplacée",
   "ruleUnverified": "Non vérifiée",
@@ -298,8 +349,32 @@
   "saveToProject": "Enregistrer dans un projet",
   "saved": "Calcul enregistré.",
   "scan": "Allure Scan (relevé)",
+  "scanAddCorner": "Ajouter le coin",
+  "scanAimCeiling": "Visez le plafond à la verticale du dernier coin, puis touchez Hauteur",
+  "scanAimFloor": "Visez un coin de la pièce au niveau du plancher",
+  "scanAimNext": "Longez les murs et visez le coin suivant au plancher",
+  "scanCeiling": "Hauteur",
+  "scanCloseLoop": "Refermer au coin 1",
+  "scanClosure": "Visez de nouveau le coin 1 pour vérifier la fermeture",
+  "scanCorners": "Pointer les coins à la caméra",
+  "scanDone": "Terminer",
+  "scanFailed": "La mesure par caméra a échoué. Reprenez, ou utilisez le ruban.",
+  "scanHeight": "Hauteur : ",
+  "scanIndicative": "Mesures par caméra indicatives : vérifiez au ruban avant toute commande ou coupe.",
   "scanManualOnly": "Mesure par caméra indisponible sur cet appareil. Relevez la pièce au ruban ou au laser.",
+  "scanMeasured": "Côtés mesurés par caméra",
+  "scanPermissionDenied": "Accès à la caméra refusé. Autorisez-le dans les réglages de l’appareil, ou utilisez le ruban.",
+  "scanRoom": "Numériser la pièce (LiDAR)",
+  "scanSearching": "Suivi limité : bougez lentement et éclairez la pièce",
   "search": "Rechercher un calcul",
+  "searchObject": "Rechercher parmi {n} objets",
+  "@searchObject": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "settings": "Réglages",
   "shared": "mitoyen",
   "sideNumber": "Côté {n}",
@@ -311,6 +386,7 @@
     }
   },
   "sill": "Allège",
+  "sizes": "Dimensions",
   "slogan": "Planifier. Calculer. Construire.",
   "sourceApprovedPlan": "À relever sur un plan validé",
   "sourceHypothesis": "Hypothèse modifiable",
@@ -325,10 +401,16 @@
     }
   },
   "staleShort": "Résultat périmé",
+  "startDraw": "Dessiner au doigt",
+  "startDrawHint": "Glissez pour tracer une pièce à l’échelle.",
+  "startKitHint": "Salon, cuisine, salle de bain… déjà meublés.",
+  "startPlan": "Commencer le plan",
+  "startScanHint": "Ruban, laser ou caméra.",
+  "startSizesHint": "Longueur, largeur et hauteur connues.",
   "status": "Statut",
   "statusEstimate": "Estimation",
   "statusNonCertified": "Estimation non certifiée",
-  "structureNotice": "Ossature illustrative : 2x4 aux 16 po, valeurs par défaut. Linteaux non dimensionnés. Ne remplace pas un plan de structure.",
+  "structureNotice": "Ossature et assemblages illustratifs, non certifiés : sections, linteaux, clouage et connecteurs selon un plan validé.",
   "structureView": "Structure",
   "subtotal": "Sous-total",
   "supplier": "Fournisseur",
@@ -336,8 +418,16 @@
   "taxes": "Taxes",
   "taxesNotice": "Taux proposés à vérifier; modifiez-les au besoin.",
   "thickness": "Épaisseur",
+  "toolOutline": "Contour",
+  "toolPartition": "Cloison",
+  "toolRoom": "Pièce",
+  "toolSelect": "Choisir",
+  "topView": "Vue de dessus",
   "total": "Total",
   "traverseHint": "Partez d’un coin et longez les murs en gardant la pièce à votre gauche. Pour chaque côté, entrez la longueur puis l’angle du coin suivant : 90° pour un coin rentrant, 270° pour un coin saillant.",
+  "turn": "Tourner",
+  "turnLeft": "Tourner à gauche",
+  "turnRight": "Tourner à droite",
   "undo": "Annuler",
   "unit": "Unité",
   "units": "Unités",
@@ -365,7 +455,8 @@
       }
     }
   },
-  "view3d": "Vue 3D",
+  "view2d": "2D",
+  "view3d": "3D",
   "view3dLabel": "Vue 3D du plan : {rooms} pièces, {walls} murs",
   "@view3dLabel": {
     "placeholders": {
@@ -377,8 +468,9 @@
       }
     }
   },
-  "view3dNotice": "Volume simplifié tiré du plan 2D. Couleurs indicatives.",
+  "walkMode": "Visiter la pièce",
   "wallArea": "Murs",
+  "wallColor": "Couleur des murs",
   "wallNumber": "Mur {n}",
   "@wallNumber": {
     "placeholders": {
@@ -390,34 +482,5 @@
   "walls": "Murs",
   "waste": "Pertes",
   "width": "Largeur",
-  "window": "Fenêtre",
-  "zoomIn": "Agrandir",
-  "zoomOut": "Réduire",
-  "scanIndicative": "Mesures par caméra indicatives : vérifiez au ruban avant toute commande ou coupe.",
-  "scanRoom": "Numériser la pièce (LiDAR)",
-  "scanCorners": "Pointer les coins à la caméra",
-  "scanMeasured": "Côtés mesurés par caméra",
-  "calibrated": "Longueur de référence",
-  "calibrateHint": "Touchez un côté mesuré au ruban pour recaler l’échelle du relevé.",
-  "discardCapture": "Effacer le relevé par caméra",
-  "scanFailed": "La mesure par caméra a échoué. Reprenez, ou utilisez le ruban.",
-  "scanPermissionDenied": "Accès à la caméra refusé. Autorisez-le dans les réglages de l’appareil, ou utilisez le ruban.",
-  "scanAimFloor": "Visez un coin de la pièce au niveau du plancher",
-  "scanAimNext": "Longez les murs et visez le coin suivant au plancher",
-  "scanSearching": "Suivi limité : bougez lentement et éclairez la pièce",
-  "scanAddCorner": "Ajouter le coin",
-  "scanCeiling": "Hauteur",
-  "scanAimCeiling": "Visez le plafond à la verticale du dernier coin, puis touchez Hauteur",
-  "scanCloseLoop": "Refermer au coin 1",
-  "scanDone": "Terminer",
-  "scanHeight": "Hauteur : ",
-  "scanClosure": "Visez de nouveau le coin 1 pour vérifier la fermeture",
-  "calibrateSide": "Recaler sur le côté {n}",
-  "@calibrateSide": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  }
+  "window": "Fenêtre"
 }

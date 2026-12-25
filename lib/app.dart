@@ -12,7 +12,6 @@ import 'presentation/project_page.dart';
 import 'presentation/scan_page.dart';
 import 'presentation/settings_page.dart';
 import 'presentation/theme.dart';
-import 'presentation/view3d_page.dart';
 
 GoRouter buildRouter() => GoRouter(
   routes: [
@@ -45,11 +44,6 @@ GoRouter buildRouter() => GoRouter(
                 planId: s.pathParameters['plan']!,
               ),
               routes: [
-                GoRoute(
-                  path: '3d',
-                  builder: (_, s) =>
-                      View3dPage(planId: s.pathParameters['plan']!),
-                ),
                 GoRoute(
                   path: 'scan',
                   builder: (_, s) => ScanPage(

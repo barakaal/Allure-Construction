@@ -37,14 +37,28 @@ jobs:
           distribution: temurin
           java-version: '17'
       - *flutter
-      - run: flutter build apk --debug
+      # Clé de débogage conservée d'une exécution à l'autre : une mise à jour
+      # s'installe par-dessus la précédente sans perdre les projets.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+      - name: Créer la clé de débogage au besoin
+        run: |
+          mkdir -p ~/.android
+          test -f ~/.android/debug.keystore || keytool -genkeypair \
+            -keystore ~/.android/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA \
+            -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - run: flutter build apk --release --target-platform android-arm64
       - run: ./gradlew :app:testDebugUnitTest
         working-directory: android
-      # APK de débogage pour les essais sur appareils, pas une publication.
+      # APK d'essai optimisé, signé avec une clé de débogage : pas une
+      # publication.
       - uses: actions/upload-artifact@v4
         with:
-          name: allure-construction-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: allure-construction-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
   ios:

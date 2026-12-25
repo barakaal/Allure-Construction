@@ -4,13 +4,30 @@ import 'package:flutter/foundation.dart';
 /// Élément sélectionné; un mur ou une ouverture garde la pièce d'où il est vu.
 @immutable
 class Selection {
-  const Selection({this.room, this.wall, this.opening});
-  final String? room, wall, opening;
+  const Selection({this.room, this.wall, this.opening, this.item});
+  final String? room, wall, opening, item;
   static const none = Selection();
-  bool get isEmpty => room == null && wall == null && opening == null;
+  bool get isEmpty =>
+      room == null && wall == null && opening == null && item == null;
+
+  /// Identifiant de l'élément le plus précis.
+  String? get id => item ?? opening ?? wall ?? room;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Selection &&
+      other.room == room &&
+      other.wall == wall &&
+      other.opening == opening &&
+      other.item == item;
+  @override
+  int get hashCode => Object.hash(room, wall, opening, item);
 }
 
-/// État d'édition d'un plan : historique, sélection et aperçu de glissement.
+enum EditorTool { select, room, outline, partition, opening, item }
+
+/// État d'édition d'un plan : outil, sélection, historique et aperçu. Partagé
+/// par le dessin 2D, la vue 3D et les panneaux.
 class PlanEditor extends ChangeNotifier {
   PlanEditor(Plan initial, {required this.onCommit})
     : _history = History(initial);
@@ -23,9 +40,63 @@ class PlanEditor extends ChangeNotifier {
   Selection _selection = Selection.none;
 
   Plan get plan => _preview ?? _history.present;
+
+  /// Dernier plan validé, sans l'aperçu en cours.
+  Plan get committed => _history.present;
+  bool get previewing => _preview != null;
   Selection get selection => _selection;
   bool get canUndo => _history.canUndo;
   bool get canRedo => _history.canRedo;
+
+  // ---- Outil actif
+
+  EditorTool _tool = EditorTool.select;
+  EditorTool get tool => _tool;
+
+  /// Modèle posé par les outils « ouverture » et « objet ».
+  OpeningStyle style = openingStyles.first;
+  ItemType? itemModel;
+
+  /// Sommets déjà posés d'un contour libre.
+  List<Pt> points = const [];
+
+  /// Tracé en cours, affiché tant que le plan ne peut pas l'accepter.
+  List<Pt> draft = const [];
+
+  /// Raison pour laquelle le geste en cours n'est pas applicable.
+  Bi? problem;
+
+  void use(EditorTool t, {OpeningStyle? opening, ItemType? item}) {
+    _tool = t;
+    style = opening ?? style;
+    itemModel = item ?? itemModel;
+    points = const [];
+    _reset();
+    if (t != EditorTool.select) _selection = Selection.none;
+    notifyListeners();
+  }
+
+  void showDraft(List<Pt> outline, {Bi? because}) {
+    draft = outline;
+    problem = because;
+    _preview = null;
+    notifyListeners();
+  }
+
+  void setPoints(List<Pt> p) {
+    points = p;
+    draft = const [];
+    problem = null;
+    notifyListeners();
+  }
+
+  void _reset() {
+    _preview = null;
+    draft = const [];
+    problem = null;
+  }
+
+  // ---- Sélection et modifications
 
   void select(Selection s) {
     _selection = s;
@@ -46,7 +117,7 @@ class PlanEditor extends ChangeNotifier {
 
   void _commit(History<Plan> h) {
     _history = h;
-    _preview = null;
+    _reset();
     _clean();
     onCommit(h.present);
     notifyListeners();
@@ -56,17 +127,19 @@ class PlanEditor extends ChangeNotifier {
   void preview(Plan Function(Plan) change) {
     try {
       _preview = change(_history.present);
-      notifyListeners();
-    } on EngineException {
-      return;
+      problem = null;
+      draft = const [];
+    } on EngineException catch (e) {
+      if (problem == e.message) return;
+      problem = e.message;
     }
+    notifyListeners();
   }
 
   void endPreview({required bool keep}) {
     final p = _preview;
-    if (p == null) return;
-    _preview = null;
-    if (keep) {
+    _reset();
+    if (p != null && keep && !identical(p, _history.present)) {
       _commit(_history.push(p));
     } else {
       notifyListeners();
@@ -79,6 +152,7 @@ class PlanEditor extends ChangeNotifier {
       room: p.rooms.containsKey(s.room) ? s.room : null,
       wall: p.walls.containsKey(s.wall) ? s.wall : null,
       opening: p.openings.containsKey(s.opening) ? s.opening : null,
+      item: p.items.containsKey(s.item) ? s.item : null,
     );
   }
 }

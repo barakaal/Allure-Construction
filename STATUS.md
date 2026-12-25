@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit; essais sur appareils non commencés (3D et 9).
+Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit, éditeur visuel 2D/3D et aménagement ajoutés; essais sur appareils non commencés (3D et 9).
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -69,3 +69,36 @@ Date | phase | changements | tests et résultats | blocages | décisions | proch
 
 ### Prochaine action
 Installer l'application sur un Android ARCore et un iPhone LiDAR, puis suivre le protocole d'essais de ALLURE_SCAN.md : comparer au ruban, noter erreur absolue, erreur relative, dérive et taux d'échec. Aucun seuil de précision avant ces résultats.
+
+## Session du 2026-12-25 — édition directe, aménagement et ossature assemblée
+Demande du propriétaire : dessiner au lieu de remplir des champs, déplacer et étirer les éléments en 2D et en 3D, compléter la vue structure, ajouter la décoration.
+
+### Changements
+- **Dessin** : pièce au doigt, contour libre, cloison; murs, coins, plafond, portes et fenêtres se glissent et s'étirent par poignées, en 2D comme en 3D (`plan_editor.dart`, `plan_tools.dart`, `plan_canvas.dart`, `plan_painter.dart`).
+- **3D** : perspective, murs de devant escamotés, visite à hauteur d'yeux, sélection au toucher (`scene3d.dart`, `plan_3d_view.dart`, qui remplacent `view3d_page.dart`).
+- **Structure** : linteaux, poteaux, jambages, coins, sablière double croisée, clouage, attaches, ancrages, solives, boîtes, câbles et tuyaux; toucher une pièce donne son rôle et sa longueur (`structure.dart`, `framing.dart`).
+- **Aménagement** : 93 objets, 7 pièces modèles, sols, couleurs, styles de portes et fenêtres (`items.dart`, `placement.dart`, `furnish.dart`, `item_library.dart`, `decor_sheets.dart`), inventaire dans les matériaux et dessin dans le PDF.
+- **CI** : APK d'essai optimisé arm64 au lieu du débogage, clé de débogage conservée en cache.
+
+### Décisions
+- Les champs restent offerts dans « Détails » : précision au clavier et accessibilité.
+- Plans au format JSON v2; les plans v1 restent lisibles. Aucune migration de base de données.
+- L'ossature 3D (sections, linteaux, clouage, connecteurs, réseaux) est **illustrative et non certifiée**, affichée comme telle. Elle ne modifie aucun calcul de matériaux.
+- Dimensions des objets : valeurs génériques de départ, pas celles d'un produit. Aucun prix ajouté.
+- Pas de réduction de code (R8) dans l'APK tant qu'ARCore n'a pas été essayé avec elle.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 165 réussis |
+| `flutter test` (base, outils, parcours, accessibilité) | 37 réussis |
+| Captures de rendu : téléphone, tablette, sombre, PDF | Contrôlées |
+| Fluidité et gestes sur un vrai téléphone, précision AR | **Non testé** |
+
+### Limites connues
+- Une pièce attachée à une autre se modifie par ses murs; elle ne se déplace pas en bloc.
+- Un seul étage par plan; pas d'escalier reliant deux plans, de toit ni d'éclairage simulé.
+
+### Prochaine action
+Essai tactile sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.

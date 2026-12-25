@@ -1,0 +1,395 @@
+import 'package:allure_construction/application/plan_editor.dart';
+import 'package:allure_construction/application/plan_tools.dart';
+import 'package:allure_construction/application/settings.dart';
+import 'package:allure_construction/data/repository.dart';
+import 'package:allure_construction/presentation/plan_painter.dart';
+import 'package:allure_construction/presentation/scene3d.dart';
+import 'package:allure_engine/allure_engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'harness.dart';
+
+Quantity _ft(num n) => Quantity.of('$n', Unit.foot);
+double _m(num feet) => _ft(feet).si.toDouble();
+
+V3 _on(num x, num y, [num z = 0]) => V3(_m(x), _m(y), _m(z));
+
+/// Pièce de 12 × 10 pi tracée au doigt depuis l'origine.
+(PlanEditor, PlanTools) _drawn() {
+  final e = PlanEditor(Plan.empty, onCommit: (_) {});
+  final t = PlanTools(e);
+  e.use(EditorTool.room);
+  t
+    // Les axes : une demi-épaisseur de mur hors de l'intérieur visé.
+    ..begin(-.05, -.06)
+    ..draw(_m(12) + .06, _m(10) + .05, .1);
+  expect(e.previewing, isTrue);
+  expect(e.committed.rooms, isEmpty);
+  expect(t.finish(keep: true), isNull);
+  return (e, t);
+}
+
+Opening _only(PlanEditor e) => e.plan.openings.values.single;
+
+void main() {
+  group('outils', () {
+    test('tracer une pièce, aimantée, puis la sélectionner', () {
+      final (e, _) = _drawn();
+      final r = e.plan.rooms.values.single;
+      expect(e.tool, EditorTool.select);
+      expect(e.selection, Selection(room: r.id));
+      final s = [
+        for (final w in e.plan.wallsOf(r)) e.plan.sideLength(r.id, w.id),
+      ];
+      expect(s, [_ft(12), _ft(10), _ft(12), _ft(10)]);
+      e.undo();
+      expect(e.plan.rooms, isEmpty);
+    });
+
+    test('abandonner un tracé ne change rien', () {
+      final e = PlanEditor(Plan.empty, onCommit: (_) => fail('validé'));
+      final t = PlanTools(e);
+      e.use(EditorTool.room);
+      t
+        ..begin(0, 0)
+        ..draw(3, 3, .1);
+      expect(t.finish(keep: false), isNull);
+      expect(e.plan.rooms, isEmpty);
+      expect(e.canUndo, isFalse);
+    });
+
+    test('contour libre en L', () {
+      final e = PlanEditor(Plan.empty, onCommit: (_) {});
+      final t = PlanTools(e);
+      e.use(EditorTool.outline);
+      for (final (x, y) in [
+        (0, 0),
+        (12, 0),
+        (12, 6),
+        (6, 6),
+        (6, 12),
+        (0, 12),
+      ]) {
+        expect(t.tap(_m(x) + .01, _m(y) - .01, .1), isNull);
+      }
+      expect(e.points.length, 6);
+      expect(t.tap(0, 0, .1), isNull);
+      expect(e.plan.rooms.values.single.nodeIds.length, 6);
+    });
+
+    test('cloison tracée à main levée', () {
+      final (e, t) = _drawn();
+      e.use(EditorTool.partition);
+      t
+        ..begin(_m(6), _m(1))
+        ..draw(_m(6) + .02, _m(9), .1);
+      expect(t.finish(keep: true), isNull);
+      expect(e.plan.rooms.length, 2);
+    });
+
+    test('glisser et étirer une ouverture', () {
+      final (e, t) = _drawn();
+      final wall = e.plan.wallsOf(e.plan.rooms.values.single).first;
+      e.use(
+        EditorTool.opening,
+        opening: openingStyles.firstWhere((s) => s.kind == OpeningKind.window),
+      );
+      expect(t.tap(_m(6), 0, .1), isNull);
+      final o = _only(e);
+      expect((o.wallId, e.selection.opening), (wall.id, o.id));
+
+      // Déplacée d'un pied vers la droite et de six pouces vers le haut.
+      t
+        ..grab(Handle(HandleKind.body, _on(6, 0, 4)), _on(6, 0, 4))
+        ..drag(_on(7, 0, 4.5))
+        ..drop(keep: true);
+      expect(_only(e).offset - o.offset, _ft(1).si);
+      expect(_only(e).sill - o.sill, Quantity.of(6, Unit.inch).si);
+
+      // Bord droit étiré : le bord gauche ne bouge pas.
+      final before = _only(e);
+      final h = handlesOf(
+        e.plan,
+        e.selection,
+      ).firstWhere((h) => h.kind == HandleKind.openingEnd);
+      t
+        ..grab(h, h.at)
+        ..drag(h.at + _on(1, 0))
+        ..drop(keep: true);
+      expect(_only(e).offset, before.offset);
+      expect(_only(e).width - before.width, _ft(1).si);
+
+      // Posée sur un autre mur.
+      t
+        ..grab(Handle(HandleKind.body, _on(7, 0)), _on(7, 0))
+        ..drag(_on(12, 5))
+        ..drop(keep: true);
+      expect(_only(e).wallId, isNot(wall.id));
+      expect(e.selection.wall, _only(e).wallId);
+    });
+
+    test('tirer un mur et le plafond', () {
+      final (e, t) = _drawn();
+      final r = e.plan.rooms.values.single;
+      final south = e.plan.wallsOf(r).first;
+      e.select(Selection(room: r.id, wall: south.id));
+      t
+        ..grab(Handle(HandleKind.body, _on(6, 0)), _on(6, 0))
+        ..drag(_on(6.4, -2))
+        ..drop(keep: true);
+      expect(e.plan.sideLength(r.id, e.plan.wallsOf(r)[1].id), _ft(12));
+      final top = handlesOf(
+        e.plan,
+        e.selection,
+      ).firstWhere((h) => h.kind == HandleKind.ceiling);
+      t
+        ..grab(top, top.at)
+        ..drag(top.at + _on(0, 0, 1))
+        ..drop(keep: true);
+      expect(e.plan.rooms.values.single.ceilingHeight, _ft(9).si);
+    });
+
+    test('poser, déplacer, étirer, tourner et dupliquer un objet', () {
+      final (e, t) = _drawn();
+      e.use(EditorTool.item, item: itemType('sofa'));
+      expect(t.tap(_m(6), _m(5), .1), isNull);
+      Item item() => e.plan.items[e.selection.item]!;
+      final start = item();
+      t
+        ..grab(Handle(HandleKind.body, _on(6, 5)), _on(6, 5))
+        ..drag(_on(6.5, 5.5))
+        ..drop(keep: true);
+      expect(item().at, isNot(start.at));
+      final right = handlesOf(
+        e.plan,
+        e.selection,
+      ).firstWhere((h) => h.kind == HandleKind.itemRight);
+      final f = ItemFrame(item());
+      final width = item().width;
+      t
+        ..grab(right, right.at)
+        ..drag(right.at + V3(f.c * _m(1), f.s * _m(1), 0))
+        ..drop(keep: true);
+      expect(item().width - width, _ft(1).si);
+      t.duplicate(item());
+      expect(e.plan.items.length, 2);
+      expect(e.selection.item, isNot(start.id));
+    });
+
+    test('geste impossible : raison donnée, plan intact', () {
+      final (e, t) = _drawn();
+      final before = e.committed;
+      final south = e.plan.walls.keys.first;
+      e.select(Selection(room: e.plan.rooms.keys.first, wall: south));
+      t
+        ..grab(Handle(HandleKind.body, _on(6, 0)), _on(6, 0))
+        ..drag(_on(6, 14));
+      expect(e.problem, isNotNull);
+      t.drop(keep: true);
+      expect(e.committed, same(before));
+    });
+  });
+
+  group('scène 3D', () {
+    test('projection et rayon sont réciproques', () {
+      const size = Size(400, 700);
+      for (final c in [
+        const Camera3(target: V3(2, 3, 1)),
+        const Camera3(target: V3(2, 3, 1.6), pitch: .1, walking: true),
+      ]) {
+        final p = c.eye + c.toEye * -4 + c.right * .4 + c.up * .3;
+        final at = c.project(p, size)!;
+        final q = c.onPlane(at, size, p, c.toEye)!;
+        expect((q - p).dot(q - p), lessThan(1e-12));
+      }
+      expect(
+        const Camera3().project(
+          const Camera3().eye + const Camera3().toEye,
+          size,
+        ),
+        isNull,
+      );
+    });
+
+    test('la vue de dessus, puis la pièce du dessous, est touchée', () {
+      final (e, t) = _drawn();
+      e.use(EditorTool.item, item: itemType('sofa'));
+      t.tap(_m(6), _m(5), .1);
+      final id = e.plan.items.keys.single;
+      var s = Scene3.finish(e.plan);
+      final hit = s.pick(_on(6, 5, 30), const V3(0, 0, -1), (_) => true);
+      expect(hit?.$1.ref, id);
+      // Mise à jour partielle : seul l'objet déplacé est réinséré.
+      final at = e.plan.items[id]!;
+      e.apply((p) => p.updateItem(at.copyWith(at: Pt(at.at.x, _ft(3).si))));
+      final next = Scene3.finish(e.plan, s);
+      expect(next.extra.every((f) => f.ref == id), isTrue);
+      expect(next.extra, isNotEmpty);
+      final eye = _on(6, -20, 20);
+      final shown = next.ordered(eye, (_) => true);
+      expect(
+        shown.map((f) => f.ref).toSet(),
+        Scene3.finish(e.plan)
+            .ordered(eye, (_) => true)
+            .map((f) => f.ref)
+            .toSet(),
+      );
+      s = next;
+    });
+
+    test('seuls les murs extérieurs devant l’œil sont escamotés', () {
+      final (e, _) = _drawn();
+      final w = e.plan.wallsOf(e.plan.rooms.values.single);
+      expect(Scene3.finish(e.plan).cutWalls(_on(6, -20, 15)), {w.first.id});
+      expect(Scene3.finish(e.plan).cutWalls(_on(6, 5, 15)), isEmpty);
+    });
+  });
+
+  group('écrans', () {
+    Finder canvas() => find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is PlanPainter,
+    );
+    Finder view() => find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is Scene3Painter,
+    );
+
+    testWidgets('dessiner, meubler et poser un objet, conservés', (t) async {
+      late String plan;
+      final h = await Harness.start(
+        t,
+        seed: (r) async {
+          final p = await r.createProject('P');
+          plan = await r.createPlan(p, 'RDC');
+        },
+      );
+      Future<Plan> saved() async =>
+          (await h.run(() => h.repo.loadPlan(plan)))!.plan;
+      await h.tapText('P');
+      await h.tapText('RDC');
+      await h.tapText('Dessiner au doigt');
+      final c = t.getCenter(canvas());
+      await t.dragFrom(c - const Offset(120, 90), const Offset(240, 200));
+      await h.settle();
+      expect((await saved()).rooms.length, 1);
+
+      await h.tapText('Objets');
+      await h.tapText('Îlot de cuisine');
+      await h.tapText('Placer au centre');
+      expect((await saved()).items.values.single.type, 'island');
+      expect(find.text('Dupliquer'), findsOneWidget);
+
+      await h.tapText('Porte');
+      await h.tapText('Porte double');
+      await t.tapAt(c + const Offset(0, 110));
+      await h.settle();
+      expect((await saved()).openings.values.single.style, 'double');
+      await h.stop();
+    });
+
+    testWidgets('dessiner et modifier en 3D', (t) async {
+      late String plan;
+      final h = await Harness.start(
+        t,
+        seed: (r) async => plan = (await seedHouse(r)).$2,
+      );
+      Future<Plan> saved() async =>
+          (await h.run(() => h.repo.loadPlan(plan)))!.plan;
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Rez-de-chaussée');
+      await h.tapText('3D');
+      await h.tap(find.byTooltip('Vue de dessus'));
+      final area = t.getRect(view());
+      await h.tapText('Pièce');
+      // Espace libre au-dessus de la maison.
+      await t.dragFrom(
+        Offset(area.center.dx - 60, area.top + 120),
+        const Offset(120, 70),
+      );
+      await h.settle();
+      final after = await saved();
+      expect(after.rooms.length, 3);
+
+      // Un toucher sur le plancher choisit la pièce, un glissement la déplace.
+      await t.dragFrom(
+        Offset(area.center.dx, area.top + 155),
+        const Offset(-40, 0),
+      );
+      await h.settle();
+      final moved = await saved();
+      final id = moved.rooms.keys.last;
+      expect(
+        moved.nodes[moved.rooms[id]!.nodeIds.first]!.x <
+            after.nodes[after.rooms[id]!.nodeIds.first]!.x,
+        isTrue,
+      );
+      await h.tap(find.byTooltip('Visiter la pièce'));
+      await h.tap(find.byTooltip('Avancer'));
+      expect(t.takeException(), isNull);
+      await h.stop();
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('accessibilité des outils (${dark ? 'sombre' : 'clair'})', (
+        t,
+      ) async {
+        final handle = t.ensureSemantics();
+        t.platformDispatcher.platformBrightnessTestValue = dark
+            ? Brightness.dark
+            : Brightness.light;
+        final h = await Harness.start(t, seed: seedHouse);
+        Future<void> check(String where, {bool contrast = true}) async {
+          for (final g in [
+            androidTapTargetGuideline,
+            labeledTapTargetGuideline,
+            if (contrast) textContrastGuideline,
+          ]) {
+            await expectLater(
+              t,
+              meetsGuideline(g),
+              reason: '$where : ${g.description}',
+            );
+          }
+        }
+
+        await h.tapText('Maison Tremblay');
+        await h.tapText('Rez-de-chaussée');
+        await h.tapText('Objets');
+        await check('bibliothèque');
+        await h.tapText('Îlot de cuisine');
+        await h.tapText('Placer au centre');
+        await check('objet choisi');
+        await h.tapText('3D');
+        await check('3D');
+        await h.tapText('Structure');
+        // Légende et couches défilent : le contraste, mesuré sur les pixels,
+        // n'a pas de sens pour un libellé rogné. Mêmes styles qu'ailleurs.
+        await check('structure', contrast: false);
+        handle.dispose();
+        await h.stop();
+      });
+    }
+
+    testWidgets('texte à 200 % : éditeur, bibliothèque, décor', (t) async {
+      final h = await Harness.start(
+        t,
+        size: const Size(360, 740),
+        textScale: 2,
+        settings: const AppSettings(language: 'fr'),
+        seed: seedHouse,
+      );
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Rez-de-chaussée');
+      await h.tapText('Objets');
+      await h.tapText('Îlot de cuisine');
+      await h.tapText('Placer au centre');
+      await h.tapText('Décor');
+      expect(find.text('Couleur des murs'), findsOneWidget);
+      await t.tapAt(const Offset(180, 100));
+      await h.settle();
+      await h.tapText('Structure');
+      expect(t.takeException(), isNull);
+      await h.stop();
+    });
+  });
+}

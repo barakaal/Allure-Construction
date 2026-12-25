@@ -1,0 +1,675 @@
+import 'dart:math' as math;
+
+import 'package:allure_engine/allure_engine.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../application/plan_editor.dart';
+import '../application/plan_tools.dart';
+import 'format.dart';
+import 'plan_canvas.dart';
+import 'plan_painter.dart';
+import 'scene3d.dart';
+import 'widgets.dart';
+
+/// Vue 3D modifiable : mêmes outils, sélection et historique que le plan 2D.
+class Plan3dView extends ConsumerStatefulWidget {
+  const Plan3dView({
+    super.key,
+    required this.editor,
+    required this.tools,
+    required this.structure,
+    this.padding = EdgeInsets.zero,
+  });
+  final PlanEditor editor;
+  final PlanTools tools;
+  final bool structure;
+  final EdgeInsets padding;
+  @override
+  ConsumerState<Plan3dView> createState() => _Plan3dViewState();
+}
+
+class _Plan3dViewState extends ConsumerState<Plan3dView> {
+  Camera3? _camera;
+  Camera3? _orbit;
+  Scene3? _finish, _framing;
+  Set<StructureLayer> _layers = {
+    StructureLayer.walls,
+    StructureLayer.connections,
+  };
+  bool _cut = true;
+  String? _part;
+  Size _size = Size.zero;
+
+  double _zoom = 1;
+  bool _moved = false;
+
+  PlanEditor get editor => widget.editor;
+  PlanTools get tools => widget.tools;
+
+  Scene3 get _scene {
+    if (widget.structure) {
+      if (_framing?.plan != editor.plan) {
+        _framing = Scene3.structure(
+          editor.plan,
+          structureModel(
+            editor.plan,
+            Params.validate(framingCommonParams, const {}),
+            layers: _layers,
+          ),
+        );
+      }
+      return _framing!;
+    }
+    if (_finish?.plan != editor.plan) {
+      _finish = Scene3.finish(editor.plan, _finish);
+    }
+    return _finish!;
+  }
+
+  bool Function(Face3) get _visible => Scene3Painter.visibility(
+    _scene,
+    _camera!,
+    cut: _cut && !widget.structure,
+  );
+
+  @override
+  void didUpdateWidget(Plan3dView old) {
+    super.didUpdateWidget(old);
+    if (old.structure != widget.structure) {
+      _part = null;
+      if (widget.structure && _camera!.walking) _camera = _orbit;
+    }
+  }
+
+  /// Petit côté libre sur grand côté de la vue.
+  double get _aspect =>
+      widget.padding.deflateSize(_size).shortestSide / _size.longestSide;
+
+  // ---- Désignation
+
+  V3 get _eye => _camera!.eye;
+
+  V3? _ground(Offset at, [double z = 0]) =>
+      _camera!.onPlane(at, _size, V3(0, 0, z), const V3(0, 0, 1));
+
+  void _tap(Offset at) {
+    final ray = _camera!.ray(at, _size);
+    final hit = _scene.pick(_eye, ray, _visible);
+    if (widget.structure) {
+      setState(() => _part = hit?.$1.ref);
+      return;
+    }
+    if (tools.draws) {
+      final onWall =
+          editor.tool == EditorTool.opening ||
+          (editor.tool == EditorTool.item &&
+              editor.itemModel!.mount == Mount.wall);
+      final p = onWall ? hit?.$2 ?? _ground(at) : _ground(at);
+      if (p != null) reportProblem(context, tools.tap(p.x, p.y, .25));
+      return;
+    }
+    // Les petites poignées sont devant tout : elles l'emportent.
+    final id = hit?.$1.ref, plan = editor.plan;
+    if (plan.items.containsKey(id)) {
+      editor.select(Selection(item: id));
+    } else if (plan.openings.containsKey(id)) {
+      editor.select(PlanTools.openingSelection(plan, id!));
+    } else if (plan.walls.containsKey(id)) {
+      // Pièce du côté touché.
+      final n = hit!.$1.normal, q = hit.$2;
+      final k = .1 / math.sqrt(n.dot(n));
+      final side = plan.roomAt(
+        Pt(fromDouble(q.x + n.x * k), fromDouble(q.y + n.y * k)),
+      );
+      editor.select(
+        Selection(
+          room: side?.id ?? plan.roomsOf(id!).firstOrNull?.id,
+          wall: id,
+        ),
+      );
+    } else {
+      final g = _ground(at);
+      final room = g == null
+          ? null
+          : plan.roomAt(Pt(fromDouble(g.x), fromDouble(g.y)));
+      editor.select(Selection(room: room?.id));
+    }
+  }
+
+  /// Plan de glissement d'une poignée : le sol, le mur, ou face à l'œil.
+  (V3, V3) _surface(Handle h) {
+    final plan = editor.plan, s = editor.selection;
+    final o = plan.openings[s.opening], i = plan.items[s.item];
+    final wall = plan.walls[o?.wallId ?? i?.wallId];
+    final mural =
+        o != null ||
+        (i != null &&
+            itemType(i.type).mount == Mount.wall &&
+            h.kind != HandleKind.itemFront);
+    if (mural && wall != null) {
+      final n = (plan.end(wall) - plan.start(wall)).unit.left;
+      return (h.at, V3(n.x.toDouble(), n.y.toDouble(), 0));
+    }
+    if (h.kind.vertical) {
+      final e = _camera!.toEye;
+      return (h.at, V3(e.x, e.y, 0));
+    }
+    return (h.at, const V3(0, 0, 1));
+  }
+
+  Handle? _handleAt(Offset at) => handleAt(
+    editor.plan,
+    editor.selection,
+    at,
+    (v) => _camera!.project(v, _size),
+    flat: false,
+  );
+
+  (V3, V3)? _plane;
+
+  bool _grab(Offset at) {
+    if (widget.structure || editor.selection.isEmpty) return false;
+    var h = _handleAt(at);
+    if (h == null) {
+      final hit = _scene.pick(_eye, _camera!.ray(at, _size), _visible);
+      final id = editor.selection.id, plan = editor.plan;
+      if (hit != null && hit.$1.ref == id) {
+        h = Handle(HandleKind.body, hit.$2);
+      } else if (editor.selection.wall == null &&
+          plan.rooms.containsKey(id) &&
+          (hit == null || !plan.walls.containsKey(hit.$1.ref))) {
+        final g = _ground(at);
+        if (g != null &&
+            plan.roomAt(Pt(fromDouble(g.x), fromDouble(g.y)))?.id == id) {
+          h = Handle(HandleKind.body, g);
+        }
+      }
+    }
+    if (h == null) return false;
+    _plane = _surface(h);
+    final from = _camera!.onPlane(at, _size, _plane!.$1, _plane!.$2);
+    if (from == null) return false;
+    tools.grab(h, from);
+    return true;
+  }
+
+  void _dragTo(Offset at) {
+    final to = _camera!.onPlane(at, _size, _plane!.$1, _plane!.$2);
+    if (to == null) return;
+    String? other;
+    final o = editor.selection.opening;
+    final i = editor.plan.items[editor.selection.item];
+    final mural = i != null && itemType(i.type).mount == Mount.wall;
+    if (tools.handle!.kind == HandleKind.body && (o != null || mural)) {
+      // Le doigt peut passer sur un autre mur, visible à l'écran.
+      final hit = _scene.pick(
+        _eye,
+        _camera!.ray(at, _size),
+        _visible,
+        (f) => f.kind == FaceKind.wall,
+      );
+      final own = i?.wallId ?? editor.plan.openings[o]?.wallId;
+      final started = editor.committed.items[i?.id]?.wallId;
+      if (hit != null &&
+          (hit.$1.ref != own || (started != null && started != own))) {
+        other = hit.$1.ref;
+        if (mural) {
+          // Le centre de l'objet vient sous le doigt.
+          final from = editor.committed.items[i.id]!;
+          final mid = from.elevation + from.height / rat(2);
+          final centre = V3(
+            from.at.x.toDouble(),
+            from.at.y.toDouble(),
+            mid.toDouble(),
+          );
+          tools.drag(hit.$2 - (centre - tools.grabbed));
+          return;
+        }
+        tools.drag(hit.$2, wallId: other);
+        return;
+      }
+    }
+    tools.drag(to);
+  }
+
+  // ---- Gestes
+
+  void _start(ScaleStartDetails d) {
+    _zoom = 1;
+    _moved = false;
+    if (d.pointerCount != 1) return;
+    final at = d.localFocalPoint;
+    if (tools.draws && !widget.structure) {
+      if (editor.tool == EditorTool.outline) return;
+      final g = _ground(at);
+      if (g != null) {
+        tools.begin(g.x, g.y);
+        _moved = true;
+      }
+      return;
+    }
+    _grab(at);
+  }
+
+  void _update(ScaleUpdateDetails d) {
+    if (tools.dragging) {
+      _dragTo(d.localFocalPoint);
+      return;
+    }
+    if (_moved && d.pointerCount == 1) {
+      final g = _ground(d.localFocalPoint);
+      if (g != null) tools.draw(g.x, g.y, .25);
+      return;
+    }
+    setState(() {
+      if (d.pointerCount > 1) {
+        _camera = _camera!.zoom(d.scale / _zoom).pan(d.focalPointDelta, _size);
+        _zoom = d.scale;
+      } else {
+        _camera = _camera!.orbit(d.focalPointDelta);
+      }
+    });
+  }
+
+  void _end(ScaleEndDetails d) {
+    // Un second doigt posé en cours de route annule le tracé.
+    final keep = d.pointerCount == 0;
+    if (tools.dragging) {
+      final problem = editor.previewing ? null : editor.problem;
+      tools.drop(keep: keep);
+      if (keep) reportProblem(context, problem);
+    } else if (_moved) {
+      reportProblem(context, tools.finish(keep: keep));
+    }
+    _moved = false;
+  }
+
+  void _walk() => setState(() {
+    if (_camera!.walking) {
+      _camera = _orbit;
+      return;
+    }
+    final plan = editor.plan;
+    final room =
+        plan.rooms[editor.selection.room] ?? plan.rooms.values.firstOrNull;
+    if (room == null) return;
+    final c = RoomCenter.of(plan, room);
+    _orbit = _camera;
+    editor.select(Selection.none);
+    // Départ au bout de la pièce, face à sa longueur.
+    final pts = plan.interior(room).points.map(toOffset);
+    var box = Rect.fromPoints(pts.first, pts.first);
+    for (final p in pts) {
+      box = box.expandToInclude(Rect.fromPoints(p, p));
+    }
+    final along = box.width >= box.height;
+    final end = along
+        ? Offset(box.left + .3, c.dy)
+        : Offset(c.dx, box.top + .3);
+    final inside =
+        plan.roomAt(Pt(fromDouble(end.dx), fromDouble(end.dy)))?.id == room.id;
+    final at = inside ? end : c;
+    _camera = Camera3(
+      target: V3(at.dx, at.dy, Camera3.eyeHeight),
+      yaw: along ? -math.pi / 2 : 0,
+      pitch: .15,
+      walking: true,
+    );
+  });
+
+  void _overlay(Canvas canvas, Size size, PlanColors colors) {
+    Offset? at(V3 p) => _camera!.project(p, size);
+    final color = editor.problem != null ? colors.refused : colors.accent;
+    final line = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    for (final (pts, closed) in [
+      (editor.draft, editor.draft.length > 2),
+      (editor.points, false),
+    ]) {
+      final p = [
+        for (final q in pts) ?at(V3(q.x.toDouble(), q.y.toDouble(), 0)),
+      ];
+      if (p.length > 1) canvas.drawPath(Path()..addPolygon(p, closed), line);
+      if (!closed) {
+        for (final q in p) {
+          drawHandle(canvas, q, colors, radius: 8);
+        }
+      }
+    }
+    if (widget.structure) return;
+    for (final (h, p) in placeHandles(
+      editor.plan,
+      editor.selection,
+      at,
+      flat: false,
+    )) {
+      drawHandle(canvas, p, colors, icon: h.kind);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l, fmt = fmtOf(context, ref);
+    final theme = Theme.of(context), colors = planColors(theme.colorScheme);
+    return LayoutBuilder(
+      builder: (context, box) {
+        _size = box.biggest;
+        _camera ??= Camera3.fit(editor.plan, aspect: _aspect);
+        final scene = _scene, plan = editor.plan;
+        final part = widget.structure ? scene.structure!.parts[_part] : null;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Semantics(
+                label: l.view3dLabel(plan.rooms.length, plan.walls.length),
+                image: true,
+                child: Listener(
+                  onPointerSignal: (s) {
+                    if (s is PointerScrollEvent) {
+                      setState(
+                        () => _camera = _camera!.zoom(
+                          s.scrollDelta.dy > 0 ? .9 : 1.1,
+                        ),
+                      );
+                    }
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    dragStartBehavior: DragStartBehavior.down,
+                    onTapUp: (d) => _tap(d.localPosition),
+                    onScaleStart: _start,
+                    onScaleUpdate: _update,
+                    onScaleEnd: _end,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: Scene3Painter(
+                          scene: scene,
+                          camera: _camera!,
+                          selected: {
+                            ?(widget.structure ? _part : editor.selection.id),
+                          },
+                          accent: colors.accent,
+                          dark: theme.brightness == Brightness.dark,
+                          cut: _cut && !widget.structure,
+                          overlay: (c, s) => _overlay(c, s, colors),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 8,
+              top: widget.padding.top + 4,
+              child: _controls(context),
+            ),
+            if (_camera!.walking)
+              Positioned(
+                left: 12,
+                bottom: widget.padding.bottom + 12,
+                child: _WalkPad(
+                  onStep: (m) => setState(() => _camera = _camera!.step(m)),
+                  onTurn: (a) => setState(
+                    () => _camera = _camera!.copyWith(yaw: _camera!.yaw + a),
+                  ),
+                ),
+              ),
+            if (widget.structure)
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: widget.padding.bottom + 8,
+                child: _StructurePanel(
+                  model: scene.structure!,
+                  part: part,
+                  fmt: fmt,
+                  layers: _layers,
+                  onLayers: (v) => setState(() {
+                    _layers = v;
+                    _framing = null;
+                    _part = null;
+                  }),
+                  onClose: () => setState(() => _part = null),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _controls(BuildContext context) {
+    final l = context.l;
+    Widget button(
+      IconData icon,
+      String text,
+      VoidCallback f, {
+      bool on = false,
+    }) => IconButton(
+      tooltip: text,
+      isSelected: on,
+      icon: Icon(icon),
+      onPressed: f,
+    );
+    return ToolSurface(
+      child: Column(
+        children: [
+          button(
+            Icons.center_focus_strong,
+            l.fitView,
+            () => setState(() {
+              _camera = Camera3.fit(editor.plan, aspect: _aspect);
+            }),
+          ),
+          if (!_camera!.walking) ...[
+            button(
+              Icons.map_outlined,
+              l.topView,
+              () => setState(() {
+                final top = _camera!.pitch > 1.5;
+                _camera = _camera!.copyWith(
+                  pitch: top ? .85 : math.pi / 2 - .001,
+                  yaw: top ? -.6 : 0,
+                );
+              }),
+            ),
+            button(
+              Icons.rotate_right,
+              l.rotateRight,
+              () => setState(
+                () => _camera = _camera!.copyWith(
+                  yaw: _camera!.yaw + math.pi / 4,
+                ),
+              ),
+            ),
+            if (!widget.structure)
+              button(
+                Icons.flip_to_front,
+                l.hideWalls,
+                () => setState(() => _cut = !_cut),
+                on: _cut,
+              ),
+          ],
+          if (!widget.structure)
+            button(
+              Icons.directions_walk,
+              l.walkMode,
+              _walk,
+              on: _camera!.walking,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Centre d'une pièce, à l'intérieur même pour un contour en L.
+abstract final class RoomCenter {
+  static Offset of(Plan plan, Room r) {
+    final pts = plan.interior(r).points;
+    return RoomScene(
+      r,
+      pts.map(toOffset).toList(),
+      Quantity.zero(Dimension.area),
+      const [],
+    ).center;
+  }
+}
+
+class _WalkPad extends StatelessWidget {
+  const _WalkPad({required this.onStep, required this.onTurn});
+  final void Function(double metres) onStep;
+  final void Function(double radians) onTurn;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    Widget b(IconData i, String t, VoidCallback f) =>
+        IconButton(tooltip: t, icon: Icon(i), onPressed: f);
+    return ToolSurface(
+      child: Column(
+        children: [
+          b(Icons.arrow_upward, l.forward, () => onStep(.5)),
+          Row(
+            children: [
+              b(Icons.turn_left, l.turnLeft, () => onTurn(.35)),
+              b(Icons.arrow_downward, l.backward, () => onStep(-.5)),
+              b(Icons.turn_right, l.turnRight, () => onTurn(-.35)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Couches, légende et fiche de la pièce touchée.
+class _StructurePanel extends StatelessWidget {
+  const _StructurePanel({
+    required this.model,
+    required this.part,
+    required this.fmt,
+    required this.layers,
+    required this.onLayers,
+    required this.onClose,
+  });
+  final StructureModel model;
+  final StructurePart? part;
+  final Fmt fmt;
+  final Set<StructureLayer> layers;
+  final ValueChanged<Set<StructureLayer>> onLayers;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l, t = Theme.of(context).textTheme, p = part;
+    return ToolSurface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (p != null) ...[
+              Row(
+                children: [
+                  _Dot(memberColors[p.kind]!),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      [
+                        context.bi(memberInfo[p.kind]!.$1),
+                        if (p.plies > 1) '× ${p.plies}',
+                        if (p.length != null) fmt.length(p.length!),
+                      ].join(' · '),
+                      style: t.titleSmall,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l.close,
+                    icon: const Icon(Icons.close),
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
+              Text(context.bi(memberInfo[p.kind]!.$2)),
+              const SizedBox(height: 8),
+            ] else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final k in MemberKind.values)
+                      if (k != MemberKind.nail && model.count(k) > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 14, bottom: 4),
+                          child: Row(
+                            children: [
+                              _Dot(memberColors[k]!),
+                              const SizedBox(width: 5),
+                              Text(
+                                context.bi(memberInfo[k]!.$1),
+                                style: t.labelLarge,
+                              ),
+                            ],
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final k in StructureLayer.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: Text(context.bi(k.label)),
+                        selected: layers.contains(k),
+                        onSelected: (on) => onLayers(
+                          on ? {...layers, k} : ({...layers}..remove(k)),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.warning_amber, size: 16),
+                const SizedBox(width: 6),
+                Expanded(child: Text(l.structureNotice, style: t.bodySmall)),
+              ],
+            ),
+            for (final w in model.warnings.take(2))
+              Text(context.bi(w), style: t.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot(this.color);
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 14,
+    height: 14,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(4),
+      border: Border.all(color: const Color(0x55000000)),
+    ),
+  );
+}

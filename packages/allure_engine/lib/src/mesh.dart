@@ -15,7 +15,10 @@ import 'plan.dart';
 class V3 {
   const V3(this.x, this.y, this.z);
   final double x, y, z;
+  V3 operator +(V3 o) => V3(x + o.x, y + o.y, z + o.z);
   V3 operator -(V3 o) => V3(x - o.x, y - o.y, z - o.z);
+  V3 operator *(double k) => V3(x * k, y * k, z * k);
+  double get length => math.sqrt(dot(this));
   V3 cross(V3 o) => V3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x);
   double dot(V3 o) => x * o.x + y * o.y + z * o.z;
 }

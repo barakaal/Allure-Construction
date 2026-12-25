@@ -293,8 +293,57 @@ List<pw.Widget> _plan(
                     ..strokePath();
                 }
               }
+              // Objets vus de dessus, au trait.
+              for (final i in plan.items.values) {
+                final f = ItemFrame(i), t = itemType(i.type);
+                if (t.tag != null) {
+                  g
+                    ..setFillColor(PdfColors.white)
+                    ..setStrokeColor(_navy)
+                    ..setLineWidth(.5)
+                    ..drawEllipse((f.x - x0) * k, (f.y - y0) * k, 4, 4)
+                    ..fillAndStrokePath();
+                  continue;
+                }
+                for (final p in t.parts) {
+                  final n = p.round ? 24 : 4;
+                  for (var j = 0; j < n; j++) {
+                    final a = 2 * math.pi * j / n;
+                    final (x, y) = p.round
+                        ? f.at(
+                            (p.x0 + p.x1) / 2 + (p.x1 - p.x0) / 2 * math.cos(a),
+                            (p.y0 + p.y1) / 2 + (p.y1 - p.y0) / 2 * math.sin(a),
+                          )
+                        : f.at(
+                            j == 0 || j == 3 ? p.x0 : p.x1,
+                            j < 2 ? p.y0 : p.y1,
+                          );
+                    final px = (x - x0) * k, py = (y - y0) * k;
+                    j == 0 ? g.moveTo(px, py) : g.lineTo(px, py);
+                  }
+                  g
+                    ..closePath()
+                    ..setStrokeColor(PdfColors.grey600)
+                    ..setLineWidth(.4)
+                    ..strokePath();
+                }
+              }
             },
           ),
+          for (final i in plan.items.values)
+            if (itemType(i.type).tag case final tag?)
+              pw.Positioned(
+                left: sx(i.at.x) - 8,
+                bottom: sy(i.at.y) - 2,
+                child: pw.SizedBox(
+                  width: 16,
+                  child: pw.Text(
+                    tag,
+                    textAlign: pw.TextAlign.center,
+                    style: const pw.TextStyle(fontSize: 4),
+                  ),
+                ),
+              ),
           for (final r in plan.rooms.values)
             () {
               final p = plan.interior(r).points;
