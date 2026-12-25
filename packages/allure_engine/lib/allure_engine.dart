@@ -15,13 +15,17 @@ export 'src/framing.dart';
 export 'src/framing_estimate.dart'
     show framingCommonParams, framingSections, studThickness;
 export 'src/geometry.dart';
+export 'src/furnish.dart';
 export 'src/history.dart';
+export 'src/items.dart';
 export 'src/mesh.dart';
 export 'src/numeric.dart';
 export 'src/parse.dart';
+export 'src/placement.dart';
 export 'src/plan.dart';
 export 'src/quantity.dart';
 export 'src/regulation.dart';
+export 'src/structure.dart';
 export 'src/survey.dart';
 export 'src/takeoff.dart';
 export 'src/text.dart';

@@ -145,6 +145,7 @@ IconData familyIcon(Family f) => switch (f) {
   Family.concrete => Icons.foundation,
   Family.exterior => Icons.roofing,
   Family.technical => Icons.plumbing,
+  Family.furnishing => Icons.chair_outlined,
 };
 
 class _Calculators extends StatefulWidget {

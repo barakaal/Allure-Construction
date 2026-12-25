@@ -16,6 +16,19 @@ enum MemberKind {
   header,
   sill,
   blocking,
+
+  // Vue structure seulement : jamais comptés dans les matériaux.
+  joist,
+  rimJoist,
+  nail,
+  strap,
+  hanger,
+  anchor,
+  deviceBox,
+  cable,
+  pipeCold,
+  pipeHot,
+  drain,
 }
 
 /// Pièce positionnée dans le repère du mur (s le long du mur, z vertical).

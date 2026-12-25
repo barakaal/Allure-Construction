@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 import 'package:rational/rational.dart';
 
@@ -65,10 +67,19 @@ class Opening {
     required this.width,
     required this.height,
     required this.sill,
+    this.style,
+    this.hingeAtEnd = false,
+    this.swingLeft = true,
   });
   final String id, wallId;
   final OpeningKind kind;
   final Rational offset, width, height, sill;
+
+  /// Modèle affiché (voir `openingStyles`); sans effet sur les quantités.
+  final String? style;
+
+  /// Pentures du côté `b`, et battant du côté gauche de a→b.
+  final bool hingeAtEnd, swingLeft;
 
   Rational get end => offset + width;
   Rational get top => sill + height;
@@ -81,6 +92,9 @@ class Opening {
     Rational? height,
     Rational? sill,
     OpeningKind? kind,
+    String? style,
+    bool? hingeAtEnd,
+    bool? swingLeft,
   }) => Opening(
     id: id,
     wallId: wallId ?? this.wallId,
@@ -89,6 +103,61 @@ class Opening {
     width: width ?? this.width,
     height: height ?? this.height,
     sill: sill ?? this.sill,
+    style: style ?? this.style,
+    hingeAtEnd: hingeAtEnd ?? this.hingeAtEnd,
+    swingLeft: swingLeft ?? this.swingLeft,
+  );
+}
+
+/// Objet posé dans le plan : meuble, appareil, prise, luminaire…
+///
+/// [at] est le centre au sol. À l'angle 0, le dos regarde +y et la façade −y;
+/// [angle] est en degrés, sens antihoraire. Dimensions en mètres.
+@immutable
+class Item {
+  const Item({
+    this.id = '',
+    required this.type,
+    required this.at,
+    required this.angle,
+    required this.width,
+    required this.depth,
+    required this.height,
+    required this.elevation,
+    this.wallId,
+    this.color,
+  });
+  final String id, type;
+  final Pt at;
+  final Rational angle, width, depth, height, elevation;
+
+  /// Mur auquel l'objet est adossé : il le suit lorsqu'il bouge.
+  final String? wallId;
+
+  /// Couleur RRGGBB choisie par l'utilisateur.
+  final String? color;
+
+  Item copyWith({
+    String? id,
+    Pt? at,
+    Rational? angle,
+    Rational? width,
+    Rational? depth,
+    Rational? height,
+    Rational? elevation,
+    String? Function()? wallId,
+    String? Function()? color,
+  }) => Item(
+    id: id ?? this.id,
+    type: type,
+    at: at ?? this.at,
+    angle: angle ?? this.angle,
+    width: width ?? this.width,
+    depth: depth ?? this.depth,
+    height: height ?? this.height,
+    elevation: elevation ?? this.elevation,
+    wallId: wallId == null ? this.wallId : wallId(),
+    color: color == null ? this.color : color(),
   );
 }
 
@@ -102,6 +171,8 @@ class Room {
     required this.ceilingHeight,
     this.status = RoomStatus.confirmed,
     this.provenance = Provenance.manual,
+    this.floor,
+    this.paint,
   });
   final String id, name;
   final List<String> nodeIds;
@@ -109,11 +180,16 @@ class Room {
   final RoomStatus status;
   final Provenance provenance;
 
+  /// Décoration : clé de `floorFinishes` et couleur RRGGBB des murs.
+  final String? floor, paint;
+
   Room copyWith({
     String? name,
     List<String>? nodeIds,
     Rational? ceilingHeight,
     RoomStatus? status,
+    String? floor,
+    String? paint,
   }) => Room(
     id: id,
     name: name ?? this.name,
@@ -121,6 +197,8 @@ class Room {
     ceilingHeight: ceilingHeight ?? this.ceilingHeight,
     status: status ?? this.status,
     provenance: provenance,
+    floor: floor ?? this.floor,
+    paint: paint ?? this.paint,
   );
 }
 
@@ -152,18 +230,28 @@ EngineException planError(String code, String fr, String en) =>
 /// validé, ou lève une [EngineException] sans rien modifier.
 @immutable
 class Plan {
-  const Plan._(this.nodes, this.walls, this.openings, this.rooms, this._next);
+  const Plan._(
+    this.nodes,
+    this.walls,
+    this.openings,
+    this.rooms,
+    this.items,
+    this._next,
+  );
 
-  static const empty = Plan._({}, {}, {}, {}, 1);
+  static const empty = Plan._({}, {}, {}, {}, {}, 1);
 
   final Map<String, Pt> nodes;
   final Map<String, Wall> walls;
   final Map<String, Opening> openings;
   final Map<String, Room> rooms;
+  final Map<String, Item> items;
   final int _next;
 
   static const schema = 'allure.plan';
-  static const schemaVersion = 1;
+
+  /// v2 : objets, finitions et modèles d'ouvertures. La v1 reste lisible.
+  static const schemaVersion = 2;
 
   // ------------------------------------------------------------- Consultation
 
@@ -285,6 +373,19 @@ class Plan {
     'Élément introuvable : $id.',
     'Not found: $id.',
   );
+
+  /// Pièce contenant [p], bords exclus.
+  Room? roomAt(Pt p) {
+    for (final r in rooms.values) {
+      if (locate(p, axisPolygon(r)) == Side.inside) return r;
+    }
+    return null;
+  }
+
+  List<Item> itemsIn(Room r) => [
+    for (final i in items.values)
+      if (locate(i.at, axisPolygon(r)) == Side.inside) i,
+  ];
 
   // ------------------------------------------------------------- Modification
 
@@ -477,6 +578,9 @@ class Plan {
   Plan removeRoom(String roomId) {
     _room(roomId);
     return _edit((d) {
+      for (final i in itemsIn(rooms[roomId]!)) {
+        d.items.remove(i.id);
+      }
       d.rooms.remove(roomId);
       d.prune();
     });
@@ -494,6 +598,27 @@ class Plan {
     return _edit(
       (d) => d.moveNodes({for (final n in run) n: nodes[n]! + delta}),
     );
+  }
+
+  /// Déplace une pièce isolée avec son contenu.
+  Plan moveRoom(String roomId, Pt delta) {
+    final r = _room(roomId), ring = r.nodeIds.toSet();
+    if (rooms.values.any(
+      (x) => x.id != roomId && x.nodeIds.any(ring.contains),
+    )) {
+      throw planError(
+        'room_attached',
+        'Cette pièce partage un mur : déplacez plutôt le mur.',
+        'This room shares a wall: move the wall instead.',
+      );
+    }
+    final content = itemsIn(r);
+    return _edit((d) {
+      d.moveNodes({for (final n in ring) n: nodes[n]! + delta});
+      for (final i in content) {
+        d.items[i.id] = i.copyWith(at: i.at + delta);
+      }
+    });
   }
 
   Set<String> _collinearNodes(Wall w) {
@@ -543,13 +668,22 @@ class Plan {
         'Thickness must be positive.',
       );
     }
-    return _edit(
-      (d) => d.walls[wallId] = w.copyWith(
+    return _edit((d) {
+      d.walls[wallId] = w.copyWith(
         thickness: thickness?.si,
         loadBearing: loadBearing,
         locked: locked,
-      ),
-    );
+      );
+      if (thickness == null) return;
+      // Les objets adossés restent contre la nouvelle face.
+      final n = (end(w) - start(w)).unit.left;
+      final shift = (thickness.si - w.thickness) / rat(2);
+      for (final i in items.values) {
+        if (i.wallId != wallId) continue;
+        final side = (i.at - start(w)).dot(n).signum;
+        d.items[i.id] = i.copyWith(at: i.at + n * (shift * rat(side)));
+      }
+    });
   }
 
   Plan updateRoom(
@@ -557,6 +691,8 @@ class Plan {
     String? name,
     Quantity? ceilingHeight,
     RoomStatus? status,
+    String? floor,
+    String? paint,
   }) {
     final r = _room(roomId);
     return _edit((d) {
@@ -564,6 +700,8 @@ class Plan {
         name: name,
         ceilingHeight: ceilingHeight?.si,
         status: status,
+        floor: floor,
+        paint: paint,
       );
       if (ceilingHeight != null) d.fitWallHeights();
     });
@@ -576,6 +714,7 @@ class Plan {
     required Quantity width,
     required Quantity height,
     required Quantity sill,
+    String? style,
   }) {
     _wall(wallId);
     return _edit((d) {
@@ -588,6 +727,7 @@ class Plan {
         width: width.si,
         height: height.si,
         sill: sill.si,
+        style: style,
       );
     });
   }
@@ -601,6 +741,22 @@ class Plan {
   Plan removeOpening(String id) {
     if (!openings.containsKey(id)) throw _unknown('opening', id);
     return _edit((d) => d.openings.remove(id));
+  }
+
+  /// Ajoute un objet; son identifiant est attribué par le plan.
+  Plan addItem(Item i) => _edit((d) {
+    final id = d.id('i');
+    d.items[id] = i.copyWith(id: id);
+  });
+
+  Plan updateItem(Item i) {
+    if (!items.containsKey(i.id)) throw _unknown('item', i.id);
+    return _edit((d) => d.items[i.id] = i);
+  }
+
+  Plan removeItem(String id) {
+    if (!items.containsKey(id)) throw _unknown('item', id);
+    return _edit((d) => d.items.remove(id));
   }
 
   // --------------------------------------------------------------- Validation
@@ -698,6 +854,21 @@ class Plan {
         );
       }
     }
+    for (final i in items.values) {
+      if (i.width.signum <= 0 ||
+          i.depth.signum <= 0 ||
+          i.height.signum <= 0 ||
+          i.elevation.signum < 0) {
+        throw planError(
+          'invalid_item',
+          'Dimensions d’objet invalides.',
+          'Invalid object dimensions.',
+        );
+      }
+      if (i.wallId != null && !walls.containsKey(i.wallId)) {
+        throw _unknown('wall', i.wallId!);
+      }
+    }
     final byWall = <String, List<Opening>>{};
     for (final o in openings.values) {
       (byWall[o.wallId] ??= []).add(o);
@@ -775,6 +946,9 @@ class Plan {
           'width': encodeRational(o.width),
           'height': encodeRational(o.height),
           'sill': encodeRational(o.sill),
+          if (o.style != null) 'style': o.style,
+          if (o.hingeAtEnd) 'hingeAtEnd': true,
+          if (!o.swingLeft) 'swingLeft': false,
         },
     ],
     'rooms': [
@@ -786,9 +960,32 @@ class Plan {
           'ceilingHeight': encodeRational(r.ceilingHeight),
           'status': r.status.name,
           'provenance': r.provenance.name,
+          if (r.floor != null) 'floor': r.floor,
+          if (r.paint != null) 'paint': r.paint,
+        },
+    ],
+    'items': [
+      for (final i in items.values)
+        {
+          'id': i.id,
+          'type': i.type,
+          'at': i.at.toJson(),
+          'angle': encodeRational(i.angle),
+          'width': encodeRational(i.width),
+          'depth': encodeRational(i.depth),
+          'height': encodeRational(i.height),
+          'elevation': encodeRational(i.elevation),
+          if (i.wallId != null) 'wallId': i.wallId,
+          if (i.color != null) 'color': i.color,
         },
     ],
   };
+
+  static String? _color(Object? v) {
+    if (v == null) return null;
+    if (v is String && RegExp(r'^[0-9A-Fa-f]{6}$').hasMatch(v)) return v;
+    throw const FormatException('Couleur invalide');
+  }
 
   /// Lit et revalide un plan. Lève [FormatException] si le document n'est pas
   /// un plan lisible par cette version.
@@ -833,6 +1030,9 @@ class Plan {
               width: n(m, 'width'),
               height: n(m, 'height'),
               sill: n(m, 'sill'),
+              style: m['style'] as String?,
+              hingeAtEnd: m['hingeAtEnd'] as bool? ?? false,
+              swingLeft: m['swingLeft'] as bool? ?? true,
             ),
         },
         {
@@ -846,7 +1046,25 @@ class Plan {
               ceilingHeight: n(m, 'ceilingHeight'),
               status: RoomStatus.values.byName(m['status']! as String),
               provenance: Provenance.values.byName(m['provenance']! as String),
+              floor: m['floor'] as String?,
+              paint: _color(m['paint']),
             ),
+        },
+        {
+          if (j['items'] != null)
+            for (final m in items('items'))
+              m['id']! as String: Item(
+                id: m['id']! as String,
+                type: m['type']! as String,
+                at: Pt.fromJson((m['at']! as Map).cast()),
+                angle: n(m, 'angle'),
+                width: n(m, 'width'),
+                depth: n(m, 'depth'),
+                height: n(m, 'height'),
+                elevation: n(m, 'elevation'),
+                wallId: m['wallId'] as String?,
+                color: _color(m['color']),
+              ),
         },
         j['next']! as int,
       );
@@ -911,12 +1129,14 @@ class _Draft {
       walls = {...p.walls},
       openings = {...p.openings},
       rooms = {...p.rooms},
+      items = {...p.items},
       _next = p._next;
 
   final Map<String, Pt> nodes;
   final Map<String, Wall> walls;
   final Map<String, Opening> openings;
   final Map<String, Room> rooms;
+  final Map<String, Item> items;
   int _next;
 
   String id(String prefix) => '$prefix${_next++}';
@@ -928,6 +1148,7 @@ class _Draft {
       Map.unmodifiable(walls),
       Map.unmodifiable(openings),
       Map.unmodifiable(rooms),
+      Map.unmodifiable(items),
       _next,
     );
   }
@@ -967,6 +1188,12 @@ class _Draft {
         );
       }
       openings[o.id] = o.copyWith(wallId: other.id, offset: o.offset - cut);
+    }
+    final u = (nodes[w.b]! - nodes[w.a]!).unit;
+    for (final i in items.values.toList()) {
+      if (i.wallId == w.id && (i.at - nodes[w.a]!).dot(u) > cut) {
+        items[i.id] = i.copyWith(wallId: () => other.id);
+      }
     }
     for (final r in rooms.values.toList()) {
       final ids = r.nodeIds;
@@ -1026,6 +1253,28 @@ class _Draft {
       }
       openings[o.id] = o.copyWith(offset: o.offset + (a0 - a1).dot(d0.unit));
     }
+    for (final i in items.values.toList()) {
+      final w = walls[i.wallId];
+      if (w == null) continue;
+      final a0 = before[w.a]!, a1 = nodes[w.a]!;
+      final d0 = before[w.b]! - a0, d1 = nodes[w.b]! - a1;
+      if ((a0 == a1 && d0 == d1) || d1 == Pt.of(0, 0)) continue;
+      final u0 = d0.unit, u1 = d1.unit, rel = i.at - a0;
+      if (d0.cross(d1) == Rational.zero && d0.dot(d1).signum > 0) {
+        // Mur parallèle : l'objet garde sa place le long du mur.
+        items[i.id] = i.copyWith(at: i.at + u0.left * (a1 - a0).dot(u0.left));
+      } else {
+        final turn =
+            math.atan2(u0.cross(u1).toDouble(), u0.dot(u1).toDouble()) *
+            180 /
+            math.pi;
+        final p = a1 + u1 * rel.dot(u0) + u1.left * rel.dot(u0.left);
+        items[i.id] = i.copyWith(
+          at: Pt(roundTo(p.x, 5), roundTo(p.y, 5)),
+          angle: i.angle + fromDouble(turn, decimals: 3),
+        );
+      }
+    }
   }
 
   /// La hauteur d'un mur suit le plus haut plafond adjacent.
@@ -1064,6 +1313,11 @@ class _Draft {
     }
     walls.removeWhere((k, _) => !used.contains(k));
     openings.removeWhere((_, o) => !used.contains(o.wallId));
+    for (final i in items.values.toList()) {
+      if (i.wallId != null && !used.contains(i.wallId)) {
+        items[i.id] = i.copyWith(wallId: () => null);
+      }
+    }
     nodes.removeWhere((n, _) => !walls.values.any((w) => w.a == n || w.b == n));
     for (final n in nodes.keys.toList()) {
       final around = [
@@ -1090,6 +1344,9 @@ class _Draft {
         if (o.wallId == v.id) {
           openings[o.id] = o.copyWith(wallId: u.id, offset: o.offset + shift);
         }
+      }
+      for (final i in items.values.toList()) {
+        if (i.wallId == v.id) items[i.id] = i.copyWith(wallId: () => u.id);
       }
       for (final r in rooms.values.toList()) {
         if (r.nodeIds.contains(n)) {

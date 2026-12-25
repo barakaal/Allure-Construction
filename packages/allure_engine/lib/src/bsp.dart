@@ -20,27 +20,54 @@ class BspTree {
 
   /// Faces tournées vers l'observateur, de la plus lointaine à la plus proche.
   /// [toEye] : direction de la scène vers l'œil (projection orthographique).
-  List<Face3> backToFront(V3 toEye) {
+  List<Face3> backToFront(V3 toEye) => _order((n, _) => n.dot(toEye));
+
+  /// Même ordre pour un œil placé en [eye] (perspective), sans les faces
+  /// refusées par [visible]. [extra] : faces mobiles insérées à la volée,
+  /// pour déplacer un objet sans reconstruire l'arbre.
+  List<Face3> fromEye(
+    V3 eye, {
+    bool Function(Face3)? visible,
+    List<Face3> extra = const [],
+  }) => _order((n, p) => n.dot(eye - p), visible, [
+    for (final f in extra)
+      if (_length(f.normal) > 0) f,
+  ]);
+
+  List<Face3> _order(
+    double Function(V3 normal, V3 point) facing, [
+    bool Function(Face3)? visible,
+    List<Face3> extra = const [],
+  ]) {
     final out = <Face3>[];
-    // Parcours itératif : l'arbre peut être profond pour une longue ossature.
-    final stack = <(_Node, bool)>[];
-    void push(_Node? n) {
-      if (n != null) stack.add((n, false));
+    void emit(Iterable<Face3> faces) {
+      for (final f in faces) {
+        if (visible != null && !visible(f)) continue;
+        if (facing(f.normal, f.points.first) > 1e-12) out.add(f);
+      }
     }
 
-    push(_root);
+    // Parcours itératif : l'arbre peut être profond pour une longue ossature.
+    final stack = <(_Node?, List<Face3>, bool)>[(_root, extra, false)];
     while (stack.isNotEmpty) {
-      final (n, expanded) = stack.removeLast();
-      if (expanded) {
-        for (final f in n.faces) {
-          if (f.normal.dot(toEye) > 1e-12) out.add(f);
-        }
+      final (n, more, expanded) = stack.removeLast();
+      if (n == null) {
+        if (more.isNotEmpty) out.addAll(BspTree(more)._order(facing, visible));
         continue;
       }
-      final front = n.normal.dot(toEye) >= 0;
-      push(front ? n.front : n.back);
-      stack.add((n, true));
-      push(front ? n.back : n.front);
+      if (expanded) {
+        emit(n.faces);
+        emit(more);
+        continue;
+      }
+      var ahead = const <Face3>[], behind = const <Face3>[];
+      var on = const <Face3>[];
+      if (more.isNotEmpty) (ahead, on, behind) = n.split(more);
+      final front = facing(n.normal, n.origin) >= 0;
+      stack
+        ..add(front ? (n.front, ahead, false) : (n.back, behind, false))
+        ..add((n, on, true))
+        ..add(front ? (n.back, behind, false) : (n.front, ahead, false));
     }
     return out;
   }
@@ -78,20 +105,8 @@ class BspTree {
     final work = [(root, faces)];
     while (work.isNotEmpty) {
       final (node, list) = work.removeLast();
-      final front = <Face3>[], back = <Face3>[];
-      for (final f in list) {
-        final (lo, hi) = node.range(f);
-        if (lo >= -_eps && hi <= _eps) {
-          node.faces.add(f);
-        } else if (lo >= -_eps) {
-          front.add(f);
-        } else if (hi <= _eps) {
-          back.add(f);
-        } else {
-          front.add(node.clip(f, 1));
-          back.add(node.clip(f, -1));
-        }
-      }
+      final (front, on, back) = node.split(list);
+      node.faces.addAll(on);
       if (front.isNotEmpty) work.add((node.front = make(front), front));
       if (back.isNotEmpty) work.add((node.back = make(back), back));
     }
@@ -122,6 +137,25 @@ class _Node {
     return (lo, hi);
   }
 
+  /// Répartit des faces devant, sur et derrière le plan.
+  (List<Face3>, List<Face3>, List<Face3>) split(List<Face3> list) {
+    final front = <Face3>[], on = <Face3>[], back = <Face3>[];
+    for (final f in list) {
+      final (lo, hi) = range(f);
+      if (lo >= -BspTree._eps && hi <= BspTree._eps) {
+        on.add(f);
+      } else if (lo >= -BspTree._eps) {
+        front.add(f);
+      } else if (hi <= BspTree._eps) {
+        back.add(f);
+      } else {
+        front.add(clip(f, 1));
+        back.add(clip(f, -1));
+      }
+    }
+    return (front, on, back);
+  }
+
   /// Partie de la face convexe [f] du côté [sign] du plan.
   Face3 clip(Face3 f, int sign) {
     final out = <V3>[], n = f.points.length;
@@ -134,6 +168,6 @@ class _Node {
         out.add(V3(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t));
       }
     }
-    return Face3(f.kind, out, ref: f.ref, member: f.member);
+    return f.withPoints(out);
   }
 }

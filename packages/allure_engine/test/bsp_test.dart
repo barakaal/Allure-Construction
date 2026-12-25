@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:allure_engine/allure_engine.dart';
 import 'package:test/test.dart';
 
-import 'catalog_test.dart' show inch;
 import 'plan_test.dart' show door, rect, window;
 
 /// Profondeur le long de [eye] de la face [f] sur la droite passant par [p],
@@ -28,11 +27,7 @@ void main() {
   final p = Params.validate(framingCommonParams, {});
   final meshes = {
     'finition': finishMesh(plan),
-    'structure': structureMesh(
-      plan,
-      (w) => framePlanWall(plan, w, p),
-      memberDepth: inch('7/2'),
-    ),
+    'structure': structureModel(plan, p, layers: {StructureLayer.walls}).faces,
   };
 
   for (final MapEntry(key: name, value: mesh) in meshes.entries) {
@@ -72,6 +67,53 @@ void main() {
       expect(hits, greaterThan(200));
     });
   }
+
+  test('faces mobiles insérées sans reconstruire, œil rapproché', () {
+    final solids = finishMesh(plan)
+        .where((f) => f.kind != FaceKind.floor)
+        .toList();
+    final moving = itemMesh(
+      newItem(itemType('desk')).copyWith(id: 'i', at: Pt.of('1.4', '1.6')),
+    ).toList();
+    final tree = BspTree(solids), all = [...solids, ...moving];
+    final random = math.Random(3);
+    var hits = 0, seen = 0;
+    for (var view = 0; view < 30; view++) {
+      final eye = V3(
+        random.nextDouble() * 8 - 2,
+        random.nextDouble() * 8 - 2,
+        random.nextDouble() * 5 + .5,
+      );
+      final order = tree.fromEye(eye, extra: moving);
+      for (var ray = 0; ray < 60; ray++) {
+        final q = V3(
+          random.nextDouble() * 2.5 + .3,
+          random.nextDouble() * 3 + .3,
+          random.nextDouble(),
+        );
+        // Droite de l'œil vers q : t croît vers l'œil.
+        final back = eye - q;
+        double? painted, nearest;
+        Face3? top;
+        for (final f in order) {
+          final t = _hit(f, q, back);
+          if (t != null && t < .999) (painted, top) = (t, f);
+        }
+        for (final f in all) {
+          final t = _hit(f, q, back);
+          if (t != null && t < .999 && (nearest == null || t > nearest)) {
+            nearest = t;
+          }
+        }
+        if (painted == null || nearest == null) continue;
+        hits++;
+        if (top!.ref == 'i') seen++;
+        expect(painted, closeTo(nearest, 2e-3));
+      }
+    }
+    expect(hits, greaterThan(200));
+    expect(seen, greaterThan(20));
+  });
 
   test('maillage vide', () {
     expect(BspTree(const []).backToFront(const V3(0, 0, 1)), isEmpty);

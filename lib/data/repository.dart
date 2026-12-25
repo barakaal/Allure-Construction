@@ -249,7 +249,7 @@ class ProjectRepository {
   EstimatesCompanion _recompute(EstimateRow e, Plan plan) {
     try {
       final r = runOnPlan(
-        calculatorById(e.calculatorId),
+        anyCalculator(e.calculatorId),
         plan,
         e.rooms,
         e.inputs,
@@ -289,7 +289,7 @@ class ProjectRepository {
     String? planId,
     List<String> roomIds = const [],
   }) => db.transaction(() async {
-    final c = calculatorById(calculatorId);
+    final c = anyCalculator(calculatorId);
     final EstimateResult r;
     if (planId == null) {
       r = c.run(params);
@@ -465,7 +465,7 @@ class ProjectRepository {
           ..value
           ..inputs
           ..rooms;
-        calculatorById(e.calculatorId);
+        anyCalculator(e.calculatorId);
         return e.copyWith(
           id: newId(),
           projectId: id,

@@ -6,6 +6,7 @@ import 'catalog.dart';
 import 'estimate.dart';
 import 'framing.dart';
 import 'framing_estimate.dart';
+import 'items.dart';
 import 'plan.dart';
 import 'quantity.dart';
 import 'text.dart';
@@ -67,7 +68,61 @@ class RoomTakeoff {
 }
 
 /// Calculateurs qui lisent directement les murs et ouvertures du plan.
-const _structural = {'wall_framing', 'casing'};
+const _structural = {'wall_framing', 'casing', 'furnishings'};
+
+/// Compte les objets posés sur le plan; n'a pas d'équivalent sans plan.
+final furnishings = Calculator(
+  id: 'furnishings',
+  name: const Bi('Objets et appareils du plan', 'Objects and fixtures'),
+  family: Family.furnishing,
+  params: const [],
+  compute: (_) => throw _nothing,
+);
+
+const _nothing = EngineException(
+  'nothing_to_compute',
+  Bi(
+    'Aucun objet dans les pièces choisies.',
+    'No object in the selected rooms.',
+  ),
+);
+
+/// Calculateurs utilisables à partir d'un plan.
+List<Calculator> get planCalculators => [
+  for (final c in catalog)
+    if (supportsPlan(c)) c,
+  furnishings,
+];
+
+/// Comme [calculatorById], y compris ceux réservés aux plans.
+Calculator anyCalculator(String id) =>
+    id == furnishings.id ? furnishings : calculatorById(id);
+
+Computed _inventory(Plan plan, List<Room> rooms) {
+  final counts = <String, int>{};
+  for (final r in rooms) {
+    for (final i in plan.itemsIn(r)) {
+      counts[i.type] = (counts[i.type] ?? 0) + 1;
+    }
+  }
+  if (counts.isEmpty) throw _nothing;
+  return Computed([
+    // Ordre du catalogue : indépendant de l'ordre de pose.
+    for (final t in itemCatalog)
+      if (counts[t.id] case final n?)
+        EstimateLine.compute(
+          materialId: 'item.${t.id}',
+          label: t.name,
+          net: Quantity.count(n),
+          packageSize: Quantity.count(1),
+          packageLabel: const Bi('unité', 'unit'),
+          formula: const Bi(
+            'nombre d’objets posés dans les pièces choisies',
+            'number of objects placed in the selected rooms',
+          ),
+        ),
+  ]);
+}
 
 bool supportsPlan(Calculator c) => c.planBound || _structural.contains(c.id);
 
@@ -150,6 +205,8 @@ EstimateResult runOnPlan(
             if (o.kind != OpeningKind.window || seen.add(o.id))
               (_len(o.width), _len(o.height), o.kind == OpeningKind.window),
     ], p);
+  } else if (c.id == 'furnishings') {
+    out = _inventory(plan, rooms);
   } else {
     final framed = <WallFraming>[];
     var bearing = p.flag('loadBearing');

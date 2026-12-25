@@ -49,7 +49,7 @@ class _EstimatePageState extends ConsumerState<EstimatePage> {
       b.plans.firstWhere((p) => p.id == planId).plan.rooms.keys.toSet();
 
   Future<void> _save() async {
-    final c = calculatorById(_calculator!);
+    final c = anyCalculator(_calculator!);
     final name = await askText(
       context,
       title: context.l.estimateName,
@@ -90,11 +90,9 @@ class _EstimatePageState extends ConsumerState<EstimatePage> {
         if (p.plan.rooms.isNotEmpty) p.id: p,
     };
     final row = plans[_planId], plan = row?.plan;
-    final choices = catalog
-        .where((c) => plan == null || supportsPlan(c))
-        .toList();
+    final choices = plan == null ? catalog : planCalculators;
     if (!choices.any((c) => c.id == _calculator)) _calculator = null;
-    final c = _calculator == null ? null : calculatorById(_calculator!);
+    final c = _calculator == null ? null : anyCalculator(_calculator!);
     final outcome = c == null
         ? const Outcome()
         : computeOutcome(

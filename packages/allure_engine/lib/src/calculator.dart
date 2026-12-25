@@ -15,7 +15,8 @@ enum Family {
   insulation(Bi('Isolation et membranes', 'Insulation & membranes')),
   concrete(Bi('Béton et granulats', 'Concrete & aggregates')),
   exterior(Bi('Extérieur', 'Exterior')),
-  technical(Bi('Inventaires techniques', 'Technical takeoffs'));
+  technical(Bi('Inventaires techniques', 'Technical takeoffs')),
+  furnishing(Bi('Objets du plan', 'Objects on the plan'));
 
   const Family(this.label);
   final Bi label;
