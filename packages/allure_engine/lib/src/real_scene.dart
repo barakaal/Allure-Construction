@@ -20,11 +20,10 @@ class RealScene {
   final _rooms = <Float64List>[];
 
   /// [closed] : plafonds posés, lumière par les fenêtres. Sinon la scène est
-  /// ouverte au ciel et [visible] escamote les murs devant l'observateur.
+  /// ouverte au ciel; chaque vue peut escamoter des murs ([Tracer]).
   static TraceScene of(
     Plan plan, {
     bool closed = true,
-    bool Function(Face3 f)? visible,
     List<List<(double, double)>> holes = const [],
     List<(List<Face3>, double)> extra = const [],
     List<(Plan, double)> others = const [],
@@ -42,9 +41,9 @@ class RealScene {
     }
 
     final on = lights ?? mood != Mood.day;
-    s._level(plan, 0, visible, holes.isEmpty ? wells(0) : holes, on);
+    s._level(plan, 0, true, holes.isEmpty ? wells(0) : holes, on);
     for (final (p, z) in others) {
-      s._level(p, z, null, wells(z), on);
+      s._level(p, z, false, wells(z), on);
     }
     for (final (faces, z) in extra) {
       for (final f in faces) {
@@ -86,7 +85,7 @@ class RealScene {
   void _level(
     Plan plan,
     double dz,
-    bool Function(Face3)? visible,
+    bool cut,
     List<List<(double, double)>> holes,
     bool lights,
   ) {
@@ -132,27 +131,19 @@ class RealScene {
     }
     for (final w in plan.walls.values) {
       for (final f in wallMesh(plan, w)) {
-        if (visible == null || visible(f)) _face(f, dz);
+        _soup.attach(cut ? f.host : null);
+        _face(f, dz);
       }
     }
     for (final i in plan.items.values) {
       final mount = itemType(i.type).mount;
       // Sans plafond, un luminaire flotterait dans le vide.
       if (!closed && mount == Mount.ceiling && dz == 0) continue;
-      final host = mount == Mount.wall ? i.wallId : null;
-      if (visible != null &&
-          !visible(
-            Face3(FaceKind.item, const [
-              V3(0, 0, 0),
-              V3(1, 0, 0),
-              V3(0, 1, 0),
-            ], host: host),
-          )) {
-        continue;
-      }
+      _soup.attach(cut && mount == Mount.wall ? i.wallId : null);
       final r = plan.roomAt(i.at);
       _item(i, dz, r == null ? -1 : index[r.id]!, lights);
     }
+    _soup.attach(null);
     if (!closed || dz != 0) return;
     // Baies : fenêtres et portes vitrées des murs extérieurs.
     for (final o in plan.openings.values) {

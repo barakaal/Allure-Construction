@@ -51,7 +51,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
     StructureLayer.connections,
   };
   bool _cut = true;
-  bool _real = false, _touching = false;
+  bool _real = false;
   String? _part;
   Size _size = Size.zero;
 
@@ -303,13 +303,12 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
       mood: realSettings.mood,
       lights: realSettings.lights,
     );
-    return _subject != null && _subject!.same(next)
+    return _subject != null && _subject!.same(next) && _subject!.sees(next)
         ? _subject!
         : _subject = next;
   }
 
   void _start(ScaleStartDetails d) {
-    if (_real) setState(() => _touching = true);
     _flight.stop();
     _zoom = 1;
     _moved = false;
@@ -349,7 +348,6 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   }
 
   void _end(ScaleEndDetails d) {
-    if (_touching) setState(() => _touching = false);
     // Un second doigt posé en cours de route annule le tracé.
     final keep = d.pointerCount == 0;
     if (tools.dragging) {
@@ -525,10 +523,6 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
                                 camera: _camera!,
                                 subject: _realSubject,
                                 size: _size,
-                                busy:
-                                    _touching ||
-                                    editor.previewing ||
-                                    _flight.isAnimating,
                               ),
                             ),
                             CustomPaint(painter: _OverlayPainter(overlay)),
@@ -626,7 +620,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
             button(
               Icons.rotate_right,
               l.rotateRight,
-              () => _go(_aim.copyWith(yaw: _aim.yaw + math.pi / 4)),
+              () => _go(_aim.copyWith(yaw: _aim.yaw - math.pi / 4)),
             ),
             if (!widget.structure)
               button(

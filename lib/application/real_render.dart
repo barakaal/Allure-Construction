@@ -21,7 +21,8 @@ class RealSubject {
   final Plan plan;
   final bool closed;
 
-  /// Murs escamotés, en vue d'ensemble.
+  /// Murs escamotés, en vue d'ensemble. Ils dépendent du point de vue, pas de
+  /// la scène : la caméra tourne sans rien reconstruire.
   final Set<String> hidden;
   final List<List<(double, double)>> holes;
   final List<(List<Face3>, double)> extra;
@@ -32,7 +33,6 @@ class RealSubject {
   TraceScene build() => RealScene.of(
     plan,
     closed: closed,
-    visible: hidden.isEmpty ? null : (f) => !hidden.contains(f.host),
     holes: holes,
     extra: extra,
     others: others,
@@ -40,13 +40,16 @@ class RealSubject {
     lights: lights,
   );
 
+  bool sees(RealSubject o) =>
+      hidden.length == o.hidden.length && hidden.containsAll(o.hidden);
+
+  /// Même scène, quel que soit le point de vue.
   bool same(RealSubject o) =>
       identical(plan, o.plan) &&
       closed == o.closed &&
       mood == o.mood &&
       lights == o.lights &&
-      hidden.length == o.hidden.length &&
-      hidden.containsAll(o.hidden) &&
+      identical(holes, o.holes) &&
       identical(extra, o.extra) &&
       identical(others, o.others);
 }
@@ -63,13 +66,35 @@ class RealImage {
   );
   final int job, width, height, samples, goal;
   final Uint8List rgba;
-  bool get done => samples >= goal;
+
+  /// Image de mouvement.
+  bool get live => goal == 0;
+  bool get done => !live && samples >= goal;
 }
 
 class _Job {
-  const _Job(this.id, this.view, this.width, this.height, this.goal);
+  const _Job(
+    this.id,
+    this.view,
+    this.hidden,
+    this.width,
+    this.height,
+    this.goal, {
+    this.subject,
+  });
   final int id, width, height, goal;
   final TraceView view;
+  final Set<String> hidden;
+
+  /// Nouvelle scène à construire avant de calculer.
+  final RealSubject? subject;
+
+  /// Image de mouvement : vite faite, jamais affinée.
+  bool get live => goal == 0;
+
+  _Job on(RealSubject? s) => subject != null || s == null
+      ? this
+      : _Job(id, view, hidden, width, height, goal, subject: s);
 }
 
 class _Stop {
@@ -116,13 +141,26 @@ class RealRender {
     required int height,
     required int goal,
   }) {
-    if (_subject == null || !_subject!.same(subject)) {
-      _subject = subject;
-      _to.send(subject);
-    }
-    _to.send(_Job(++_id, view, width, height, goal));
+    final fresh = _subject == null || !_subject!.same(subject);
+    _subject = subject;
+    _to.send(
+      _Job(
+        ++_id,
+        view,
+        subject.hidden,
+        width,
+        height,
+        goal,
+        subject: fresh ? subject : null,
+      ),
+    );
     return _id;
   }
+
+  /// Image rapide pendant un mouvement. Celle en cours se termine toujours,
+  /// puis seule la dernière demande compte : l'affichage suit sans se vider.
+  int follow(RealSubject subject, TraceView view, int width, int height) =>
+      draw(subject, view, width: width, height: height, goal: 0);
 
   void stop() => _to.send(_Stop(++_id));
 
@@ -137,27 +175,46 @@ class RealRender {
     final rx = ReceivePort();
     final crew = <SendPort>[], team = <Isolate>[];
     TraceScene? scene;
-    _Job? job;
+    _Job? job, next;
     TraceFrame? sum;
     var shown = 0, coarse = false;
+    // Points par image de mouvement, réglés sur la vitesse de l'appareil.
+    var pace = 14000.0;
+    final watch = Stopwatch()..start();
 
     void begin(_Job j, {required bool preview}) {
       // Un premier jet au tiers de la taille donne le ton presque aussitôt.
       coarse = preview;
       sum = null;
       shown = 0;
-      final k = preview ? 3 : 1;
+      watch.reset();
+      final k = j.live
+          ? math.max(1.0, math.sqrt(j.width * j.height / pace))
+          : (preview ? 3.0 : 1.0);
       for (var i = 0; i < crew.length; i++) {
         crew[i].send((
           j.id * 2 + (preview ? 0 : 1),
           j.view,
-          math.max(8, j.width ~/ k),
-          math.max(8, j.height ~/ k),
+          j.hidden,
+          math.max(8, (j.width / k).round()),
+          math.max(8, (j.height / k).round()),
           i,
           crew.length,
           preview ? math.max(4, crew.length) : j.goal,
         ));
       }
+    }
+
+    void take(_Job j) {
+      job = j;
+      next = null;
+      if (j.subject case final s?) {
+        scene = s.build();
+        for (final c in crew) {
+          c.send(scene);
+        }
+      }
+      begin(j, preview: true);
     }
 
     void frame(int id, TraceFrame f) {
@@ -167,13 +224,20 @@ class RealRender {
       final n = sum!.samples;
       final goal = coarse ? math.max(4, crew.length) : j.goal;
       // Développer à chaque quart de plus, et toujours à la fin.
-      if (n < goal && n < math.max(4, (shown * 1.6).ceil())) return;
+      if (n < goal && (j.live || n < math.max(4, (shown * 1.6).ceil()))) return;
       shown = n;
       final rgba = develop(sum!, mood: scene!.mood);
       up.send(
         RealImage(j.id, sum!.width, sum!.height, coarse ? 0 : n, j.goal, rgba),
       );
-      if (coarse && n >= goal) begin(j, preview: false);
+      if (j.live) {
+        final ms = math.max(1, watch.elapsedMilliseconds);
+        pace = (pace * (80 / ms).clamp(.6, 1.35)).clamp(5000, 60000);
+        job = null;
+        if (next case final n?) take(n);
+      } else if (coarse && n >= goal) {
+        begin(j, preview: false);
+      }
     }
 
     final started = Completer<void>();
@@ -182,17 +246,12 @@ class RealRender {
         case final SendPort p:
           crew.add(p);
           if (crew.length == count) started.complete();
-        case final RealSubject s:
-          job = null;
-          scene = s.build();
-          for (final c in crew) {
-            c.send(scene);
-          }
         case final _Job j:
-          job = j;
-          begin(j, preview: true);
+          // Une scène demandée mais pas encore construite ne se perd pas.
+          final want = j.on(next?.subject);
+          j.live && (job?.live ?? false) ? next = want : take(want);
         case final _Stop s:
-          job = null;
+          job = next = null;
           for (final c in crew) {
             c.send(s.id * 2);
           }
@@ -226,6 +285,7 @@ class RealRender {
         case (
           final int id,
           final TraceView view,
+          final Set<String> hidden,
           final int w,
           final int h,
           final int first,
@@ -233,7 +293,7 @@ class RealRender {
           final int goal,
         ):
           job = id;
-          final t = Tracer(scene!, view, w, h);
+          final t = Tracer(scene!, view, w, h, hidden: hidden);
           for (var i = first; i < goal; i += step) {
             for (var y = 0; y < h; y += 24) {
               t.rows(i, y, math.min(h, y + 24));

@@ -91,6 +91,21 @@ class Soup {
   final m = <int>[];
   final surfaces = <Surface>[];
 
+  /// Mur porteur de chaque triangle : rang dans [names], 0 = aucun.
+  final hosts = <int>[];
+  final names = <String>[];
+  int _host = 0;
+
+  /// Rattache les prochains triangles au mur [id], qu'une vue peut escamoter.
+  void attach(String? id) {
+    if (id == null) {
+      _host = 0;
+      return;
+    }
+    if (!names.contains(id)) names.add(id);
+    _host = names.indexOf(id) + 1;
+  }
+
   int surface(Surface s) {
     surfaces.add(s);
     return surfaces.length - 1;
@@ -126,6 +141,7 @@ class Soup {
         ..add(v);
     }
     m.add(mat);
+    hosts.add(_host);
   }
 }
 
@@ -139,7 +155,8 @@ class TraceScene {
     this.closed = false,
     this.mood = Mood.day,
     this.ceiling = 3,
-  }) : surfaces = s.surfaces {
+  }) : surfaces = s.surfaces,
+       names = s.names {
     _build(s);
   }
 
@@ -157,7 +174,10 @@ class TraceScene {
 
   /// Par triangle : sommet (3), arêtes (6), puis normales (9) et trame (6).
   late final Float64List tri, normals, uvs;
-  late final Int32List mats;
+  late final Int32List mats, hosts;
+
+  /// Murs qu'une vue peut escamoter.
+  final List<String> names;
 
   /// Par nœud : boîte (6); enfant gauche ou premier triangle, et nombre.
   late final Float64List boxes;
@@ -288,6 +308,7 @@ class TraceScene {
     normals = Float64List(n * 9);
     uvs = Float64List(n * 6);
     mats = Int32List(n);
+    hosts = Int32List(n);
     for (var k = 0; k < n; k++) {
       final i = order[k];
       for (var a = 0; a < 3; a++) {
@@ -303,6 +324,7 @@ class TraceScene {
         uvs[k * 6 + a] = s.uv[i * 6 + a];
       }
       mats[k] = s.m[i];
+      hosts[k] = s.hosts[i];
     }
   }
 }
@@ -344,8 +366,19 @@ class TraceFrame {
 
 /// Lancer de chemins : chaque passe ajoute un échantillon par pixel.
 class Tracer {
-  Tracer(this.scene, this.view, int width, int height)
-    : frame = TraceFrame(width, height) {
+  /// [hidden] : murs retirés de l'image, sans reconstruire la scène.
+  Tracer(
+    this.scene,
+    this.view,
+    int width,
+    int height, {
+    Set<String> hidden = const {},
+  }) : frame = TraceFrame(width, height) {
+    for (var i = 0; i < scene.names.length; i++) {
+      if (hidden.contains(scene.names[i])) {
+        (_mask ??= Uint8List(scene.names.length + 1))[i + 1] = 1;
+      }
+    }
     final (e, h) = switch (scene.mood) {
       Mood.day => (3.0, .82),
       Mood.evening => (1.3, .2),
@@ -361,6 +394,7 @@ class Tracer {
   final TraceScene scene;
   final TraceView view;
   TraceFrame frame;
+  Uint8List? _mask;
 
   late final double _sun;
   late final double _sx, _sy, _sz;
@@ -453,6 +487,7 @@ class Tracer {
     bool any = false,
   }) {
     final s = scene, box = s.boxes, tri = s.tri;
+    final mask = _mask, hosts = s.hosts;
     _t = far;
     _hit = -1;
     if (s.count.isEmpty) return false;
@@ -483,6 +518,7 @@ class Tracer {
           if (v < 0 || u + v > 1) continue;
           final t = (bx * qx + by * qy + bz * qz) * inv;
           if (t < 1e-5 || t >= _t) continue;
+          if (mask != null && mask[hosts[k]] != 0) continue;
           if (any) {
             final m = s.surfaces[s.mats[k]].matter;
             if (m == Matter.glass || m == Matter.glow) continue;

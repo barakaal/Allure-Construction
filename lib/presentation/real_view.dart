@@ -35,22 +35,19 @@ final realSettings = RealSettings();
 TraceView traceView(Camera3 c, Size s) =>
     TraceView(c.eye, c.right, c.up, c.toEye * -1, c.focal(s) / s.width);
 
-/// Image réaliste par-dessus la vue 3D. Elle s'efface dès que la caméra ou le
-/// plan change, puis revient et s'affine quand la vue se pose.
+/// Image réaliste par-dessus la vue 3D. Elle ne s'efface jamais : quand la
+/// caméra ou le plan bouge, des images rapides se suivent; quand la vue se
+/// pose, la dernière s'affine.
 class RealLayer extends StatefulWidget {
   const RealLayer({
     super.key,
     required this.camera,
     required this.subject,
     required this.size,
-    this.busy = false,
   });
   final Camera3 camera;
   final RealSubject subject;
   final Size size;
-
-  /// Geste en cours : ne rien calculer.
-  final bool busy;
   @override
   State<RealLayer> createState() => _RealLayerState();
 }
@@ -61,7 +58,8 @@ class _RealLayerState extends State<RealLayer> {
   Timer? _wait;
   ui.Image? _image;
   int _job = -1, _samples = 0, _goal = 1;
-  bool _gone = false;
+  int _shown = -1;
+  bool _refining = false, _gone = false;
 
   @override
   void initState() {
@@ -82,7 +80,7 @@ class _RealLayerState extends State<RealLayer> {
     super.didUpdateWidget(old);
     if (old.camera != widget.camera ||
         old.size != widget.size ||
-        old.busy != widget.busy ||
+        !old.subject.sees(widget.subject) ||
         !old.subject.same(widget.subject)) {
       _restart();
     }
@@ -90,28 +88,28 @@ class _RealLayerState extends State<RealLayer> {
 
   void _restart() {
     _wait?.cancel();
-    if (_job >= 0) _render?.stop();
-    _job = -1;
-    _samples = 0;
-    if (_image != null) {
-      final old = _image;
-      _image = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
-      if (mounted) setState(() {});
-    }
-    if (widget.busy || _render == null) return;
-    _wait = Timer(const Duration(milliseconds: 160), _draw);
+    final s = widget.size;
+    if (_render == null || s.isEmpty) return;
+    _refining = false;
+    // Suivre d'abord, affiner dès que la vue se pose.
+    _job = _render!.follow(
+      widget.subject,
+      traceView(widget.camera, s),
+      s.width.round(),
+      s.height.round(),
+    );
+    _wait = Timer(const Duration(milliseconds: 180), _draw);
   }
 
   void _draw() {
     final s = widget.size, fine = realSettings.fine;
-    if (s.isEmpty) return;
     final budget = fine ? 520000 : 190000;
     final k = math.min(
       fine ? 2.0 : 1.0,
       math.sqrt(budget / (s.width * s.height)),
     );
     _goal = fine ? 144 : 48;
+    _samples = 0;
     _job = _render!.draw(
       widget.subject,
       traceView(widget.camera, s),
@@ -119,23 +117,27 @@ class _RealLayerState extends State<RealLayer> {
       height: (s.height * k).round(),
       goal: _goal,
     );
-    setState(() {});
+    setState(() => _refining = true);
   }
 
   void _show(RealImage i) {
-    if (i.job != _job) return;
+    // Une image de mouvement un peu en retard vaut mieux qu'aucune.
+    bool late() => i.job < _shown || i.job > _job || (!i.live && i.job != _job);
+    if (late()) return;
     ui.decodeImageFromPixels(
       i.rgba,
       i.width,
       i.height,
       ui.PixelFormat.rgba8888,
       (image) {
-        if (!mounted || i.job != _job) return image.dispose();
+        if (!mounted || late()) return image.dispose();
+        final old = _image;
         setState(() {
-          _image?.dispose();
+          _shown = i.job;
           _image = image;
           _samples = i.samples;
         });
+        WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
       },
     );
   }
@@ -163,7 +165,7 @@ class _RealLayerState extends State<RealLayer> {
             fit: BoxFit.fill,
             filterQuality: FilterQuality.medium,
           ),
-        if (_job >= 0 && _samples < _goal)
+        if (_image == null || (_refining && _samples < _goal))
           Align(
             alignment: Alignment.bottomCenter,
             child: LinearProgressIndicator(

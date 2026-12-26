@@ -109,8 +109,10 @@ class Camera3 {
     walking: walking ?? this.walking,
   );
 
+  /// La scène suit le doigt : en orbite, la face proche va dans le sens du
+  /// geste, donc l'œil tourne à l'opposé; en visite, le regard aussi.
   Camera3 orbit(Offset d) => copyWith(
-    yaw: yaw + d.dx * (walking ? .005 : .01),
+    yaw: walking ? yaw + d.dx * .005 : yaw - d.dx * .01,
     pitch: walking
         ? (pitch - d.dy * .005).clamp(-.9, .9)
         : (pitch + d.dy * .01).clamp(.06, math.pi / 2 - .001),

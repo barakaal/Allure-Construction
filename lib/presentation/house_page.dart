@@ -134,7 +134,7 @@ class _HousePageState extends ConsumerState<HousePage> {
   Camera3? _camera;
   RealSubject? _subject;
   Size _size = Size.zero;
-  bool _real = false, _touching = false;
+  bool _real = false;
   double _zoom = 1;
   final _shot = GlobalKey();
 
@@ -161,7 +161,7 @@ class _HousePageState extends ConsumerState<HousePage> {
 
   RealSubject _real3(HouseScene s) {
     final next = s.subject(_camera!);
-    return _subject != null && _subject!.same(next)
+    return _subject != null && _subject!.same(next) && _subject!.sees(next)
         ? _subject!
         : _subject = next;
   }
@@ -244,10 +244,7 @@ class _HousePageState extends ConsumerState<HousePage> {
                   },
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onScaleStart: (_) => setState(() {
-                      _zoom = 1;
-                      _touching = true;
-                    }),
+                    onScaleStart: (_) => _zoom = 1,
                     onScaleUpdate: (d) => setState(() {
                       if (d.pointerCount > 1) {
                         _camera = _camera!
@@ -258,7 +255,6 @@ class _HousePageState extends ConsumerState<HousePage> {
                         _camera = _camera!.orbit(d.focalPointDelta);
                       }
                     }),
-                    onScaleEnd: (_) => setState(() => _touching = false),
                     child: RepaintBoundary(
                       key: _shot,
                       child: Stack(
@@ -283,7 +279,6 @@ class _HousePageState extends ConsumerState<HousePage> {
                                 ),
                                 subject: _real3(scene),
                                 size: _size,
-                                busy: _touching,
                               ),
                             ),
                         ],
@@ -318,7 +313,7 @@ class _HousePageState extends ConsumerState<HousePage> {
                       icon: const Icon(Icons.rotate_right),
                       onPressed: () => setState(
                         () => _camera = _camera!.copyWith(
-                          yaw: _camera!.yaw + math.pi / 4,
+                          yaw: _camera!.yaw - math.pi / 4,
                         ),
                       ),
                     ),
