@@ -251,3 +251,22 @@ Demande du propriétaire : solives, chevrons et clous dans la liste de matériau
 
 ### Prochaine action
 Mesurer la fluidité du mode réel sur le Z Fold; faire valider le clouage avec l'édition du code de la province visée.
+
+## Session du 2026-12-26 (suite) — studio 3D photoréaliste (en cours)
+Demande du propriétaire : environnement 3D complet, skills, scène de validation, documents.
+
+### Changements
+- `tool/studio/` : salon de validation (Blender, Cycles), textures générées, cuisson de lumière, visionneuse Three.js.
+- `skills/` : 7 skills maison. `.agents/skills/` : 31 skills tiers inspectés et copiés; `.claude/skills/` : liens.
+- `SKILLS.md`, `docs/*.md` (8 documents), `docs/renders/`; un paragraphe ajouté à `AGENTS.md` et `CLAUDE.md`.
+
+### Décisions
+- L'application reste en Flutter; aucun fichier de l'application n'est modifié. Raisons dans `docs/3D-ARCHITECTURE.md`.
+- Aucune ressource externe : textures et objets générés par programme.
+- Aucune migration.
+
+### Tests réellement exécutés
+`flutter analyze` : aucun problème. `flutter test` : non relancé, aucun code Dart modifié. Essais 3D, temps et ce qui n'est pas testé : `docs/TEST-REPORT.md`.
+
+### Prochaine action
+Finir les rendus et la lumière de la visionneuse, les inspecter, compléter `docs/TEST-REPORT.md`; mesurer le mode réel sur téléphone avec un geste contrôlé.

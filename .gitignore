@@ -49,3 +49,8 @@ app.*.map.json
 
 # Généré par flutter gen-l10n
 /lib/l10n/app_localizations*.dart
+
+# Studio 3D : tout se régénère (docs/ASSET-PIPELINE.md)
+/tool/studio/web/node_modules/
+/tool/studio/web/dist/
+__pycache__/
