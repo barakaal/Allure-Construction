@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:allure_construction/presentation/item_library.dart';
 import 'package:allure_construction/app.dart';
 import 'package:allure_construction/application/providers.dart';
 import 'package:allure_construction/application/settings.dart';
@@ -27,6 +28,13 @@ class FakeGateway extends FileGateway {
   ) async => shared[name] = b;
   @override
   Future<Uint8List?> pick() async => next;
+
+  final opened = <Uri>[];
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
 }
 
 class Harness {
@@ -72,6 +80,7 @@ class Harness {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
+    lastItemCategory = ItemCategory.kitchen;
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final db = AppDatabase(NativeDatabase.memory());
     final gateway = FakeGateway();

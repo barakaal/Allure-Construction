@@ -88,13 +88,13 @@ Uint8List buildCsv(ProjectBundle b, Fmt fmt, AppLocalizations l) {
       l.assumptions,
       l.status,
     ],
-    for (final e in b.estimates)
-      for (final x in e.value.lines)
+    for (final e in b.lists)
+      for (final x in e.lines)
         () {
           final u = unitOf(x.net, x.materialId);
           String n(Quantity q) => fmt.number(q.inUnit(u), decimals: 4);
           return <Object?>[
-            e.name,
+            e.title(lang, withPlan: b.plans.length > 1),
             x.label.of(lang),
             u.symbol(lang),
             n(x.net),
@@ -105,10 +105,10 @@ Uint8List buildCsv(ProjectBundle b, Fmt fmt, AppLocalizations l) {
             n(x.purchased),
             x.formula.of(lang),
             [
-              for (final a in [...x.assumptions, ...e.value.warnings])
+              for (final a in [...x.assumptions, ...e.result!.warnings])
                 a.of(lang),
             ].join(' '),
-            e.stale != null ? l.staleShort : statusLabel(e.value.status, l),
+            e.problem != null ? l.staleShort : statusLabel(e.result!.status, l),
           ];
         }(),
   ];

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Partage et lecture de fichiers, isolés pour les tests.
 class FileGateway {
@@ -25,6 +26,15 @@ class FileGateway {
             : box.localToGlobal(Offset.zero) & box.size,
       ),
     );
+  }
+
+  /// Ouvre une page dans le navigateur; faux si c'est impossible.
+  Future<bool> open(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on Exception {
+      return false;
+    }
   }
 
   /// Contenu du fichier choisi, ou null si l'utilisateur annule.

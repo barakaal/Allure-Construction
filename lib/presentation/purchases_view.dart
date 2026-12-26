@@ -2,22 +2,13 @@ import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../application/pricing.dart';
 import '../application/providers.dart';
 import '../data/repository.dart';
 import 'format.dart';
 import 'param_form.dart';
+import 'price_sheet.dart';
 import 'widgets.dart';
-
-/// Unité tarifée d'un article vendu sans emballage connu.
-Unit? priceUnit(PurchaseItem i, Fmt fmt) => switch (i.gross.dimension) {
-  _ when i.orderCount != null => null,
-  Dimension.linear => fmt.imperial ? Unit.foot : Unit.metre,
-  Dimension.area => fmt.imperial ? Unit.squareFoot : Unit.squareMetre,
-  Dimension.volume when i.key.startsWith('paint.') =>
-    fmt.imperial ? Unit.usGallon : Unit.litre,
-  Dimension.volume => fmt.imperial ? Unit.cubicFoot : Unit.cubicMetre,
-  _ => Unit.kilogram,
-};
 
 String itemQuantity(PurchaseItem i, Fmt fmt) => i.packages == null
     ? fmt.quantity(i.gross, liquid: i.key.startsWith('paint.'))
@@ -31,13 +22,13 @@ class PurchasesView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l, fmt = fmtOf(context, ref);
-    final items = b.purchases;
-    final totals = computeBudget(
-      items,
-      b.quotes,
-      taxes: ref.watch(settingsProvider).taxes(context.lang),
-      delivery: decodeRational(b.project.delivery),
-    );
+    final settings = ref.watch(settingsProvider);
+    final pricing = Pricing(b, settings), items = pricing.items;
+    final totals = pricing.totals(context.lang);
+    final many = b.plans.length > 1;
+    final names = {
+      for (final x in b.lists) x.id: x.title(context.lang, withPlan: many),
+    };
     return PageBody(
       children: [
         if (b.isDraft)
@@ -46,16 +37,34 @@ class PurchasesView extends ConsumerWidget {
           Padding(padding: const EdgeInsets.all(8), child: Text(l.noPurchases))
         else ...[
           Text(l.purchasesHint, style: Theme.of(context).textTheme.bodySmall),
-          for (final i in items) _item(context, ref, i, fmt),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              avatar: const Icon(Icons.place_outlined),
+              label: Text(context.bi(settings.region.label)),
+              tooltip: l.regionPick,
+              onPressed: () => showRegion(context),
+            ),
+          ),
+          for (final i in items) _item(context, ref, i, fmt, pricing, names),
           SectionTitle(l.budget),
           _budget(context, ref, totals, fmt),
+          if (pricing.simulated)
+            Notice(l.onlinePricesNotice(isoDay(WebPrice.seen))),
         ],
       ],
     );
   }
 
-  Widget _item(BuildContext context, WidgetRef ref, PurchaseItem i, Fmt fmt) {
-    final l = context.l, quote = b.quotes[i.key], cost = quote?.costOf(i);
+  Widget _item(
+    BuildContext context,
+    WidgetRef ref,
+    PurchaseItem i,
+    Fmt fmt,
+    Pricing pricing,
+    Map<String, String> names,
+  ) {
+    final l = context.l, quote = pricing.quotes[i.key], cost = quote?.costOf(i);
     final p = b.progress[i.key], n = i.orderCount;
     final bought = p?.bought ?? 0, installed = p?.installed ?? 0;
     Future<void> save(int x, int y) => ref
@@ -83,16 +92,20 @@ class PurchasesView extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       Text(
-                        i.sources
-                            .map((s) => s.split('\u0000').first)
-                            .join(', '),
+                        [
+                          i.sources.map((s) => names[s] ?? '').join(', '),
+                          if (cost != null)
+                            pricing.isOwn(i)
+                                ? quote!.supplier
+                                : l.priceSource(quote!.supplier),
+                        ].where((s) => s.isNotEmpty).join('\n'),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
                   ),
                 ),
                 TextButton(
-                  onPressed: () => _price(context, ref, i, quote, fmt),
+                  onPressed: () => editPrice(context, ref, pricing, i, fmt),
                   child: Text(cost == null ? l.addPrice : fmt.money(cost)),
                 ),
               ],
@@ -115,44 +128,6 @@ class PurchasesView extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _price(
-    BuildContext context,
-    WidgetRef ref,
-    PurchaseItem i,
-    PriceQuote? old,
-    Fmt fmt,
-  ) async {
-    final l = context.l, unit = old?.per ?? priceUnit(i, fmt);
-    final result = await showDialog<_PriceResult>(
-      context: context,
-      builder: (_) => _PriceDialog(
-        title: context.bi(i.label),
-        label: unit == null
-            ? l.pricePerPackage
-            : l.pricePerUnit(unit.symbol(context.lang)),
-        fmt: fmt,
-        old: old,
-      ),
-    );
-    if (result == null) return;
-    final price = result.price;
-    await ref
-        .read(repositoryProvider)
-        .saveQuote(
-          b.project.id,
-          i.key,
-          price == null
-              ? null
-              : PriceQuote(
-                  unitPrice: price,
-                  supplier: result.supplier,
-                  date: DateTime.now(),
-                  per: unit,
-                  taxable: result.taxable,
-                ),
-        );
   }
 
   Widget _budget(BuildContext context, WidgetRef ref, BudgetTotals t, Fmt fmt) {
@@ -251,107 +226,4 @@ class _Stepper extends StatelessWidget {
       ),
     ],
   );
-}
-
-class _PriceResult {
-  const _PriceResult(this.price, this.supplier, this.taxable);
-  final Rational? price;
-  final String supplier;
-  final bool taxable;
-}
-
-class _PriceDialog extends StatefulWidget {
-  const _PriceDialog({
-    required this.title,
-    required this.label,
-    required this.fmt,
-    this.old,
-  });
-  final String title, label;
-  final Fmt fmt;
-  final PriceQuote? old;
-  @override
-  State<_PriceDialog> createState() => _PriceDialogState();
-}
-
-class _PriceDialogState extends State<_PriceDialog> {
-  late final _price = TextEditingController(
-    text: widget.old == null
-        ? ''
-        : widget.fmt.number(widget.old!.unitPrice, decimals: 4),
-  );
-  late final _supplier = TextEditingController(text: widget.old?.supplier);
-  late bool _taxable = widget.old?.taxable ?? true;
-  Bi? _error;
-
-  @override
-  void dispose() {
-    _price.dispose();
-    _supplier.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    try {
-      Navigator.pop(
-        context,
-        _PriceResult(parseNumber(_price.text), _supplier.text.trim(), _taxable),
-      );
-    } on EngineException catch (e) {
-      setState(() => _error = e.message);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _price,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: widget.label,
-                helperText: l.beforeTaxes,
-                suffixText: r'$ CAD',
-                errorText: _error == null ? null : context.bi(_error!),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _supplier,
-              maxLength: 80,
-              decoration: InputDecoration(labelText: l.supplier),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l.taxable),
-              value: _taxable,
-              onChanged: (v) => setState(() => _taxable = v),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        if (widget.old != null)
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(context, const _PriceResult(null, '', true)),
-            child: Text(l.removePrice),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.cancel),
-        ),
-        FilledButton(onPressed: _submit, child: Text(l.ok)),
-      ],
-    );
-  }
 }

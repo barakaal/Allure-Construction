@@ -422,7 +422,59 @@ void main() {
       await h.stop();
     });
 
-    testWidgets('listes de matériaux calculées depuis le plan', (t) async {
+    testWidgets('liste de matériaux vivante : objets, coût, retrait', (
+      t,
+    ) async {
+      late (String, String) ids;
+      final h = await Harness.start(
+        t,
+        seed: (r) async => ids = await seedHouse(r),
+      );
+      Future<ProjectBundle> bundle() async {
+        final b = await h.run(() => h.repo.loadProject(ids.$1));
+        return b!;
+      }
+
+      PurchaseItem? find1(ProjectBundle b, String id) =>
+          b.purchases.where((i) => i.key.startsWith(id)).firstOrNull;
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Rez-de-chaussée');
+      expect(find1(await bundle(), 'item.toilet'), isNull);
+
+      // Poser une toilette suffit : elle est dans la liste, avec un coût.
+      await h.tapText('Objets');
+      await h.tapText('Salle de bain');
+      await h.tapText('Toilette');
+      await h.tapText('Placer au centre');
+      await h.tap(find.byTooltip('Matériaux du plan'));
+      expect(find1(await bundle(), 'item.toilet')!.packages, 1);
+      await h.tapText('Objets et appareils du plan');
+      expect(find.textContaining('Canac · indicatif'), findsWidgets);
+      expect(find.text('149,99\u00a0\$'), findsNWidgets(2));
+
+      // Un prix trouvé en ligne ouvre la page du détaillant.
+      await h.tap(find.text('149,99\u00a0\$').last);
+      await h.tap(find.byTooltip('Voir la page du détaillant').first);
+      expect(h.gateway.opened.single.host, 'www.canac.ca');
+      await h.tapText('Chercher un prix en ligne');
+      expect(
+        h.gateway.opened.last.queryParameters['q'],
+        allOf(contains('Toilette'), contains('site:canac.ca')),
+      );
+      await h.tapText('Annuler');
+
+      // Retirée de la liste, elle reste sur le plan.
+      await h.tap(find.bySemanticsLabel('Compter « Toilette »'));
+      var b = await bundle();
+      expect(find1(b, 'item.toilet'), isNull);
+      expect(b.drawn[ids.$2]!.items.length, 1);
+      await h.tap(find.bySemanticsLabel('Compter « Toilette »'));
+      b = await bundle();
+      expect(find1(b, 'item.toilet'), isNotNull);
+      await h.stop();
+    });
+
+    testWidgets('ajuster une liste, puis revenir à l’automatique', (t) async {
       late String project;
       final h = await Harness.start(
         t,
@@ -435,24 +487,22 @@ void main() {
       final before = await ids();
       await h.tapText('Maison Tremblay');
       await h.tapText('Matériaux');
-      await h.tapText('Liste depuis le plan');
-      expect(find.text('Déjà dans la liste'), findsWidgets);
-      await h.tapText('Gypse');
-      await h.tap(find.textContaining(RegExp(r'^Calculer \d+ listes')));
-      final after = await ids();
-      expect(after.length, greaterThan(before.length));
-      expect(after.toSet().length, after.length);
-      expect(after.sublist(0, before.length), before);
-      expect(after, isNot(contains('drywall')));
-      expect(after, isNot(contains('tile')));
-
-      // Valeur de produit exigée : le formulaire s'ouvre, déjà réglé.
-      await h.tapText('Liste depuis le plan');
-      await h.reveal(find.text('Compléter').first);
-      await t.tap(find.text('Compléter').first);
-      await h.settle();
+      await h.tapText('Matériaux du plan');
+      await h.reveal(find.text('Plinthes'));
+      await h.tapText('Plinthes');
+      await h.reveal(find.text('Ajuster'));
+      await h.tapText('Ajuster');
       expect(find.text('Nouveau calcul'), findsOneWidget);
-      expect(find.byKey(const ValueKey('param-tileLength')), findsWidgets);
+      await h.enter('waste', '20');
+      await h.tap(find.byTooltip('Enregistrer'));
+      await h.tapText('OK');
+      expect(await ids(), [...before, 'baseboard']);
+      final b = (await h.run(() => h.repo.loadProject(project)))!;
+      expect(
+        b.lists.where((x) => x.calculatorId == 'baseboard').single.custom,
+        isTrue,
+        reason: 'jamais comptée deux fois',
+      );
       await h.stop();
     });
 
@@ -498,6 +548,42 @@ void main() {
       await h.stop();
     });
 
+    testWidgets('structure : couleurs, rôle isolé, montage par étapes', (
+      t,
+    ) async {
+      final h = await Harness.start(t, seed: seedHouse);
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Rez-de-chaussée');
+      await h.tapText('Structure');
+      Scene3Painter painter() => t
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<Scene3Painter>()
+          .single;
+      expect(painter().kinds, isNull);
+      await h.tapText('Linteau');
+      expect(painter().kinds, {MemberKind.header});
+      expect(find.textContaining('2 clous de 82 mm'), findsOneWidget);
+      expect(find.textContaining('non validé'), findsOneWidget);
+      await h.tap(find.byTooltip('Fermer'));
+      await h.tapText('Montage étape par étape');
+      expect(find.textContaining('Étape 1 de'), findsOneWidget);
+      expect(painter().kinds, isNot(contains(MemberKind.header)));
+      final next = find.byTooltip('Étape suivante');
+      while (t
+              .widget<IconButton>(
+                find.ancestor(of: next, matching: find.byType(IconButton)),
+              )
+              .onPressed !=
+          null) {
+        await h.tap(next);
+      }
+      expect(painter().kinds, isNull, reason: 'clouage : tout est montré');
+      await h.tap(find.byTooltip('Étape précédente'));
+      expect(painter().kinds, contains(MemberKind.header));
+      await h.stop();
+    });
+
     for (final dark in [false, true]) {
       testWidgets('accessibilité des outils (${dark ? 'sombre' : 'clair'})', (
         t,
@@ -524,7 +610,7 @@ void main() {
         await h.tapText('Maison Tremblay');
         await check('projet');
         await h.tapText('Matériaux');
-        await h.tapText('Liste depuis le plan');
+        await h.tapText('Matériaux du plan');
         await check('listes');
         await t.tapAt(const Offset(200, 20));
         await h.settle();
@@ -560,7 +646,7 @@ void main() {
       );
       await h.tapText('Maison Tremblay');
       await h.tapText('Matériaux');
-      await h.tapText('Liste depuis le plan');
+      await h.tapText('Matériaux du plan');
       await t.tapAt(const Offset(180, 20));
       await h.settle();
       await h.tapText('Plans');

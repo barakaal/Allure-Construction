@@ -55,6 +55,14 @@ class Building {
 
   final List<Level> levels;
 
+  /// Même maison, où [plan] remplace celui du niveau [id].
+  Building replace(String id, Plan plan) => Building([
+    for (final l in levels.reversed)
+      if (l.basement) (l.id, l.name, l.id == id ? plan : l.plan),
+    for (final l in levels)
+      if (!l.basement) (l.id, l.name, l.id == id ? plan : l.plan),
+  ]);
+
   /// Plans hors de la maison.
   final List<String> apart;
 

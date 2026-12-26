@@ -40,6 +40,12 @@ void reportProblem(BuildContext context, Bi? problem) {
     );
 }
 
+/// Réseaux de [plan], reliés aux autres niveaux de la maison.
+Networks networksIn(Building? house, String id, Plan plan) => networksOf(
+  plan,
+  within: house == null ? null : Storeys.of(house, id, plan),
+);
+
 /// Fond flottant des barres d'outils posées sur le dessin.
 class ToolSurface extends StatelessWidget {
   const ToolSurface({super.key, required this.child});
@@ -82,10 +88,16 @@ class PlanCanvas extends ConsumerStatefulWidget {
     this.onEditSide,
     this.shot,
     this.under,
+    this.house,
+    this.planId = '',
   });
 
   /// Niveau du dessous, à montrer en filigrane.
   final Plan? under;
+
+  /// Maison autour du plan : les réseaux changent d'étage.
+  final Building? house;
+  final String planId;
 
   /// Zone à capturer pour partager l'image.
   final Key? shot;
@@ -110,12 +122,15 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
   bool _drawing = false, _ghost = true;
   PlanScene? _under;
   bool _wired = false;
-  (Plan, Networks)? _net;
+  (Plan, Building?, Networks)? _net;
 
   Networks? get networks {
     if (!_wired || editor.previewing) return null;
-    if (_net?.$1 != editor.plan) _net = (editor.plan, networksOf(editor.plan));
-    return _net!.$2;
+    final plan = editor.plan, house = widget.house;
+    if (_net?.$1 != plan || !identical(_net?.$2, house)) {
+      _net = (plan, house, networksIn(house, widget.planId, plan));
+    }
+    return _net!.$3;
   }
 
   PlanScene? get under => widget.under == null || !_ghost

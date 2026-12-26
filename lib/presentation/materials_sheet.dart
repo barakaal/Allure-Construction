@@ -3,243 +3,283 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../application/pricing.dart';
 import '../application/providers.dart';
-import '../data/database.dart';
-import '../data/repository.dart';
+import '../data/material_lists.dart';
 import 'format.dart';
 import 'home_page.dart';
+import 'price_sheet.dart';
 import 'widgets.dart';
 
-Future<void> showMaterials(BuildContext context, String projectId) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (_) => _MaterialsSheet(projectId, GoRouter.of(context)),
-    );
+/// Matériaux et coût d'un plan, recalculés à chaque modification du dessin.
+Future<void> showMaterials(
+  BuildContext context,
+  String projectId, {
+  String? planId,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  builder: (_) => _MaterialsSheet(projectId, planId, GoRouter.of(context)),
+);
 
-/// Toutes les listes calculables d'un plan, à cocher.
 class _MaterialsSheet extends ConsumerStatefulWidget {
-  const _MaterialsSheet(this.projectId, this.router);
+  const _MaterialsSheet(this.projectId, this.planId, this.router);
   final String projectId;
+  final String? planId;
   final GoRouter router;
   @override
   ConsumerState<_MaterialsSheet> createState() => _MaterialsSheetState();
 }
 
 class _MaterialsSheetState extends ConsumerState<_MaterialsSheet> {
-  String? _planId;
-
-  /// Choix qui diffèrent de l'état proposé.
-  final _flipped = <String>{};
-  bool _busy = false;
+  late String? _planId = widget.planId;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l, fmt = fmtOf(context, ref);
     final b = ref.watch(projectProvider(widget.projectId)).value;
     final rows = [
-      for (final p in b?.plans ?? const <PlanRow>[])
-        if (p.plan.rooms.isNotEmpty) p,
+      for (final p in b?.plans ?? const [])
+        if (b!.drawn[p.id]!.rooms.isNotEmpty) p,
     ];
     if (b == null || rows.isEmpty) return const SizedBox(height: 200);
     final row = rows.where((p) => p.id == _planId).firstOrNull ?? rows.first;
-    final plan = row.plan, rooms = plan.rooms.keys.toList();
-    final entries = [
-      for (final c in planCalculators) _entry(c, plan, row.id, b, rooms),
+    final settings = ref.watch(settingsProvider);
+    final pricing = Pricing(b, settings), lists = b.listsFor(row.id);
+    final (cost, missing) = pricing.cost(lists);
+    final choices = b.choices[row.id] ?? const ListChoices();
+    void choose(ListChoices c) =>
+        ref.read(repositoryProvider).saveChoices(row.id, c);
+    final offered = [
+      for (final x in lists)
+        if (!x.included && !x.spec!.preset) x,
     ];
-    final chosen = [
-      for (final e in entries)
-        if (e.result != null &&
-            !e.done &&
-            (e.existing == null) != _flipped.contains(e.calculator.id))
-          e,
-    ];
-
-    Future<void> create() async {
-      setState(() => _busy = true);
-      final repo = ref.read(repositoryProvider);
-      final navigator = Navigator.of(context);
-      final names = {
-        for (final e in chosen)
-          e: rows.length == 1
-              ? context.bi(e.calculator.name)
-              : '${context.bi(e.calculator.name)} · ${row.name}',
-      };
-      final ok = await guard(
-        context,
-        () => repo.db.transaction(() async {
-          for (final e in chosen) {
-            await repo.saveEstimate(
-              id: e.existing?.id,
-              projectId: widget.projectId,
-              name: e.existing?.name ?? names[e]!,
-              calculatorId: e.calculator.id,
-              params: e.existing?.inputs ?? const {},
-              planId: row.id,
-              roomIds: rooms,
-            );
-          }
-        }),
-      );
-      if (ok) {
-        navigator.pop();
-      } else if (mounted) {
-        setState(() => _busy = false);
-      }
-    }
-
+    final text = Theme.of(context).textTheme;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: .85,
       maxChildSize: .95,
-      builder: (context, scroll) => Column(
+      builder: (context, scroll) => ListView(
+        controller: scroll,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
-          Expanded(
-            child: ListView(
-              controller: scroll,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          Text(l.materialsFromPlan, style: text.titleLarge),
+          if (rows.length > 1)
+            Wrap(
+              spacing: 8,
               children: [
-                Text(
-                  l.materialsFromPlan,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 4),
-                Text(l.materialsFromPlanHint),
-                if (rows.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final p in rows)
-                          ChoiceChip(
-                            label: Text(p.name),
-                            selected: p.id == row.id,
-                            onSelected: (_) => setState(() {
-                              _planId = p.id;
-                              _flipped.clear();
-                            }),
-                          ),
-                      ],
-                    ),
+                for (final p in rows)
+                  ChoiceChip(
+                    label: Text(p.name),
+                    selected: p.id == row.id,
+                    onSelected: (_) => setState(() => _planId = p.id),
                   ),
-                const SizedBox(height: 8),
-                for (final e in entries) _tile(context, e, chosen, fmt, row.id),
               ],
             ),
-          ),
-          SafeArea(
-            top: false,
+          const SizedBox(height: 8),
+          Card(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: chosen.isEmpty || _busy ? null : create,
-                  child: Text(l.createLists(chosen.length)),
-                ),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l.simulatedCost, style: text.bodyMedium),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      fmt.money(cost),
+                      style: text.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (missing > 0) Text(l.unpriced(missing)),
+                  const SizedBox(height: 8),
+                  ActionChip(
+                    avatar: const Icon(Icons.place_outlined),
+                    label: Text(
+                      settings.city.isEmpty
+                          ? context.bi(settings.region.label)
+                          : '${settings.city}, ${context.bi(settings.region.label)}',
+                    ),
+                    tooltip: l.regionPick,
+                    onPressed: () => showRegion(context),
+                  ),
+                ],
               ),
             ),
+          ),
+          const SizedBox(height: 4),
+          for (final x in lists)
+            if (x.included || x.spec!.preset)
+              _card(context, x, pricing, choices, choose, fmt),
+          if (offered.isNotEmpty) ...[
+            SectionTitle(l.addAlso),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final x in offered)
+                  ActionChip(
+                    avatar: const Icon(Icons.add),
+                    label: Text(x.title(context.lang)),
+                    onPressed: () =>
+                        choose(choices.list(x.spec!.key, included: true)),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(l.materialsFromPlanHint, style: text.bodySmall),
+          if (settings.simulatePrices) ...[
+            const SizedBox(height: 4),
+            Text(
+              l.onlinePricesNotice(isoDay(WebPrice.seen)),
+              style: text.bodySmall,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _card(
+    BuildContext context,
+    MaterialList x,
+    Pricing pricing,
+    ListChoices choices,
+    ValueChanged<ListChoices> choose,
+    Fmt fmt,
+  ) {
+    final l = context.l, name = x.title(context.lang);
+    final (cost, missing) = pricing.cost([x]);
+    final lines = x.result?.lines ?? const <EstimateLine>[];
+    final summary = !x.included
+        ? null
+        : x.problem != null
+        ? context.bi(x.problem!)
+        : [
+            if (cost.signum > 0) fmt.money(cost),
+            if (missing > 0) l.unpriced(missing),
+          ].join(' · ');
+    final heading = Text(name);
+    final sub = summary == null || summary.isEmpty ? null : Text(summary);
+    final icon = Icon(familyIcon(x.calculator.family));
+    final toggle = x.custom
+        ? null
+        : Semantics(
+            label: l.includeList(name),
+            child: Switch(
+              value: x.included,
+              onChanged: (v) => choose(choices.list(x.spec!.key, included: v)),
+            ),
+          );
+    if (!x.included) {
+      return Card(
+        child: ListTile(leading: icon, title: heading, trailing: toggle),
+      );
+    }
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        key: PageStorageKey(x.id),
+        leading: icon,
+        title: heading,
+        subtitle: sub,
+        trailing: toggle,
+        initiallyExpanded: x.problem != null,
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final line in lines)
+            _line(context, line, x, pricing, choices, choose, fmt),
+          Wrap(
+            alignment: WrapAlignment.end,
+            children: [
+              if (x.custom)
+                TextButton(
+                  onPressed: () => _reset(context, x),
+                  child: Text(l.backToAuto),
+                ),
+              if (x.custom || planParams(x.calculator).isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => _adjust(context, x),
+                  icon: const Icon(Icons.tune),
+                  label: Text(x.problem != null ? l.complete : l.adjust),
+                ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  _Entry _entry(
-    Calculator c,
-    Plan plan,
-    String planId,
-    ProjectBundle b,
-    List<String> rooms,
-  ) {
-    final existing = b.estimates
-        .where((e) => e.planId == planId && e.calculatorId == c.id)
-        .firstOrNull;
-    final missing = existing == null
-        ? 0
-        : rooms.toSet().difference(existing.rooms.toSet()).length;
-    try {
-      return _Entry(
-        c,
-        existing: existing,
-        missing: missing,
-        result: runOnPlan(c, plan, rooms, existing?.inputs ?? const {}),
-      );
-    } on EngineException catch (e) {
-      return _Entry(c, existing: existing, missing: missing, reason: e.message);
-    }
-  }
-
-  Widget _tile(
+  Widget _line(
     BuildContext context,
-    _Entry e,
-    List<_Entry> chosen,
+    EstimateLine line,
+    MaterialList x,
+    Pricing pricing,
+    ListChoices choices,
+    ValueChanged<ListChoices> choose,
     Fmt fmt,
-    String planId,
   ) {
-    final l = context.l, c = e.calculator;
-    final title = Text(context.bi(c.name));
-    if (e.result == null) {
-      return ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(familyIcon(c.family)),
-        title: title,
-        subtitle: Text(context.bi(e.reason!)),
-        trailing: TextButton(
-          onPressed: () {
-            Navigator.pop(context);
-            final id = e.existing?.id ?? 'new';
-            widget.router.go(
-              '/project/${widget.projectId}/estimate/$id'
-              '?calc=${c.id}&plan=$planId',
-            );
-          },
-          child: Text(l.complete),
-        ),
-      );
-    }
-    final lines = e.result!.lines;
-    return CheckboxListTile(
+    final l = context.l, counted = !x.without.contains(line.materialId);
+    final item = PurchaseItem.of(line), quote = pricing.quoteFor(item);
+    final cost = counted ? quote?.costOf(item) : null;
+    final own = pricing.isOwn(item);
+    return ListTile(
       contentPadding: EdgeInsets.zero,
-      secondary: Icon(familyIcon(c.family)),
-      value: e.done || chosen.contains(e),
-      onChanged: e.done
-          ? null
-          : (_) => setState(() => _flipped.remove(c.id) || _flipped.add(c.id)),
-      title: title,
-      subtitle: Text(
-        e.done
-            ? l.alreadyListed
-            : e.missing > 0
-            ? l.addRooms(e.missing)
-            : lines
-                  .map((x) => '${context.bi(x.label)} : ${fmt.purchase(x)}')
-                  .join(' · '),
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
+      leading: Checkbox(
+        semanticLabel: l.includeList(context.bi(line.label)),
+        value: counted,
+        onChanged: (v) =>
+            choose(choices.material(line.materialId, included: v!)),
       ),
+      title: Text(context.bi(line.label)),
+      subtitle: Text(
+        [
+          fmt.purchase(line),
+          if (cost != null)
+            own ? quote!.supplier : l.priceSource(quote!.supplier),
+        ].where((s) => s.isNotEmpty).join('\n'),
+      ),
+      trailing: counted
+          ? TextButton(
+              onPressed: () => editPrice(context, ref, pricing, item, fmt),
+              child: Text(cost == null ? l.addPrice : fmt.money(cost)),
+            )
+          : null,
     );
   }
-}
 
-class _Entry {
-  const _Entry(
-    this.calculator, {
-    this.existing,
-    this.missing = 0,
-    this.result,
-    this.reason,
-  });
-  final Calculator calculator;
-  final EstimateRow? existing;
+  void _adjust(BuildContext context, MaterialList x) {
+    Navigator.pop(context);
+    final base = '/project/${widget.projectId}/estimate';
+    widget.router.go(
+      x.custom
+          ? '$base/${x.row!.id}'
+          : Uri(
+              path: '$base/new',
+              queryParameters: {
+                'calc': x.calculatorId,
+                'plan': x.plan!.id,
+                'list': x.spec!.key,
+              },
+            ).toString(),
+    );
+  }
 
-  /// Pièces du plan absentes de la liste existante.
-  final int missing;
-  final EstimateResult? result;
-  final Bi? reason;
-
-  bool get done => existing != null && missing == 0;
+  Future<void> _reset(BuildContext context, MaterialList x) async {
+    final l = context.l;
+    if (await confirm(
+      context,
+      title: l.backToAuto,
+      message: l.backToAutoHint(x.title(context.lang)),
+      action: l.backToAuto,
+    )) {
+      await ref.read(repositoryProvider).deleteEstimate(x.row!.id);
+    }
+  }
 }

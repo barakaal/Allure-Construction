@@ -42,7 +42,13 @@ CutPlan planCuts(
   }
   final sorted = pieces.toList()..sort((a, b) => b.compareTo(a));
   final open = <(List<Quantity>, Rational)>[];
+  // Une pièce égale à la précédente ne peut pas mieux entrer dans les barres
+  // déjà refusées : reprendre là où la précédente s'est arrêtée.
+  Quantity? last;
+  var from = 0;
   for (final piece in sorted) {
+    if (last == null || piece.si != last.si) from = 0;
+    last = piece;
     if (piece.si.signum <= 0) {
       throw const EngineException(
         'invalid_piece',
@@ -59,7 +65,7 @@ CutPlan planCuts(
       );
     }
     var placed = false;
-    for (var i = 0; i < open.length; i++) {
+    for (var i = from; i < open.length; i++) {
       final (cut, left) = open[i];
       // Un trait de scie sépare la nouvelle pièce de la précédente.
       final need = piece.si + kerf.si;
@@ -67,10 +73,14 @@ CutPlan planCuts(
         cut.add(piece);
         open[i] = (cut, left - need);
         placed = true;
+        from = i;
         break;
       }
     }
-    if (!placed) open.add(([piece], stock.si - piece.si));
+    if (!placed) {
+      from = open.length;
+      open.add(([piece], stock.si - piece.si));
+    }
   }
   return CutPlan(stock, [
     for (final (cut, left) in open)

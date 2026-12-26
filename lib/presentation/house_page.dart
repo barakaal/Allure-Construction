@@ -76,6 +76,14 @@ class HouseScene {
   final List<HouseSlice> slices;
   final Map<String, Scene3> scenes = {};
 
+  /// Réseaux des niveaux affichés, avec la hauteur de chacun.
+  late final List<(double, Networks)> networks = () {
+    final all = houseNetworks(building);
+    return [
+      for (final s in slices) (s.base, all[building.indexOf(s.level.id)]),
+    ];
+  }();
+
   /// La maison est ouverte par le dessus : murs avant escamotés.
   bool get open => view.top != null || !view.roofs;
   bool get grass => view.ground && !slices.any((s) => s.level.basement);
@@ -134,7 +142,7 @@ class _HousePageState extends ConsumerState<HousePage> {
   Camera3? _camera;
   RealSubject? _subject;
   Size _size = Size.zero;
-  bool _real = false;
+  bool _real = false, _wired = false;
   double _zoom = 1;
   final _shot = GlobalKey();
 
@@ -266,6 +274,7 @@ class _HousePageState extends ConsumerState<HousePage> {
                               scene,
                               camera,
                               dark: theme.brightness == Brightness.dark,
+                              networks: _wired,
                             ),
                           ),
                           if (_real)
@@ -294,7 +303,10 @@ class _HousePageState extends ConsumerState<HousePage> {
               right: 64,
               child: RealSwitch(
                 real: _real,
-                onChanged: (v) => setState(() => _real = v),
+                onChanged: (v) => setState(() {
+                  _real = v;
+                  if (v) _wired = false;
+                }),
               ),
             ),
             Positioned(
@@ -317,6 +329,18 @@ class _HousePageState extends ConsumerState<HousePage> {
                         ),
                       ),
                     ),
+                    if (scene.building.levels.any(
+                      (x) => x.plan.items.isNotEmpty,
+                    ))
+                      IconButton(
+                        tooltip: l.showNetworks,
+                        isSelected: _wired,
+                        icon: const Icon(Icons.cable),
+                        onPressed: () => setState(() {
+                          _wired = !_wired;
+                          if (_wired) _real = false;
+                        }),
+                      ),
                     IconButton(
                       tooltip: l.showRoof,
                       isSelected: _view.roofs && _view.top == null,
@@ -438,10 +462,18 @@ class _HousePageState extends ConsumerState<HousePage> {
 
 /// Peint les tranches de la plus éloignée de l'œil à celle où il se trouve.
 class HousePainter extends CustomPainter {
-  HousePainter(this.house, this.camera, {required this.dark});
+  HousePainter(
+    this.house,
+    this.camera, {
+    required this.dark,
+    this.networks = false,
+  });
   final HouseScene house;
   final Camera3 camera;
   final bool dark;
+
+  /// Montrer câbles, tuyaux et conduits à travers les murs.
+  final bool networks;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -467,6 +499,34 @@ class HousePainter extends CustomPainter {
         cut: house.open && i == slices.length - 1,
         backdrop: false,
       ).paint(canvas, size);
+    }
+    if (networks) _networks(canvas, size);
+  }
+
+  void _networks(Canvas canvas, Size size) {
+    final f = camera.focal(size) / camera.distance;
+    for (final (base, n) in house.networks) {
+      for (final r in n.runs) {
+        V3 at(Pt p, Rational z) =>
+            V3(p.x.toDouble(), p.y.toDouble(), base + z.toDouble());
+        final a = camera.project(at(r.a, r.za), size);
+        final b = camera.project(at(r.b, r.zb), size);
+        if (a == null || b == null) continue;
+        final width = math.max(1.6, 2 * drawnRadius(r.kind) * f);
+        for (final (color, extra) in [
+          (const Color(0x99101820), 1.6),
+          (memberColors[r.kind]!, 0.0),
+        ]) {
+          canvas.drawLine(
+            a,
+            b,
+            Paint()
+              ..color = color
+              ..strokeWidth = width + extra
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+      }
     }
   }
 
@@ -519,5 +579,8 @@ class HousePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(HousePainter o) =>
-      o.house != house || o.camera != camera || o.dark != dark;
+      o.house != house ||
+      o.camera != camera ||
+      o.dark != dark ||
+      o.networks != networks;
 }

@@ -34,6 +34,9 @@ Future<ItemType?> pickItem(BuildContext context) =>
       builder: (_) => const _Library(),
     );
 
+/// Dernière catégorie ouverte, gardée d'un objet à l'autre.
+ItemCategory? lastItemCategory = ItemCategory.kitchen;
+
 class _Library extends ConsumerStatefulWidget {
   const _Library();
   @override
@@ -41,8 +44,7 @@ class _Library extends ConsumerStatefulWidget {
 }
 
 class _LibraryState extends ConsumerState<_Library> {
-  static ItemCategory? _last = ItemCategory.kitchen;
-  ItemCategory? _category = _last;
+  ItemCategory? _category = lastItemCategory;
   String _query = '';
 
   @override
@@ -88,7 +90,8 @@ class _LibraryState extends ConsumerState<_Library> {
                       showCheckmark: false,
                       label: Text(context.bi(c.label)),
                       selected: _query.isEmpty && c == _category,
-                      onSelected: (_) => setState(() => _category = _last = c),
+                      onSelected: (_) =>
+                          setState(() => _category = lastItemCategory = c),
                     ),
                   ),
               ],

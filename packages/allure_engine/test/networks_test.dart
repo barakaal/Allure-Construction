@@ -154,4 +154,79 @@ void main() {
       expect(p.items.values.single.at.x, lessThan(Rational.zero), reason: t.id);
     }
   });
+
+  group('entre les étages', () {
+    Building house(Plan down, Plan up) =>
+        Building([('a', 'Rez-de-chaussée', down), ('b', 'Étage', up)]);
+    Rational mid(Item i) => i.elevation + i.height / rat(2);
+
+    test('câble : le panneau du bas dessert l’étage, longueur exacte', () {
+      final down = put(empty, 'panel', 2, 0);
+      final up = put(empty, 'outlet', 10, 0);
+      final nets = houseNetworks(house(down, up));
+      final panel = down.items.values.single, outlet = up.items.values.single;
+      final total =
+          nets[0].length(MemberKind.cable) + nets[1].length(MemberKind.cable);
+      // Hauteur entre le panneau et le plafond du haut, trajet au plafond,
+      // puis descente vers la prise.
+      expect(
+        total,
+        (down.storeyHeight + up.ceiling - mid(panel)) +
+            (panel.at.x - outlet.at.x).abs() +
+            (panel.at.y - outlet.at.y).abs() +
+            (up.ceiling - mid(outlet)),
+      );
+      expect(nets[1].notes, isEmpty);
+      // Chaque niveau ne compte que ce qui le traverse.
+      expect(nets[0].length(MemberKind.cable), down.storeyHeight - mid(panel));
+    });
+
+    test('la vue d’un plan et celle de la maison concordent', () {
+      final down = put(
+        put(put(empty, 'panel', 2, 0), 'water_main', 4, 6),
+        'soil_stack',
+        6,
+        6,
+      );
+      final up = put(put(empty, 'vanity', 10, 12), 'outlet', 15, 0);
+      final h = house(down, up), nets = houseNetworks(h);
+      for (final (i, id, plan) in [(0, 'a', down), (1, 'b', up)]) {
+        final n = networksOf(plan, within: Storeys.of(h, id, plan));
+        for (final k in MemberKind.values) {
+          expect(n.length(k), nets[i].length(k), reason: '$id ${k.name}');
+        }
+      }
+      expect(nets[1].length(MemberKind.pipeCold), greaterThan(Rational.zero));
+      expect(nets[0].length(MemberKind.drain), greaterThan(Rational.zero));
+      // Seul le chauffe-eau manque dans toute la maison.
+      expect(nets[1].notes.length, 1);
+    });
+
+    test('colonnes continues : aucun vide entre deux niveaux', () {
+      final h = house(
+        put(empty, 'water_main', 4, 6),
+        put(empty, 'toilet', 10, 6),
+      );
+      final nets = houseNetworks(h);
+      final spans = [
+        for (var i = 0; i < 2; i++)
+          for (final r in nets[i].runs)
+            if (r.vertical && r.kind == MemberKind.pipeCold)
+              (r.a, r.za + h.levels[i].base, r.zb + h.levels[i].base),
+      ];
+      final top = h.levels[1].base;
+      final crossing = spans.where((s) => s.$2 <= top && s.$3 >= top).toList();
+      expect(crossing.map((s) => s.$1).toSet().length, 1);
+    });
+
+    test('plan à part ou seul : même résultat qu’avant', () {
+      final p = put(put(empty, 'panel', 2, 0), 'outlet', 10, 0);
+      final h = Building([('a', 'A', p)]);
+      expect(
+        networksOf(p, within: Storeys.of(h, 'a', p)).length(MemberKind.cable),
+        networksOf(p).length(MemberKind.cable),
+      );
+      expect(Storeys.of(h, 'x', p), isNull);
+    });
+  });
 }

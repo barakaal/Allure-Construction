@@ -364,6 +364,22 @@ void main() {
     );
     await h.tapText('P');
     await h.tapText('Achats');
+    // Prix indicatif de la région : 7 boîtes de 20 pi² à 1,99 $ le pi².
+    expect(find.textContaining('Canac · indicatif'), findsOneWidget);
+    expect(find.text('278,60\u00a0\$'), findsNWidgets(2));
+    expect(find.textContaining('confirmez avant d’acheter'), findsOneWidget);
+    // Une autre province change le détaillant et les taxes.
+    await h.tap(find.byTooltip('Région des prix'));
+    await h.tapText('Nouvelle-Écosse');
+    await h.tapText('Combler les prix manquants par ces prix');
+    await t.tapAt(const Offset(180, 20));
+    await h.settle();
+    expect(find.textContaining('TVH (14'), findsOneWidget);
+    expect(find.textContaining('TVQ'), findsNothing);
+    await h.tap(find.byTooltip('Région des prix'));
+    await h.tapText('Québec');
+    await t.tapAt(const Offset(180, 20));
+    await h.settle();
     expect(find.textContaining('1 article sans prix'), findsOneWidget);
     await h.tapText('Ajouter un prix');
     await t.enterText(find.byType(TextField).first, '50,00');

@@ -168,9 +168,47 @@ Demande du propriétaire : étages, escaliers, toits, revêtements extérieurs, 
 | Nouveaux gestes sur téléphone; précision AR | **Non testé** |
 
 ### Limites connues
-- Tracés de réseaux par niveau : aucune liaison verticale d'un étage à l'autre.
 - Les plaques de sol extérieures (patio, entrée) sont des objets : pas de métré de matériaux.
 - Les objets sont des modèles simplifiés; le mode réel soigne la lumière et les matières, pas la forme fine d'un produit réel.
 
 ### Prochaine action
 Essai du mode réel et de la maison sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.
+
+## Session du 2026-12-26 (suite) — structure bois, réseaux entre étages, liste vivante et prix
+Demande du propriétaire : câbles et tuyaux entre les étages, mode réel stable pendant les gestes, rotation 3D dans le bon sens, liste de matériaux automatique par plan avec coût, prix d'Internet par région; puis une structure plus détaillée, sans connecteurs métalliques partout, avec les couleurs des images fournies.
+
+### Changements
+- **Structure** (`structure.dart`, `carpentry.dart`, `framing.dart`) : plaques et étriers métalliques retirés; assemblages bois cloués (têtes de clous aux joints, sablières chevauchées). Boulons seulement au niveau posé sur la fondation. Ajouts : petits montants aux deux bouts des ouvertures, fourrures de linteau, trémie d'escalier à solives doublées, entretoises, sous-plancher, chevrons, faîte et bordures.
+- **Couleurs** : linteau vert, poteau d'appui jaune, montant pleine hauteur rouge, petit montant violet. La légende isole un rôle (nombre, longueur, clouage); montage étape par étape.
+- **Réseaux** : colonnes verticales d'un étage à l'autre, chaque niveau comptant sa part; vue de toute la maison (`networks.dart`, `house_page.dart`).
+- **Matériaux** : liste recalculée à chaque modification; listes et articles à cocher, réglages ajustables, retour à l'automatique (`materials.dart`, `material_lists.dart`, `materials_sheet.dart`). Exports PDF et CSV alignés.
+- **Prix** : prix de détaillants relevés par recherche web le 2026-12-26, 13 provinces et territoires, taxes proposées, recherche en ligne à la demande (`prices.dart`, `pricing.dart`, `price_sheet.dart`).
+- **Vue 3D** : le mode réel reste affiché pendant les gestes; la rotation suit le doigt.
+
+### Décisions
+- Le clouage affiché cite sa source : Colombie-Britannique 2012, div. B, 9.23. Texte lu par **extraits de recherche**, statut « non validé »; le texte officiel n'a pas pu être ouvert. Aucune règle d'une autre province n'est affirmée.
+- Un étrier reste une option admise par ce code pour les solives d'enchevêtrure; il n'est plus dessiné.
+- Les petits montants de bout s'ajoutent aussi au métré d'ossature : les quantités de montants augmentent un peu.
+- Un prix en ligne est toujours marqué « indicatif », avec date et détaillant, et ne remplace jamais un prix saisi. Aucun site n'est interrogé automatiquement.
+- Aucune migration : les choix de liste utilisent la table de réglages; champ facultatif dans les sauvegardes.
+
+### Erreurs corrigées
+- Rotation 3D inversée; mode réel qui disparaissait pendant un geste; vue 3D cadrée trop serrée.
+- Un prix à l'unité multiplié par le besoin plutôt que par les emballages entiers achetés.
+- Plan de coupe accéléré, à résultat identique.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 215 réussis |
+| `flutter test` | 70 réussis |
+| Captures de rendu, format téléphone (structure, réseaux, liste) | Contrôlées |
+| Structure, liste et prix sur téléphone; précision AR | **Non testé** |
+
+### Limites connues
+- Sections, portées, contreventement et ancrage ne sont pas calculés. Chevrons, solives et clous ne sont pas dans la liste de matériaux.
+- Plusieurs articles n'ont pas de prix relevé : le total est alors marqué partiel.
+
+### Prochaine action
+Essai sur téléphone; faire valider le clouage avec l'édition du code de la province visée.

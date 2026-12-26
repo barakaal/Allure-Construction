@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 import 'package:rational/rational.dart';
 
+import 'building.dart';
 import 'calculator.dart';
 import 'catalog.dart';
 import 'estimate.dart';
@@ -9,7 +10,9 @@ import 'framing_estimate.dart';
 import 'items.dart';
 import 'networks.dart';
 import 'plan.dart';
+import 'numeric.dart';
 import 'quantity.dart';
+import 'shell.dart';
 import 'text.dart';
 
 /// Surfaces et longueurs d'une pièce, mesurées à l'intérieur des murs.
@@ -69,7 +72,10 @@ class RoomTakeoff {
 }
 
 /// Calculateurs qui lisent directement les murs et ouvertures du plan.
-const _structural = {'wall_framing', 'casing', 'furnishings'};
+const _structural = {'wall_framing', 'casing', 'furnishings', 'openings'};
+
+/// Calculateurs d'enveloppe : leurs mesures viennent de la maison assemblée.
+const envelopeCalculators = {'siding', 'roofing', 'eaves'};
 
 Trade? _trade(Calculator c) => networkCalculators.entries
     .where((e) => e.value.id == c.id)
@@ -81,6 +87,15 @@ final furnishings = Calculator(
   id: 'furnishings',
   name: const Bi('Objets et appareils du plan', 'Objects and fixtures'),
   family: Family.furnishing,
+  params: const [],
+  compute: (_) => throw _nothing,
+);
+
+/// Portes et fenêtres à fournir, par modèle et dimensions.
+final openingsList = Calculator(
+  id: 'openings',
+  name: const Bi('Portes et fenêtres du plan', 'Doors and windows'),
+  family: Family.trim,
   params: const [],
   compute: (_) => throw _nothing,
 );
@@ -97,6 +112,7 @@ const _nothing = EngineException(
 List<Calculator> get planCalculators => [
   for (final c in catalog)
     if (supportsPlan(c)) c,
+  openingsList,
   furnishings,
   ...networkCalculators.values,
 ];
@@ -104,6 +120,8 @@ List<Calculator> get planCalculators => [
 /// Comme [calculatorById], y compris ceux réservés aux plans.
 Calculator anyCalculator(String id) => id == furnishings.id
     ? furnishings
+    : id == openingsList.id
+    ? openingsList
     : networkCalculators.values.where((c) => c.id == id).firstOrNull ??
           calculatorById(id);
 
@@ -131,11 +149,121 @@ Computed _inventory(Plan plan, List<Room> rooms) {
   ]);
 }
 
+Computed _openings(Plan plan, Iterable<Wall> walls) {
+  final counts = <(OpeningStyle, Rational, Rational), int>{};
+  for (final w in walls) {
+    for (final o in plan.openingsOf(w.id)) {
+      if (o.kind == OpeningKind.passage) continue;
+      final k = (styleOf(o), o.width, o.height);
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+  }
+  if (counts.isEmpty) {
+    throw const EngineException(
+      'nothing_to_compute',
+      Bi('Aucune porte ni fenêtre.', 'No door or window.'),
+    );
+  }
+  // Dimension nominale en pouces; au dixième si elle n'est pas entière.
+  String inches(Rational m, [String point = ',']) =>
+      roundTo(m / rat('0.0254'), 1).toString().replaceFirst('.', point);
+  final keys = counts.keys.toList()
+    ..sort((a, b) {
+      final s = openingStyles.indexOf(a.$1) - openingStyles.indexOf(b.$1);
+      if (s != 0) return s;
+      final w = a.$2.compareTo(b.$2);
+      return w != 0 ? w : a.$3.compareTo(b.$3);
+    });
+  return Computed([
+    for (final k in keys)
+      EstimateLine.compute(
+        materialId:
+            'opening.${k.$1.id}.${inches(k.$2, '.')}x${inches(k.$3, '.')}',
+        label: Bi(
+          '${k.$1.name.fr} ${inches(k.$2)} × ${inches(k.$3)} po',
+          '${k.$1.name.en} ${inches(k.$2, '.')} × ${inches(k.$3, '.')} in',
+        ),
+        net: Quantity.count(counts[k]!),
+        packageSize: Quantity.count(1),
+        packageLabel: const Bi('unité', 'unit'),
+        formula: const Bi(
+          'nombre dessiné dans les murs des pièces choisies, chacun compté une fois',
+          'number drawn in the walls of the selected rooms, each counted once',
+        ),
+      ),
+  ]);
+}
+
+/// Mesures d'enveloppe du niveau, et matériau tel que choisi sur la maison.
+EstimateResult _envelope(
+  Calculator c,
+  Map<String, Object?> values,
+  Storeys? within,
+) {
+  if (within == null) {
+    throw planError(
+      'no_house',
+      'Ce plan ne fait pas partie de la maison : enveloppe inconnue.',
+      'This plan is not part of the house: unknown envelope.',
+    );
+  }
+  final t = shellTakeoff(within.house, within.at), roof = t.roof;
+  final shell = within.house.levels[within.at].plan.shell;
+  if (c.id != 'siding' && (roof == null || roof.isEmpty)) {
+    throw const EngineException(
+      'nothing_to_compute',
+      Bi('Aucun toit sur ce niveau.', 'No roof on this level.'),
+    );
+  }
+  Quantity area(Rational r) => Quantity(r, Dimension.area);
+  final r = c.run({
+    ...values,
+    ...switch (c.id) {
+      'siding' => {'area': t.siding, 'openings': t.openings},
+      'roofing' => {
+        'area': area(roof!.projected),
+        'rise': Quantity.count(roof.spec.slope * rat(12)),
+      },
+      _ => {
+        'length': _len(roof!.eaves + roof.rakes),
+        'soffitDepth': _len(roof.spec.overhang),
+      },
+    },
+  });
+  // « Revêtement extérieur » devient « Brique », « Tuile »… : sans cela, un
+  // prix de déclin s'appliquerait à la brique.
+  final (from, to, finish) = c.id == 'siding'
+      ? ('siding.main', shell.cladding, claddings[shell.cladding])
+      : ('roof.shingle', roof!.spec.covering, roofings[roof.spec.covering]);
+  return r.copyWith(
+    lines: [
+      for (final l in r.lines)
+        l.materialId == from && finish != null
+            ? l.renamed(
+                '$from.$to',
+                Bi(
+                  '${l.label.fr} : ${finish.name.fr}',
+                  '${l.label.en}: ${finish.name.en}',
+                ),
+              )
+            : l,
+    ],
+  );
+}
+
 bool supportsPlan(Calculator c) =>
     c.planBound || _structural.contains(c.id) || _trade(c) != null;
 
+List<ParamSpec> _without(Calculator c, Set<String> keys) => [
+  for (final p in c.params)
+    if (!keys.contains(p.key)) p,
+];
+
 /// Paramètres restant à saisir lorsque le plan fournit les autres.
 List<ParamSpec> planParams(Calculator c) => switch (c.id) {
+  'siding' => _without(c, const {'area', 'openings'}),
+  'roofing' => _without(c, const {'area', 'rise'}),
+  'eaves' => _without(c, const {'length', 'soffitDepth'}),
   'wall_framing' => framingCommonParams,
   'casing' => casingCommonParams,
   _ => [
@@ -147,13 +275,15 @@ List<ParamSpec> planParams(Calculator c) => switch (c.id) {
 /// Calcule [c] à partir du plan, pour les pièces choisies.
 ///
 /// Les faces sont comptées par pièce (un mur mitoyen a deux faces à peindre);
-/// l'ossature et les portes sont comptées une seule fois par mur.
+/// l'ossature et les portes sont comptées une seule fois par mur. [within]
+/// situe le plan dans la maison, pour les réseaux qui changent d'étage.
 EstimateResult runOnPlan(
   Calculator c,
   Plan plan,
   Iterable<String> roomIds,
-  Map<String, Object?> values,
-) {
+  Map<String, Object?> values, {
+  Storeys? within,
+}) {
   final rooms = [
     for (final id in {...roomIds})
       plan.rooms[id] ??
@@ -177,6 +307,10 @@ EstimateResult runOnPlan(
         'DRAFT: at least one room comes from an unconfirmed survey.',
       ),
   ];
+  if (envelopeCalculators.contains(c.id)) {
+    final r = _envelope(c, values, within);
+    return r.copyWith(warnings: [...drafts, ...r.warnings]);
+  }
   if (c.planBound) {
     final total = rooms
         .map((r) => RoomTakeoff.of(plan, r))
@@ -186,14 +320,7 @@ EstimateResult runOnPlan(
       for (final p in c.params)
         if (p.plan != null) p.key: total[p.plan!],
     });
-    return EstimateResult(
-      calculatorId: r.calculatorId,
-      version: r.version,
-      inputs: r.inputs,
-      lines: r.lines,
-      warnings: [...drafts, ...r.warnings],
-      status: r.status,
-    );
+    return r.copyWith(warnings: [...drafts, ...r.warnings]);
   }
 
   final p = Params.validate(planParams(c), values);
@@ -215,8 +342,10 @@ EstimateResult runOnPlan(
     ], p);
   } else if (c.id == 'furnishings') {
     out = _inventory(plan, rooms);
+  } else if (c.id == 'openings') {
+    out = _openings(plan, walls.values);
   } else if (_trade(c) case final t?) {
-    out = networkTakeoff(t, plan, rooms, p);
+    out = networkTakeoff(t, plan, rooms, p, within: within);
   } else {
     final framed = <WallFraming>[];
     var bearing = p.flag('loadBearing');

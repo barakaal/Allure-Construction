@@ -19,6 +19,7 @@ class EstimatePage extends ConsumerStatefulWidget {
     this.estimateId,
     this.calculatorId,
     this.planId,
+    this.list,
     this.manual,
   });
 
@@ -29,6 +30,9 @@ class EstimatePage extends ConsumerStatefulWidget {
 
   /// Choix de départ d'une nouvelle estimation.
   final String? calculatorId, planId;
+
+  /// Liste automatique dont partir : ses pièces et ses réglages.
+  final String? list;
   @override
   ConsumerState<EstimatePage> createState() => _EstimatePageState();
 }
@@ -56,6 +60,17 @@ class _EstimatePageState extends ConsumerState<EstimatePage> {
         _initial = m;
       }
       if (_planId != null) _rooms = _roomsOf(b, _planId!);
+      if (widget.list != null && _planId != null) {
+        final from = b
+            .listsFor(_planId!)
+            .where((x) => x.spec?.key == widget.list)
+            .firstOrNull;
+        if (from != null) {
+          _rooms = from.spec!.rooms.toSet();
+          _initial = from.spec!.values;
+          _name = from.title(context.lang, withPlan: b.plans.length > 1);
+        }
+      }
       return;
     }
     _calculator = e.calculatorId;
@@ -112,14 +127,25 @@ class _EstimatePageState extends ConsumerState<EstimatePage> {
         if (p.plan.rooms.isNotEmpty) p.id: p,
     };
     final row = plans[_planId], plan = row?.plan;
-    final choices = plan == null ? catalog : planCalculators;
+    final within = plan == null
+        ? null
+        : Storeys.of(bundle.house, _planId!, plan);
+    final choices = plan == null
+        ? catalog
+        : [
+            ...planCalculators,
+            if (envelopeCalculators.contains(_calculator))
+              anyCalculator(_calculator!),
+          ];
     if (!choices.any((c) => c.id == _calculator)) _calculator = null;
     final c = _calculator == null ? null : anyCalculator(_calculator!);
     final outcome = c == null
         ? const Outcome()
         : computeOutcome(
             _form,
-            (v) => plan == null ? c.run(v) : runOnPlan(c, plan, _rooms, v),
+            (v) => plan == null
+                ? c.run(v)
+                : runOnPlan(c, plan, _rooms, v, within: within),
           );
     return Scaffold(
       appBar: AppBar(

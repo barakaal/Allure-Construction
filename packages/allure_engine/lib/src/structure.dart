@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 import 'package:rational/rational.dart';
 
 import 'calculator.dart';
+import 'carpentry.dart';
 import 'framing.dart';
 import 'framing_estimate.dart';
 import 'items.dart';
@@ -13,14 +14,17 @@ import 'numeric.dart';
 import 'placement.dart';
 import 'plan.dart';
 import 'quantity.dart';
+import 'roof.dart';
 import 'text.dart';
 
 /// Couches de la vue structure.
 enum StructureLayer {
   walls(Bi('Murs', 'Walls')),
-  connections(Bi('Assemblages', 'Connections')),
+  connections(Bi('Clouage', 'Nailing')),
   floor(Bi('Solives de plancher', 'Floor joists')),
+  subfloor(Bi('Sous-plancher', 'Subfloor')),
   ceiling(Bi('Solives de plafond', 'Ceiling joists')),
+  roof(Bi('Charpente du toit', 'Roof framing')),
   electrical(Bi('Électricité', 'Electrical')),
   plumbing(Bi('Plomberie', 'Plumbing')),
   hvac(Bi('Chauffage et climatisation', 'Heating & cooling'));
@@ -40,21 +44,21 @@ const Map<MemberKind, (Bi, Bi)> memberInfo = {
     ),
   ),
   MemberKind.king: (
-    Bi('Poteau (montant royal)', 'King stud'),
+    Bi('Montant pleine hauteur (king)', 'King stud'),
     Bi(
-      'Montant pleine hauteur de chaque côté d’une ouverture. Le linteau s’y appuie en bout et le jambage y est cloué à plat.',
+      'Montant pleine hauteur de chaque côté d’une ouverture. Le linteau s’y appuie en bout et le poteau d’appui y est cloué à plat.',
       'Full-height stud on each side of an opening. The header butts against it and the jack stud is nailed to its face.',
     ),
   ),
   MemberKind.jack: (
-    Bi('Jambage', 'Jack stud'),
+    Bi('Poteau d’appui (jack)', 'Jack stud / trimmer'),
     Bi(
       'Porte le linteau et transmet sa charge à la lisse basse.',
       'Carries the header and brings its load down to the bottom plate.',
     ),
   ),
   MemberKind.cripple: (
-    Bi('Montant nain', 'Cripple stud'),
+    Bi('Petit montant (cripple)', 'Cripple stud'),
     Bi(
       'Prolonge la trame des montants au-dessus du linteau ou sous l’appui de fenêtre.',
       'Continues the stud layout above the header or below the window sill.',
@@ -84,14 +88,14 @@ const Map<MemberKind, (Bi, Bi)> memberInfo = {
   MemberKind.header: (
     Bi('Linteau', 'Header'),
     Bi(
-      'Franchit l’ouverture et reporte la charge sur les jambages. Hauteur illustrative : sa section doit provenir d’un plan validé.',
+      'Franchit l’ouverture et reporte la charge sur les poteaux d’appui. Hauteur illustrative : sa section doit provenir d’un plan validé.',
       'Spans the opening and transfers load to the jack studs. Illustrative depth: its size must come from an approved plan.',
     ),
   ),
   MemberKind.sill: (
     Bi('Appui de fenêtre', 'Rough sill'),
     Bi(
-      'Ferme le bas de l’ouverture; repose sur les montants nains.',
+      'Ferme le bas de l’ouverture; repose sur les petits montants.',
       'Closes the bottom of the opening and rests on the cripple studs.',
     ),
   ),
@@ -119,29 +123,64 @@ const Map<MemberKind, (Bi, Bi)> memberInfo = {
   MemberKind.nail: (
     Bi('Clouage', 'Nailing'),
     Bi(
-      'Symbole d’assemblage cloué. Nombre et longueur des clous selon plan ou code applicable.',
-      'Symbol for a nailed joint. Nail count and length per plan or applicable code.',
+      'Tête de clou à l’endroit où l’on cloue. Touchez une pièce pour lire son clouage.',
+      'Nail head where the joint is nailed. Tap a member to read its nailing.',
     ),
   ),
-  MemberKind.strap: (
-    Bi('Plaque de liaison', 'Tie plate'),
+  MemberKind.spacer: (
+    Bi('Fourrure de linteau', 'Header spacer'),
     Bi(
-      'Plaque métallique liant deux pièces bout à bout ou dans un angle. Symbole illustratif.',
-      'Metal plate tying two members at a joint or corner. Illustrative symbol.',
+      'Remplit le jour entre les plis pour que le linteau affleure les deux faces du mur.',
+      'Fills the gap between plies so the header is flush with both wall faces.',
     ),
   ),
-  MemberKind.hanger: (
-    Bi('Étrier à solive', 'Joist hanger'),
+  MemberKind.trimmer: (
+    Bi('Solive de trémie', 'Trimmer or header joist'),
     Bi(
-      'Support métallique au bout d’une solive. Modèle et fixations selon le fabricant et le plan.',
-      'Metal support at the end of a joist. Model and fasteners per manufacturer and plan.',
+      'Solive jumelée qui encadre l’ouverture de l’escalier et reprend les solives coupées.',
+      'Doubled joist framing the stair opening and carrying the cut joists.',
+    ),
+  ),
+  MemberKind.bridging: (
+    Bi('Entretoise de solives', 'Joist blocking'),
+    Bi(
+      'Pièce pleine entre deux solives : elle les empêche de tourner et partage la charge.',
+      'Solid piece between joists: keeps them from twisting and shares the load.',
+    ),
+  ),
+  MemberKind.subfloor: (
+    Bi('Panneau de sous-plancher', 'Subfloor panel'),
+    Bi(
+      'Panneaux de 4 × 8 pi posés en travers des solives, joints décalés d’une rangée à l’autre. Épaisseur selon plan.',
+      '4 × 8 ft panels laid across the joists, with staggered joints. Thickness per plan.',
+    ),
+  ),
+  MemberKind.rafter: (
+    Bi('Chevron', 'Rafter'),
+    Bi(
+      'Porte la couverture, de la sablière au faîte. Section, portée et fixation selon plan validé.',
+      'Carries the roofing from the top plate to the ridge. Size, span and fastening per approved plan.',
+    ),
+  ),
+  MemberKind.ridge: (
+    Bi('Faîte, arêtier ou noue', 'Ridge, hip or valley'),
+    Bi(
+      'Reçoit le bout des chevrons là où deux versants se rencontrent.',
+      'Receives the rafter ends where two roof planes meet.',
+    ),
+  ),
+  MemberKind.fascia: (
+    Bi('Bordure de toit', 'Fascia'),
+    Bi(
+      'Relie le bas des chevrons et reçoit la gouttière.',
+      'Ties the rafter tails together and receives the gutter.',
     ),
   ),
   MemberKind.anchor: (
     Bi('Boulon d’ancrage', 'Anchor bolt'),
     Bi(
-      'Fixe la lisse basse d’un mur extérieur à son support. Position illustrative.',
-      'Fastens an exterior wall’s bottom plate to its support. Illustrative position.',
+      'Fixe la lisse du niveau le plus bas à la fondation. Position illustrative.',
+      'Fastens the lowest level’s plate to the foundation. Illustrative position.',
     ),
   ),
   MemberKind.deviceBox: (
@@ -232,6 +271,13 @@ class StructureModel {
 
   int count(MemberKind k) =>
       parts.values.where((p) => p.kind == k).fold(0, (n, p) => n + p.plies);
+
+  /// Longueur cumulée des pièces dessinées d'un même rôle.
+  Quantity length(MemberKind k) => parts.values.fold(
+    Quantity.zero(Dimension.linear),
+    (s, p) =>
+        p.kind == k && p.length != null ? s + p.length!.scale(p.plies) : s,
+  );
 }
 
 /// Suite de murs alignés de même section, montée d'un seul tenant.
@@ -304,7 +350,11 @@ final Rational _joistDepth = Quantity.of('37/4', Unit.inch).si;
 ///
 /// Contrairement au métré (longueurs aux axes), les murs sont ici aboutés :
 /// un mur file jusqu'à l'angle, l'autre s'y appuie, et la seconde sablière
-/// chevauche. Rien n'est dimensionné : voir [memberInfo].
+/// chevauche. Rien n'est dimensionné : voir [memberInfo] et [joints].
+///
+/// [onFoundation] : niveau le plus bas, boulonné à la fondation; ailleurs la
+/// lisse est clouée au plancher. [holes] : trémies du plancher. [roof] : toit
+/// du niveau, seulement ce que les étages supérieurs ne couvrent pas.
 StructureModel structureModel(
   Plan plan,
   Params p, {
@@ -312,6 +362,10 @@ StructureModel structureModel(
     StructureLayer.walls,
     StructureLayer.connections,
   },
+  Networks? networks,
+  bool onFoundation = true,
+  List<List<(double, double)>> holes = const [],
+  RoofModel? Function()? roof,
 }) {
   final faces = <Face3>[], parts = <String, StructurePart>{};
   final warnings = <Bi>[];
@@ -347,7 +401,8 @@ StructureModel structureModel(
 
   final runs = _runs(plan);
   final depth = [for (final r in runs) studDepthFor(r.thickness)];
-  final joints = layers.contains(StructureLayer.connections);
+  final nailed = layers.contains(StructureLayer.connections);
+  var wide = false;
 
   for (var ri = 0; ri < runs.length; ri++) {
     final r = runs[ri], half = depth[ri] / rat(2);
@@ -482,6 +537,7 @@ StructureModel structureModel(
             extras.any((e) => m.s1 > e.$1 && m.s0 < e.$2)) {
           continue;
         }
+        if (m.kind == MemberKind.header && m.s1 - m.s0 > rat(3)) wide = true;
         final part = StructurePart(
           m.kind,
           length: m.length,
@@ -500,6 +556,22 @@ StructureModel structureModel(
           for (var i = 0; i < m.plies; i++) {
             final d = -hd + i * (t + gap);
             put(f, part, s0, s1, d, d + t, z0, z1, id: id);
+            if (i + 1 < m.plies && gap > .002) {
+              put(
+                f,
+                StructurePart(
+                  MemberKind.spacer,
+                  length: m.length,
+                  wallId: part.wallId,
+                ),
+                s0,
+                s1,
+                d + t,
+                d + t + gap,
+                z0,
+                z1,
+              );
+            }
           }
         }
       }
@@ -573,31 +645,32 @@ StructureModel structureModel(
       }
     }
 
-    if (joints) {
-      final top = height.toDouble(), low = bd;
-      void nail(double s, double d, double z, {bool up = false, int side = 1}) {
-        const h = .006;
+    if (nailed) {
+      const h = .006, eps = .0008;
+      final low = bd, top = height.toDouble(), zt = zTop.toDouble();
+      // Têtes tournées vers le bout du mur (s), une face (d) ou le haut (z).
+      void head(double s, double d, double z, {int ds = 0, int dd = 0}) {
         final ref = 'm${parts.length}';
         parts[ref] = StructurePart(MemberKind.nail, wallId: wallAt(_r(s)));
-        final v = up
+        final v = ds != 0
             ? [
+                f.at(s, d - h * ds, z - h),
+                f.at(s, d + h * ds, z - h),
+                f.at(s, d + h * ds, z + h),
+                f.at(s, d - h * ds, z + h),
+              ]
+            : dd != 0
+            ? [
+                f.at(s + h * dd, d, z - h),
+                f.at(s - h * dd, d, z - h),
+                f.at(s - h * dd, d, z + h),
+                f.at(s + h * dd, d, z + h),
+              ]
+            : [
                 f.at(s - h, d - h, z),
                 f.at(s + h, d - h, z),
                 f.at(s + h, d + h, z),
                 f.at(s - h, d + h, z),
-              ]
-            : side > 0
-            ? [
-                f.at(s + h, d, z - h),
-                f.at(s - h, d, z - h),
-                f.at(s - h, d, z + h),
-                f.at(s + h, d, z + h),
-              ]
-            : [
-                f.at(s - h, d, z - h),
-                f.at(s + h, d, z - h),
-                f.at(s + h, d, z + h),
-                f.at(s - h, d, z + h),
               ];
         faces.add(
           Face3(
@@ -610,112 +683,221 @@ StructureModel structureModel(
         );
       }
 
-      const eps = .0008;
+      // Clous en biais : deux par côté libre, à chaque bout de la pièce.
+      void toe(double s0, double s1, double z0, double z1) {
+        final up = math.min(.03, (z1 - z0) / 3);
+        for (final z in [z0 + up, z1 - up]) {
+          for (final d in [-hd / 2, hd / 2]) {
+            head(s0 - eps, d, z, ds: -1);
+            head(s1 + eps, d, z, ds: 1);
+          }
+        }
+      }
+
+      // Rangée régulière, en quinconce.
+      void row(double s0, double s1, double step, double z) {
+        final n = math.max(1, ((s1 - s0 - .1) / step).ceil());
+        if (s1 - s0 < .12) return;
+        for (var i = 0; i <= n; i++) {
+          head(
+            s0 + .05 + (s1 - s0 - .1) * i / n,
+            i.isEven ? -hd / 2 : hd / 2,
+            z,
+          );
+        }
+      }
+
+      for (final (a, c) in extras) {
+        toe(a.toDouble(), c.toDouble(), low, zt);
+      }
       for (final m in framing.members) {
-        final c = ((m.s0 + m.s1) / rat(2)).toDouble();
+        final (s0, s1) = (m.s0.toDouble(), m.s1.toDouble());
+        final (z0, z1) = (m.z0.toDouble(), m.z1.toDouble());
+        final mid = (s0 + s1) / 2;
         switch (m.kind) {
-          case MemberKind.stud || MemberKind.king:
-            for (final side in [-1, 1]) {
-              final d = side * (hd + eps);
-              nail(c, d, low / 2, side: side);
-              nail(c, d, zTop.toDouble() + low / 2, side: side);
+          case MemberKind.stud || MemberKind.cripple:
+            if (m.kind == MemberKind.stud &&
+                extras.any((e) => m.s1 > e.$1 && m.s0 < e.$2)) {
+              break;
             }
-            if (plates > 0) nail(c, hd / 2, top + eps, up: true);
-          case MemberKind.header:
-            // Clous répartis entre les plis et plaque vers chaque poteau.
-            final z0 = m.z0.toDouble(), z1 = m.z1.toDouble();
-            final n = math.max(2, ((m.s1 - m.s0).toDouble() / .3).round());
-            for (var i = 0; i <= n; i++) {
-              final s =
-                  m.s0.toDouble() +
-                  .04 +
-                  ((m.s1 - m.s0).toDouble() - .08) * i / n;
-              for (final side in [-1, 1]) {
-                for (final z in [z0 + (z1 - z0) * .25, z0 + (z1 - z0) * .75]) {
-                  nail(s, side * (hd + eps), z, side: side);
-                }
+            if (m.kind == MemberKind.stud) {
+              toe(s0, s1, z0, z1);
+              break;
+            }
+            // Un petit montant de bout n'a qu'un côté libre.
+            final up = math.min(.03, (z1 - z0) / 3);
+            bool tight(Rational at) => framing.members.any(
+              (o) =>
+                  o != m &&
+                  (o.kind == MemberKind.king || o.kind == MemberKind.jack) &&
+                  (o.s0 == at || o.s1 == at),
+            );
+            final (left, right) = (!tight(m.s0), !tight(m.s1));
+            for (final z in [z0 + up, z1 - up]) {
+              for (final d in [-hd / 2, hd / 2]) {
+                if (left) head(s0 - eps, d, z, ds: -1);
+                if (right) head(s1 + eps, d, z, ds: 1);
               }
             }
-            for (final s in [m.s0.toDouble(), m.s1.toDouble()]) {
-              put(
-                f,
-                StructurePart(MemberKind.strap, wallId: wallAt(_r(s))),
-                s - .06,
-                s + .06,
-                hd + .001,
-                hd + .003,
-                (z0 + z1) / 2 - .02,
-                (z0 + z1) / 2 + .02,
+          case MemberKind.jack:
+            // Poteau d'appui cloué à plat sur le montant pleine hauteur.
+            final left = framing.members.any(
+              (o) =>
+                  o.kind == MemberKind.header &&
+                  o.s0 <= m.s0 &&
+                  m.s1 <= o.s0 + b * rat(p.count('jacks')),
+            );
+            final n = math.max(1, ((z1 - z0 - .3) / .75).ceil());
+            for (var i = 0; i <= n; i++) {
+              final z = z0 + .15 + (z1 - z0 - .3) * i / n;
+              head(
+                left ? s1 + eps : s0 - eps,
+                i.isEven ? -hd / 2 : hd / 2,
+                z,
+                ds: left ? 1 : -1,
               );
             }
+          case MemberKind.header:
+            // Deux clous par bout, plantés à travers le montant voisin.
+            for (final side in [-1, 1]) {
+              for (final k in [.3, .7]) {
+                head(
+                  side < 0 ? s0 - bd - eps : s1 + bd + eps,
+                  k < .5 ? -hd / 2 : hd / 2,
+                  z0 + (z1 - z0) * k,
+                  ds: side,
+                );
+              }
+            }
+          case MemberKind.sill:
+            for (final o in framing.members) {
+              if (o.kind != MemberKind.cripple || o.z1 != m.z0) continue;
+              if (o.s0 < m.s0 || o.s1 > m.s1) continue;
+              final c = ((o.s0 + o.s1) / rat(2)).toDouble();
+              for (final d in [-hd / 2, hd / 2]) {
+                head(c, d, z1 + eps);
+              }
+            }
           case MemberKind.bottomPlate:
-            final outer = plan.roomsOf(wallAt((m.s0 + m.s1) / rat(2)));
-            if (outer.length > 1) break;
-            final len = (m.s1 - m.s0).toDouble();
-            final n = math.max(1, (len / 1.8).ceil());
+            final outer = plan.roomsOf(wallAt(_r(mid))).length < 2;
+            if (!outer || !onFoundation) {
+              row(s0, s1, outer ? .4 : .6, z1 + eps);
+              break;
+            }
+            // Boulon, rondelle et écrou, au plus aux 2,4 m.
+            final len = s1 - s0;
+            if (len < .5) break;
+            final n = math.max(1, ((len - .4) / 2.4).ceil());
             for (var i = 0; i <= n; i++) {
-              final s = m.s0.toDouble() + .2 + (len - .4) * i / n;
-              if (len < .5) break;
-              put(
-                f,
-                StructurePart(MemberKind.anchor, wallId: wallAt(_r(s))),
-                s - .025,
-                s + .025,
-                -.025,
-                .025,
-                bd,
-                bd + .006,
+              final s = s0 + .2 + (len - .4) * i / n;
+              final id = 'm${parts.length}';
+              final part = StructurePart(
+                MemberKind.anchor,
+                wallId: wallAt(_r(s)),
               );
-              put(
-                f,
-                StructurePart(MemberKind.anchor, wallId: wallAt(_r(s))),
-                s - .007,
-                s + .007,
-                -.007,
-                .007,
-                bd + .006,
-                bd + .035,
-              );
+              for (final (r, a, c) in [
+                (.025, low, low + .004),
+                (.0095, low + .004, low + .015),
+                (.00635, low + .015, low + .032),
+              ]) {
+                put(f, part, s - r, s + r, -r, r, a, c, id: id);
+              }
             }
           default:
             break;
         }
       }
-      // Plaques de liaison sur la sablière haute, aux coins et refends.
-      for (final s in [
-        if (e0.signum > 0) e0,
-        if (e1.signum > 0) length - e1,
-        for (final (c, _) in crossings) c,
-      ]) {
-        final x = s.toDouble();
-        put(
-          f,
-          StructurePart(MemberKind.strap, wallId: wallAt(s)),
-          x - .035,
-          x + .035,
-          -math.min(.12, hd * 2),
-          math.min(.12, hd * 2),
-          top + .001,
-          top + .004,
-        );
+      if (plates > 1) {
+        row(0, length.toDouble(), .6, top + eps);
+        // Chevauchement des coins et refends : bois sur bois.
+        for (final s in [
+          if (e0.signum > 0) e0,
+          if (e1.signum > 0) length - e1,
+          for (final (c, _) in crossings) c,
+        ]) {
+          for (final (x, y) in [(-.02, -.02), (.02, .02)]) {
+            head(s.toDouble() + x, y, top + eps);
+          }
+        }
       }
     }
   }
+  if (wide && p.count('jacks') < 2) {
+    warnings.add(
+      const Bi(
+        'Ouverture de plus de 3 m : des montants triplés de chaque côté peuvent être exigés (repère : C.-B. 2012, 9.23.10.6, non validé).',
+        'Opening wider than 3 m: tripled studs on each side may be required (reference: BC 2012, 9.23.10.6, not validated).',
+      ),
+    );
+  }
 
   // ------------------------------------------------ Solives, à titre visuel
-  for (final (layer, z0) in [
-    (StructureLayer.floor, null),
-    (StructureLayer.ceiling, true),
-  ]) {
-    if (!layers.contains(layer)) continue;
+  final rims = <String>{};
+  if (layers.contains(StructureLayer.floor) ||
+      layers.contains(StructureLayer.subfloor)) {
     for (final r in plan.rooms.values) {
-      final base = z0 == null
-          ? -_joistDepth.toDouble() - .02
-          : r.ceilingHeight.toDouble();
-      _joists(plan, r, p, base, (f, part, a, c, d0, d1, lo, hi) {
-        if (part.kind == MemberKind.hanger && (!joints || z0 != null)) return;
-        put(f, part, a, c, d0, d1, lo, hi);
-      });
+      final frame = _JoistFrame.of(plan, r, holes);
+      if (layers.contains(StructureLayer.floor)) {
+        frame.joists(
+          p.q('spacing').si.toDouble(),
+          -_joistDepth.toDouble() - .02,
+          rims,
+          put,
+          nail: nailed
+              ? (face, ref) {
+                  parts[ref] = const StructurePart(MemberKind.nail);
+                  faces.add(face);
+                }
+              : null,
+          next: () => 'm${parts.length}',
+        );
+      }
+      if (layers.contains(StructureLayer.subfloor)) {
+        for (final (n, panel) in frame.panels().indexed) {
+          final ref = 'm${parts.length}';
+          parts[ref] = const StructurePart(MemberKind.subfloor);
+          faces.addAll(_slab(panel, -.019, -.003, ref, n));
+        }
+      }
+    }
+  }
+  if (layers.contains(StructureLayer.ceiling)) {
+    rims.clear();
+    for (final r in plan.rooms.values) {
+      _JoistFrame.of(plan, r, const []).joists(
+        p.q('spacing').si.toDouble(),
+        r.ceilingHeight.toDouble(),
+        rims,
+        put,
+        next: () => 'm${parts.length}',
+      );
+    }
+  }
+  if (layers.contains(StructureLayer.roof)) {
+    final model = roof == null ? roofModel(plan) : roof();
+    if (model == null) {
+      warnings.add(
+        const Bi(
+          'Aucun toit sur ce niveau : choisissez-en un dans la vue Maison 3D.',
+          'No roof on this level: choose one in the 3D house view.',
+        ),
+      );
+    } else {
+      warnings.addAll(model.notes);
+      final top = V3(0, 0, plan.ceiling.toDouble());
+      for (final beam in roofBeams(model, p.q('spacing').si.toDouble())) {
+        final ref = 'm${parts.length}';
+        parts[ref] = StructurePart(
+          beam.kind,
+          length: _len(fromDouble(beam.length)),
+        );
+        faces.addAll(
+          beamFaces(
+            beam,
+            ref: ref,
+          ).map((f) => f.withPoints([for (final v in f.points) v + top])),
+        );
+      }
     }
   }
 
@@ -726,7 +908,7 @@ StructureModel structureModel(
     if (layers.contains(StructureLayer.hvac)) Trade.hvac,
   };
   if (trades.isNotEmpty) {
-    final net = networksOf(plan);
+    final net = networks ?? networksOf(plan);
     // En tête : ce sont les seuls avis qui demandent un geste.
     warnings.insertAll(0, [
       for (final (t, note) in net.notes)
@@ -786,90 +968,316 @@ typedef _Put = void Function(
   double z1,
 );
 
-/// Solives dans le sens le plus court de la pièce, à l'entraxe demandé.
-void _joists(Plan plan, Room r, Params p, double z0, _Put put) {
-  final pts = [
-    for (final q in plan.axisPolygon(r)) (q.x.toDouble(), q.y.toDouble()),
-  ];
-  // Repère du plus long côté.
-  var ux = 1.0, uy = 0.0, best = 0.0;
-  for (var i = 0; i < pts.length; i++) {
-    final (ax, ay) = pts[i];
-    final (bx, by) = pts[(i + 1) % pts.length];
-    final l = math.sqrt(math.pow(bx - ax, 2) + math.pow(by - ay, 2));
-    if (l > best) (best, ux, uy) = (l, (bx - ax) / l, (by - ay) / l);
+/// Dalle mince de contour [p], antihoraire.
+Iterable<Face3> _slab(
+  List<(double, double)> p,
+  double z0,
+  double z1,
+  String ref,
+  int n,
+) sync* {
+  // Trois teintes voisines : les joints se lisent sans trait.
+  final color = const [0xFF9A7446, 0xFFA98252, 0xFF8D693E][n % 3];
+  Face3 f(List<V3> v) => Face3(
+    FaceKind.member,
+    v,
+    ref: ref,
+    member: MemberKind.subfloor,
+    color: color,
+  );
+  yield f([for (final (x, y) in p) V3(x, y, z1)]);
+  yield f([for (final (x, y) in p.reversed) V3(x, y, z0)]);
+  for (var i = 0; i < p.length; i++) {
+    final (ax, ay) = p[i];
+    final (bx, by) = p[(i + 1) % p.length];
+    yield f([V3(ax, ay, z0), V3(bx, by, z0), V3(bx, by, z1), V3(ax, ay, z1)]);
   }
-  double span(double x, double y) {
-    final v = [for (final (a, b) in pts) a * x + b * y];
-    return v.reduce(math.max) - v.reduce(math.min);
+}
+
+/// Plancher ou plafond d'une pièce : u répartit les solives, qui courent selon
+/// v, le sens le plus court.
+class _JoistFrame {
+  _JoistFrame(this.pts, this.keys, this.ux, this.uy, this.holes);
+
+  factory _JoistFrame.of(
+    Plan plan,
+    Room r,
+    List<List<(double, double)>> holes,
+  ) {
+    final pts = [
+      for (final q in plan.axisPolygon(r)) (q.x.toDouble(), q.y.toDouble()),
+    ];
+    var ux = 1.0, uy = 0.0, best = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      final (ax, ay) = pts[i];
+      final (bx, by) = pts[(i + 1) % pts.length];
+      final l = math.sqrt(math.pow(bx - ax, 2) + math.pow(by - ay, 2));
+      if (l > best) (best, ux, uy) = (l, (bx - ax) / l, (by - ay) / l);
+    }
+    double span(double x, double y) {
+      final v = [for (final (a, b) in pts) a * x + b * y];
+      return v.reduce(math.max) - v.reduce(math.min);
+    }
+
+    if (span(ux, uy) < span(-uy, ux)) (ux, uy) = (-uy, ux);
+    final n = r.nodeIds.length;
+    final frame = _JoistFrame(
+      pts,
+      [
+        for (var i = 0; i < n; i++)
+          ([r.nodeIds[i], r.nodeIds[(i + 1) % n]]..sort()).join('|'),
+      ],
+      ux,
+      uy,
+      const [],
+    );
+    return _JoistFrame(pts, frame.keys, ux, uy, [
+      for (final h in holes) ?frame._box(h),
+    ]);
   }
 
-  if (span(ux, uy) < span(-uy, ux)) (ux, uy) = (-uy, ux);
-  // u : direction de répartition; les solives courent selon v.
-  final (vx, vy) = (-uy, ux);
-  final us = [for (final (a, b) in pts) a * ux + b * uy];
-  final lo = us.reduce(math.min), hi = us.reduce(math.max);
-  final t = studThickness.si.toDouble(), z1 = z0 + _joistDepth.toDouble();
-  final gap = p.q('spacing').si.toDouble();
-  final centres = <double>[for (var c = lo + gap; c < hi - t; c += gap) c];
-  for (final c in centres) {
+  final List<(double, double)> pts;
+  final List<String> keys;
+  final double ux, uy;
+
+  /// Trémies : (u0, u1, v0, v1).
+  final List<(double, double, double, double)> holes;
+
+  static const t = .0381;
+  double get vx => -uy;
+  double get vy => ux;
+  (double, double) world(double u, double v) =>
+      (u * ux + v * vx, u * uy + v * vy);
+
+  (double, double, double, double)? _box(List<(double, double)> h) {
+    final us = [for (final (x, y) in h) x * ux + y * uy];
+    final vs = [for (final (x, y) in h) x * vx + y * vy];
+    final box = (
+      us.reduce(math.min),
+      us.reduce(math.max),
+      vs.reduce(math.min),
+      vs.reduce(math.max),
+    );
+    final u = (box.$1 + box.$2) / 2, v = (box.$3 + box.$4) / 2;
+    return spans(u).any((s) => s.$1 < v && v < s.$2) ? box : null;
+  }
+
+  /// Portées de la pièce à l'abscisse [u].
+  List<(double, double)> spans(double u) {
     final hits = <double>[];
     for (var i = 0; i < pts.length; i++) {
       final (ax, ay) = pts[i];
       final (bx, by) = pts[(i + 1) % pts.length];
-      final a = ax * ux + ay * uy - c, b = bx * ux + by * uy - c;
+      final a = ax * ux + ay * uy - u, b = bx * ux + by * uy - u;
       if ((a > 0) == (b > 0)) continue;
       final k = a / (a - b);
       hits.add((ax + (bx - ax) * k) * vx + (ay + (by - ay) * k) * vy);
     }
     hits.sort();
-    for (var i = 0; i + 1 < hits.length; i += 2) {
-      final a = hits[i] + t / 2, b = hits[i + 1] - t / 2;
-      if (b - a < .1) continue;
-      final f = LineFrame.raw(c * ux, c * uy, vx, vy);
+    return [
+      for (var i = 0; i + 1 < hits.length; i += 2)
+        if (hits[i + 1] - hits[i] > .1 + t)
+          (hits[i] + t / 2, hits[i + 1] - t / 2),
+    ];
+  }
+
+  void joists(
+    double gap,
+    double z0,
+    Set<String> rims,
+    _Put put, {
+    required String Function() next,
+    void Function(Face3 face, String ref)? nail,
+  }) {
+    final z1 = z0 + _joistDepth.toDouble();
+    final us = [for (final (a, b) in pts) a * ux + b * uy];
+    final lo = us.reduce(math.min), hi = us.reduce(math.max);
+    final (ax, ay) = (LineFrame.raw(0, 0, vx, vy), LineFrame.raw(0, 0, ux, uy));
+    // Dans le repère de v, la normale à gauche est -u.
+    void along(MemberKind k, double u0, double u1, double a, double b) => put(
+      ax,
+      StructurePart(k, length: _len(fromDouble(b - a))),
+      a,
+      b,
+      -u1,
+      -u0,
+      z0,
+      z1,
+    );
+    void across(MemberKind k, double v0, double v1, double a, double b) => put(
+      ay,
+      StructurePart(k, length: _len(fromDouble(b - a))),
+      a,
+      b,
+      v0,
+      v1,
+      z0,
+      z1,
+    );
+
+    // Encadrement jumelé des trémies.
+    final busy = <(double, double)>[];
+    for (final (u0, u1, v0, v1) in holes) {
+      (double, double)? run(double u) =>
+          spans(u)
+              .where((s) => s.$1 < (v0 + v1) / 2 && (v0 + v1) / 2 < s.$2)
+              .firstOrNull;
+      for (final (a, b) in [(u0 - 2 * t, u0), (u1, u1 + 2 * t)]) {
+        if (a < lo + t / 2 || b > hi - t / 2) continue;
+        final s = run((a + b) / 2);
+        if (s == null) continue;
+        busy.add((a, b));
+        along(MemberKind.trimmer, a, a + t, s.$1, s.$2);
+        along(MemberKind.trimmer, a + t, b, s.$1, s.$2);
+      }
+      final s = run((u0 + u1) / 2);
+      if (s == null) continue;
+      final (e0, e1) = (math.max(u0, lo + t / 2), math.min(u1, hi - t / 2));
+      for (final (a, b) in [(v0 - 2 * t, v0), (v1, v1 + 2 * t)]) {
+        if (a < s.$1 || b > s.$2) continue;
+        across(MemberKind.trimmer, a, a + t, e0, e1);
+        across(MemberKind.trimmer, a + t, b, e0, e1);
+      }
+    }
+
+    final centres = [
+      for (var c = lo + gap; c < hi - t; c += gap)
+        if (!busy.any((b) => c + t / 2 > b.$1 && c - t / 2 < b.$2)) c,
+    ];
+    List<(double, double)> open(double c, double margin) {
+      var out = spans(c);
+      for (final (u0, u1, v0, v1) in holes) {
+        if (c + margin <= u0 || c - margin >= u1) continue;
+        out = [
+          for (final (a, b) in out)
+            if (b <= v0 - 2 * t || a >= v1 + 2 * t)
+              (a, b)
+            else ...[
+              if (v0 - 2 * t - a > .1) (a, v0 - 2 * t),
+              if (b - v1 - 2 * t > .1) (v1 + 2 * t, b),
+            ],
+        ];
+      }
+      return out;
+    }
+
+    for (final c in centres) {
+      for (final (a, b) in open(c, t / 2)) {
+        along(MemberKind.joist, c - t / 2, c + t / 2, a, b);
+        if (nail == null) continue;
+        // Un clou en biais de chaque côté, à chaque appui.
+        for (final v in [a + .04, b - .04]) {
+          for (final side in [-1, 1]) {
+            const h = .006;
+            final u = c + side * (t / 2 + .0008), z = z0 + .03;
+            V3 at(double dv, double dz) {
+              final (x, y) = world(u, v + dv * side);
+              return V3(x, y, z + dz);
+            }
+
+            nail(
+              Face3(
+                FaceKind.member,
+                [at(-h, -h), at(h, -h), at(h, h), at(-h, h)],
+                ref: next(),
+                member: MemberKind.nail,
+              ),
+              next(),
+            );
+          }
+        }
+      }
+    }
+
+    // Entretoises pleines : jamais plus de 2,1 m entre deux rangées.
+    final lines = [...centres.map((c) => (c - t / 2, c + t / 2)), ...busy]
+      ..sort((a, b) => a.$1.compareTo(b.$1));
+    for (var i = 0; i + 1 < lines.length; i++) {
+      final (u0, u1) = (lines[i].$2, lines[i + 1].$1);
+      if (u1 - u0 < .05) continue;
+      final mid = (u0 + u1) / 2;
+      if (holes.any((h) => h.$1 < mid && mid < h.$2)) continue;
+      for (final (a, b) in spans(mid)) {
+        final n = ((b - a) / 2.1).ceil() - 1;
+        for (var k = 1; k <= n; k++) {
+          final v = a + (b - a) * k / (n + 1);
+          if ([lines[i], lines[i + 1]].any(
+            (l) => !spans((l.$1 + l.$2) / 2).any((s) => s.$1 < v && v < s.$2),
+          )) {
+            continue;
+          }
+          across(MemberKind.bridging, v - t / 2, v + t / 2, u0, u1);
+        }
+      }
+    }
+    for (var i = 0; i < pts.length; i++) {
+      // Une seule solive de rive au-dessus d'un mur commun à deux pièces.
+      if (!rims.add(keys[i])) continue;
+      final (ax, ay) = pts[i];
+      final (bx, by) = pts[(i + 1) % pts.length];
+      final l = math.sqrt(math.pow(bx - ax, 2) + math.pow(by - ay, 2));
       put(
-        f,
-        StructurePart(MemberKind.joist, length: _len(fromDouble(b - a))),
-        a,
-        b,
+        LineFrame.raw(ax, ay, (bx - ax) / l, (by - ay) / l),
+        StructurePart(MemberKind.rimJoist, length: _len(fromDouble(l))),
+        0,
+        l,
         -t / 2,
         t / 2,
         z0,
         z1,
       );
-      for (final (s0, s1) in [(a, a + .05), (b - .05, b)]) {
-        for (final (d0, d1) in [
-          (-t / 2 - .003, -t / 2 - .0005),
-          (t / 2 + .0005, t / 2 + .003),
+    }
+  }
+
+  /// Panneaux de 4 × 8 pi en travers des solives, joints en quinconce.
+  Iterable<List<(double, double)>> panels() sync* {
+    const long = 2.4384, wide = 1.2192, gap = .0015;
+    final us = [for (final (x, y) in pts) x * ux + y * uy];
+    final vs = [for (final (x, y) in pts) x * vx + y * vy];
+    final (u0, u1) = (us.reduce(math.min), us.reduce(math.max));
+    final (v0, v1) = (vs.reduce(math.min), vs.reduce(math.max));
+    var odd = false;
+    for (var v = v0; v < v1 - .01; v += wide, odd = !odd) {
+      for (var u = odd ? u0 - long / 2 : u0; u < u1 - .01; u += long) {
+        // Ce que le panneau garde : la pièce moins tout ce qui l'entoure.
+        var kept = pts;
+        for (final (nu, nv, k) in [
+          (1.0, 0.0, u + gap),
+          (-1.0, 0.0, -(u + long - gap)),
+          (0.0, 1.0, v + gap),
+          (0.0, -1.0, -(v + wide - gap)),
         ]) {
-          put(
-            f,
-            const StructurePart(MemberKind.hanger),
-            s0,
-            s1,
-            d0,
-            d1,
-            z0,
-            z0 + (z1 - z0) * .7,
-          );
+          kept = _keep(kept, nu * ux + nv * vx, nu * uy + nv * vy, k);
+          if (kept.length < 3) break;
         }
+        if (kept.length < 3) continue;
+        var parts = [kept];
+        for (final (a, b, c, d) in holes) {
+          final hole = [world(a, c), world(b, c), world(b, d), world(a, d)];
+          parts = [for (final p in parts) ...outsideOf(p, hole)];
+        }
+        yield* parts;
       }
     }
   }
-  for (var i = 0; i < pts.length; i++) {
-    final (ax, ay) = pts[i];
-    final (bx, by) = pts[(i + 1) % pts.length];
-    final l = math.sqrt(math.pow(bx - ax, 2) + math.pow(by - ay, 2));
-    put(
-      LineFrame.raw(ax, ay, (bx - ax) / l, (by - ay) / l),
-      StructurePart(MemberKind.rimJoist, length: _len(fromDouble(l))),
-      0,
-      l,
-      -t / 2,
-      t / 2,
-      z0,
-      z1,
-    );
+
+  static List<(double, double)> _keep(
+    List<(double, double)> p,
+    double nx,
+    double ny,
+    double k,
+  ) {
+    final out = <(double, double)>[];
+    for (var i = 0; i < p.length; i++) {
+      final a = p[i], b = p[(i + 1) % p.length];
+      final x = a.$1 * nx + a.$2 * ny - k, y = b.$1 * nx + b.$2 * ny - k;
+      if (x >= 0) out.add(a);
+      if ((x > 0 && y < 0) || (x < 0 && y > 0)) {
+        final s = x / (x - y);
+        out.add((a.$1 + (b.$1 - a.$1) * s, a.$2 + (b.$2 - a.$2) * s));
+      }
+    }
+    return out;
   }
 }
 

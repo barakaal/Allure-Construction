@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../application/pricing.dart';
 import '../application/providers.dart';
 import '../data/database.dart';
 import '../data/repository.dart';
@@ -232,17 +233,35 @@ class _EstimatesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l, fmt = fmtOf(context, ref);
     final base = '/project/${b.project.id}/estimate';
+    final pricing = Pricing(b, ref.watch(settingsProvider));
+    final drawn = [
+      for (final p in b.plans)
+        if (b.drawn[p.id]!.rooms.isNotEmpty) p,
+    ];
     return PageBody(
       children: [
-        if (b.estimates.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              b.plans.any((p) => p.plan.rooms.isNotEmpty)
-                  ? l.noEstimates
-                  : l.noPlanYet,
-            ),
-          ),
+        if (drawn.isEmpty && b.estimates.isEmpty)
+          Padding(padding: const EdgeInsets.all(8), child: Text(l.noPlanYet)),
+        for (final p in drawn)
+          () {
+            final (cost, missing) = pricing.cost(b.listsFor(p.id));
+            return Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: Text(p.name),
+                subtitle: Text(
+                  [
+                    '${l.simulatedCost} : ${fmt.money(cost)}',
+                    if (missing > 0) l.unpriced(missing),
+                  ].join('\n'),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showMaterials(context, b.project.id, planId: p.id),
+              ),
+            );
+          }(),
+        if (b.estimates.isNotEmpty) SectionTitle(l.otherEstimates),
         for (final e in b.estimates)
           Card(
             clipBehavior: Clip.antiAlias,
@@ -299,9 +318,9 @@ class _EstimatesTab extends ConsumerWidget {
           ),
         const SizedBox(height: 8),
         FilledButton.icon(
-          onPressed: b.plans.any((p) => p.plan.rooms.isNotEmpty)
-              ? () => showMaterials(context, b.project.id)
-              : null,
+          onPressed: drawn.isEmpty
+              ? null
+              : () => showMaterials(context, b.project.id),
           icon: const Icon(Icons.checklist),
           label: Text(l.materialsFromPlan),
         ),

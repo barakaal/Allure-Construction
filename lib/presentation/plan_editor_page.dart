@@ -13,6 +13,7 @@ import 'decor_sheets.dart';
 import 'editor_bars.dart';
 import 'elevation_view.dart';
 import 'format.dart';
+import 'materials_sheet.dart';
 import 'plan_3d_view.dart';
 import 'plan_canvas.dart';
 import 'plan_panel.dart';
@@ -133,6 +134,15 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
     return _under;
   }
 
+  Building? get _house =>
+      ref.watch(projectProvider(widget.projectId)).value?.house;
+
+  Future<void> _materials() async {
+    await _writes;
+    if (!mounted) return;
+    await showMaterials(context, widget.projectId, planId: widget.planId);
+  }
+
   Future<void> _leave(String path) async {
     await _writes;
     if (mounted) context.go('/project/${widget.projectId}/$path');
@@ -193,6 +203,12 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
               style: barActionStyle,
               icon: const Icon(Icons.home_work_outlined),
               onPressed: () => _leave('house'),
+            ),
+            IconButton(
+              tooltip: l.materialsFromPlan,
+              style: barActionStyle,
+              icon: const Icon(Icons.receipt_long_outlined),
+              onPressed: editor.plan.rooms.isEmpty ? null : _materials,
             ),
             IconButton(
               tooltip: l.undo,
@@ -285,6 +301,8 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
               ? PlanCanvas(
                   shot: _shot,
                   under: under?.$1,
+                  house: _house,
+                  planId: widget.planId,
                   editor: editor,
                   tools: tools,
                   padding: padding,
@@ -294,6 +312,8 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
               : Plan3dView(
                   shot: _shot,
                   holes: under?.$2 ?? const [],
+                  house: _house,
+                  planId: widget.planId,
                   editor: editor,
                   tools: tools,
                   structure: _view == _View.structure,

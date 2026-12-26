@@ -341,8 +341,18 @@ void main() {
       expect(f.count(MemberKind.header), 2);
       expect(f.pieces({MemberKind.header}).first, inch(39));
       expect(f.count(MemberKind.sill), 1);
-      // Axes à 64 et 80 po dans le vide de 48 à 84 : dessus et dessous.
-      expect(f.count(MemberKind.cripple), 4);
+      // Dessus et dessous : un à chaque bout, contre le poteau, puis les axes
+      // à 64 et 80 po dans le vide de 48 à 84.
+      List<Rational> at(bool below) => [
+        for (final m in f.members)
+          if (m.kind == MemberKind.cripple && (m.z0 < ft(3).si) == below) m.s0,
+      ];
+      expect(at(true), [
+        for (final x in [48, '253/4', '317/4', '165/2']) inch(x).si,
+      ]);
+      expect(at(false), [
+        for (final x in ['93/2', '253/4', '317/4', 84]) inch(x).si,
+      ]);
       expect(f.pieces({MemberKind.jack}).first, inch('165/2'));
       expect(f.pieces({MemberKind.bottomPlate}), [ft(12)]);
       expect(f.warnings, isEmpty);

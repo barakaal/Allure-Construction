@@ -14,6 +14,14 @@ double volume(Iterable<Face3> faces) => faces.fold(0.0, (s, f) {
   return s + v;
 });
 
+double polygonArea(Face3 f) {
+  var s = const V3(0, 0, 0);
+  for (var i = 1; i + 1 < f.points.length; i++) {
+    s = s + (f.points[i] - f.points[0]).cross(f.points[i + 1] - f.points[0]);
+  }
+  return s.length / 2;
+}
+
 void main() {
   var plan = rect();
   final [south, east, ...] = plan.walls.keys.toList();
@@ -131,7 +139,11 @@ void main() {
       expect(bottoms.length, 5);
       expect(bottoms[3], greaterThan(ft(18).si.toDouble()));
       expect(m.count(MemberKind.nail), greaterThan(0));
-      expect(m.count(MemberKind.strap), greaterThan(0));
+      // Bois sur bois : aucune pièce de métal hors de la fondation.
+      expect(m.count(MemberKind.anchor), greaterThan(0));
+      final up = structureModel(two, p, onFoundation: false);
+      expect(up.count(MemberKind.anchor), 0);
+      expect(up.count(MemberKind.nail), greaterThan(m.count(MemberKind.nail)));
       expect(m.warnings, isEmpty);
     });
 
@@ -151,7 +163,8 @@ void main() {
       for (final k in [
         MemberKind.joist,
         MemberKind.rimJoist,
-        MemberKind.hanger,
+        MemberKind.subfloor,
+        MemberKind.spacer,
         MemberKind.deviceBox,
         MemberKind.cable,
       ]) {
@@ -159,6 +172,86 @@ void main() {
         expect(memberInfo[k], isNotNull);
       }
       expect(memberInfo.keys.toSet(), MemberKind.values.toSet());
+    });
+  });
+
+  group('charpente', () {
+    final p = Params.validate(framingCommonParams, {});
+    Plan big(RoofType? t) {
+      final q = Plan.empty.addRectangle(
+        name: 'A',
+        length: ft(24),
+        width: ft(16),
+        height: ft(8),
+        thickness: wallT,
+      );
+      return t == null
+          ? q
+          : q.updateShell(q.shell.copyWith(roof: () => RoofSpec.standard(t)));
+    }
+
+    test('trémie : solives coupées, encadrement jumelé', () {
+      const hole = [(3.0, 1.5), (4.0, 1.5), (4.0, 3.5), (3.0, 3.5)];
+      final m = structureModel(
+        big(null),
+        p,
+        layers: {StructureLayer.floor, StructureLayer.subfloor},
+        holes: const [hole],
+      );
+      expect(m.count(MemberKind.trimmer), 8);
+      expect(m.count(MemberKind.bridging), greaterThan(0));
+      for (final f in m.faces) {
+        final c = f.points.reduce((a, b) => a + b) * (1 / f.points.length);
+        expect(
+          c.x > 3.001 && c.x < 3.999 && c.y > 1.501 && c.y < 3.499,
+          isFalse,
+          reason: '${f.member} dans la trémie',
+        );
+      }
+      // Les panneaux couvrent la pièce moins la trémie.
+      final area = m.faces
+          .where((f) => f.member == MemberKind.subfloor)
+          .where((f) => f.normal.z > .9 * f.normal.length)
+          .fold(0.0, (s, f) => s + polygonArea(f));
+      // Aux axes : les panneaux filent sur les murs.
+      final room = ((ft(24) + wallT).si * (ft(16) + wallT).si).toDouble();
+      expect(area, closeTo(room - 2, .15));
+    });
+
+    test('toit : chevrons sous chaque versant, faîte et bordures', () {
+      for (final t in [RoofType.gable, RoofType.hip, RoofType.shed]) {
+        final plan = big(t), roof = roofModel(plan)!;
+        final beams = roofBeams(roof, .4064);
+        int n(MemberKind k) => beams.where((b) => b.kind == k).length;
+        expect(n(MemberKind.rafter), greaterThan(15), reason: t.name);
+        expect(
+          n(MemberKind.fascia),
+          {RoofType.gable: 2, RoofType.hip: 4, RoofType.shed: 2}[t],
+          reason: t.name,
+        );
+        expect(
+          n(MemberKind.ridge),
+          {RoofType.gable: 1, RoofType.hip: 5, RoofType.shed: 0}[t],
+          reason: t.name,
+        );
+        for (final b in beams) {
+          expect(volume(beamFaces(b)), greaterThan(0), reason: b.kind.name);
+        }
+      }
+      final bare = structureModel(big(null), p, layers: {StructureLayer.roof});
+      expect(bare.warnings, isNotEmpty);
+    });
+
+    test('chaque pièce de bois a une seule étape; règles situées', () {
+      final all = [for (final s in assemblySteps) ...s.$3];
+      expect(all.toSet().length, all.length);
+      expect(membersAt(0), assemblySteps.first.$3);
+      expect(membersAt(assemblySteps.length), isNull);
+      for (final j in joints.values) {
+        expect(j.source.effective, matches(r'^\d{4}-\d\d-\d\d$'));
+        expect(j.source.reference, isNotEmpty);
+        expect(j.source.status.fr, contains('non validé'));
+      }
     });
   });
 

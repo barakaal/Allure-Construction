@@ -20,9 +20,14 @@ enum MemberKind {
   // Vue structure seulement : jamais comptés dans les matériaux.
   joist,
   rimJoist,
+  trimmer,
+  bridging,
+  subfloor,
+  spacer,
+  rafter,
+  ridge,
+  fascia,
   nail,
-  strap,
-  hanger,
   anchor,
   deviceBox,
   cable,
@@ -269,25 +274,25 @@ WallFraming frameWall(FramingSpec w) {
         ),
       );
     }
-    for (final c in centres) {
-      if (c - half < a || c + half > e) continue;
-      if (headerTop < zTop) {
-        members.add(
-          FramingMember(
-            MemberKind.cripple,
-            c - half,
-            c + half,
-            headerTop,
-            zTop,
-          ),
-        );
-      }
-      if (hasSill) {
-        members.add(
-          FramingMember(MemberKind.cripple, c - half, c + half, b, z0 - b),
-        );
+    // Petits montants : un à chaque bout, contre le poteau, puis la trame.
+    void cripples(Rational lo, Rational hi, Rational from, Rational to) {
+      final ends = hi - lo >= b * rat(2);
+      final free0 = ends ? lo + b : lo, free1 = ends ? hi - b : hi;
+      for (final s in [
+        if (ends) lo,
+        for (final c in centres)
+          if (c - half >= free0 && c + half <= free1) c - half,
+        if (ends) hi - b,
+      ]) {
+        members.add(FramingMember(MemberKind.cripple, s, s + b, from, to));
       }
     }
+
+    if (headerTop < zTop) {
+      final over = w.headerPlies > 0 ? b * rat(w.jacksPerSide) : Rational.zero;
+      cripples(a - over, e + over, headerTop, zTop);
+    }
+    if (hasSill) cripples(a, e, b, z0 - b);
     // Une porte interrompt la lisse basse.
     if (z0.signum == 0) {
       if (a > plateStart) {

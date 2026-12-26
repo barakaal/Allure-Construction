@@ -4,19 +4,13 @@
   "aboutText": "Quantités calculées sur l’appareil, sans compte ni Internet. Les résultats sont des estimations : ils ne certifient ni la structure, ni la conformité, ni la précision d’un relevé.",
   "accept": "Accepter",
   "acceptAll": "Tout accepter",
+  "addAlso": "Ajouter à la liste",
   "addLevel": "Ajouter un niveau",
   "addPrice": "Ajouter un prix",
   "addRoom": "Ajouter une pièce",
-  "addRooms": "{n, plural, =1{Ajouter 1 pièce manquante} other{Ajouter {n} pièces manquantes}}",
-  "@addRooms": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "addSide": "Ajouter un côté",
   "adjacentRoom": "Pièce contiguë",
+  "adjust": "Ajuster",
   "affects": "Pièces touchées : {rooms}",
   "@affects": {
     "placeholders": {
@@ -25,13 +19,36 @@
       }
     }
   },
-  "alreadyListed": "Déjà dans la liste",
   "anchorNone": "Aucun (répartir l’écart)",
   "anchorSide": "Mur inchangé servant de référence",
   "applyAccepted": "Appliquer les changements acceptés",
   "appTitle": "Allure Construction",
+  "assembly": "Montage étape par étape",
+  "assemblyStep": "Étape {n} de {total} · {name}",
+  "@assemblyStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "assumptions": "Hypothèses",
   "back": "Retour",
+  "backToAuto": "Revenir à l’automatique",
+  "backToAutoHint": "Vos réglages pour « {name} » seront effacés; la liste sera recalculée depuis le plan.",
+  "@backToAutoHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "backward": "Reculer",
   "basementBelow": "Sous-sol",
   "beforeTaxes": "Prix avant taxes",
@@ -53,6 +70,8 @@
   "ceiling": "Plafond",
   "ceilingHeight": "Hauteur du plafond",
   "changeLevel": "Changer de niveau",
+  "city": "Ville (facultatif)",
+  "cityHint": "Ajoutée seulement aux recherches que vous lancez.",
   "cladding": "Revêtement extérieur",
   "claddingColor": "Couleur du revêtement",
   "close": "Fermer",
@@ -99,14 +118,6 @@
   },
   "cost": "Coût",
   "createDraftRoom": "Créer une pièce brouillon",
-  "createLists": "{n, plural, =0{Rien de coché} =1{Calculer 1 liste} other{Calculer {n} listes}}",
-  "@createLists": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "decor": "Décor",
   "decorNotice": "Apparence seulement : les quantités viennent des calculs de matériaux.",
   "decrease": "Diminuer : {label}",
@@ -166,7 +177,7 @@
   "eavesLength": "Avant-toits",
   "edit": "Modifier",
   "editLevel": "Modifier {name}",
-  "@@editLevel": {
+  "@editLevel": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -232,7 +243,7 @@
   "house": "Maison",
   "houseEmpty": "Dessinez un premier niveau pour voir la maison se construire.",
   "houseLabel": "{levels, plural, =1{Maison en 3D, 1 niveau} other{Maison en 3D, {levels} niveaux}}",
-  "@@houseLabel": {
+  "@houseLabel": {
     "placeholders": {
       "levels": {
         "type": "int"
@@ -242,6 +253,14 @@
   "imperial": "Pieds et pouces",
   "importFailed": "Fichier refusé : ce n’est pas une sauvegarde Allure valide. Rien n’a été modifié.",
   "importProject": "Restaurer",
+  "includeList": "Compter « {name} »",
+  "@includeList": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "increase": "Augmenter : {label}",
   "@increase": {
     "placeholders": {
@@ -267,6 +286,7 @@
   "levelName": "Nom du niveau",
   "levelPlace": "Place dans la maison",
   "licenses": "Licences",
+  "linkFailed": "Impossible d’ouvrir le navigateur.",
   "loadBearing": "Mur porteur",
   "loadBearingHint": "Indication seulement; à valider selon un plan approuvé.",
   "loadError": "Lecture des données impossible.",
@@ -276,8 +296,8 @@
   "matchingCorner": "Coin du plan correspondant au coin 1 du relevé",
   "material": "Matériau",
   "materials": "Matériaux",
-  "materialsFromPlan": "Liste depuis le plan",
-  "materialsFromPlanHint": "Cochez ce que vous voulez calculer. Les valeurs de départ (pertes, couches, espacements…) sont des hypothèses, modifiables ensuite.",
+  "materialsFromPlan": "Matériaux du plan",
+  "materialsFromPlanHint": "Cette liste suit le dessin : tout ce que vous ajoutez, déplacez ou retirez s’y reflète. Les réglages de départ (pertes, couches, espacements…) sont des hypothèses, modifiables avec « Ajuster ».",
   "measurementSource": "Source des mesures",
   "metric": "Métrique",
   "model": "Modèle",
@@ -310,9 +330,9 @@
       }
     }
   },
+  "nextStep": "Étape suivante",
   "nextWall": "Mur de droite",
   "noDifference": "Aucune différence au-delà de l’écart ignoré.",
-  "noEstimates": "Aucun calcul. Ajoutez-en un, à la main ou à partir d’un plan.",
   "noPackage": "Format d’emballage non fourni : nombre à acheter non calculé.",
   "noPlans": "Aucun plan. Créez un niveau pour dessiner les pièces.",
   "noPlanYet": "Dessinez d’abord une pièce : la liste se calcule à partir du plan.",
@@ -326,6 +346,16 @@
   "objects": "Objets",
   "offset": "Distance du début du mur",
   "ok": "OK",
+  "onlinePrices": "Prix trouvés en ligne",
+  "onlinePricesNotice": "Prix affichés par des détaillants, relevés le {date} avec un moteur de recherche. Ils peuvent dater et varier d’un magasin à l’autre : confirmez avant d’acheter.",
+  "@onlinePricesNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "onlinePricesUse": "Combler les prix manquants par ces prix",
   "openingCount": "{n, plural, =1{1 ouverture} other{{n} ouvertures}}",
   "@openingCount": {
     "placeholders": {
@@ -337,8 +367,10 @@
   "openingHint": "Touchez un mur. Vous pourrez ensuite la glisser et l’étirer.",
   "openings": "Ouvertures",
   "openingsToDeduct": "Ouvertures à déduire",
+  "openPage": "Voir la page du détaillant",
   "optional": "facultatif",
   "originalColor": "Couleur d’origine",
+  "otherEstimates": "Calculs enregistrés",
   "otherObject": "Autre objet",
   "outlineHint": "Touchez chaque coin, puis le premier pour fermer.",
   "outlinePoints": "{n} coins posés. Touchez le premier pour fermer.",
@@ -356,18 +388,18 @@
   "passage": "Passage",
   "pdfDisclaimer": "Estimation de quantités, sans certification structurelle, réglementaire ni de précision. Vérifiez les mesures avant toute commande ou coupe.",
   "perimeter": "Périmètre",
+  "pieceCount": "{n, plural, =1{1 pièce} other{{n} pièces}}",
+  "@pieceCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "placeCentre": "Placer au centre",
   "plan": "Plan",
   "planCanvas": "Dessin du plan",
   "planCanvasHint": "Les mêmes modifications sont offertes par listes et champs dans Détails.",
-  "planImage": "Aperçu de {name}",
-  "@planImage": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "planMissing": "Plan introuvable.",
   "plans": "Plans",
   "planSummary": "{n, plural, =0{Aucune pièce} =1{1 pièce · {area}} other{{n} pièces · {area}}}",
@@ -382,12 +414,21 @@
     }
   },
   "preview": "Aperçu",
+  "previousStep": "Étape précédente",
   "previousWall": "Mur de gauche",
   "pricePerPackage": "Prix à l’unité ou par emballage",
   "pricePerUnit": "Prix par {unit}",
   "@pricePerUnit": {
     "placeholders": {
       "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "priceSource": "{store} · indicatif",
+  "@priceSource": {
+    "placeholders": {
+      "store": {
         "type": "String"
       }
     }
@@ -410,6 +451,8 @@
   "redo": "Rétablir",
   "references": "Référentiels à vérifier",
   "referencesNotice": "Aucune règle n’est validée. Aucun calcul ne vérifie la conformité à un code.",
+  "region": "Région",
+  "regionPick": "Région des prix",
   "reject": "Refuser",
   "rejectAll": "Tout refuser",
   "remaining": "Reste à acheter : {n}",
@@ -431,7 +474,7 @@
   "revisionsHint": "État du plan avant chaque séance de modification ou relevé.",
   "riserHeight": "Hauteur de marche",
   "risers": "{n, plural, other{{n} contremarches}}",
-  "@@risers": {
+  "@risers": {
     "placeholders": {
       "n": {
         "type": "int"
@@ -492,6 +535,7 @@
       }
     }
   },
+  "searchOnline": "Chercher un prix en ligne",
   "seeHouse": "Voir la maison en 3D",
   "separatePlan": "Plan à part",
   "settings": "Réglages",
@@ -502,6 +546,14 @@
   "showBelow": "Niveau du dessous",
   "showGround": "Afficher le terrain",
   "showNetworks": "Câbles, tuyaux et conduits",
+  "showOnly": "Voir seulement : {name}",
+  "@showOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "showRoof": "Afficher le toit",
   "showStuds": "Voir l’ossature",
   "sideNumber": "Côté {n}",
@@ -513,10 +565,11 @@
     }
   },
   "sill": "Allège",
+  "simulatedCost": "Coût simulé, avant taxes",
   "sizes": "Dimensions",
   "slogan": "Planifier. Calculer. Construire.",
   "slopeIn12": "Pente : {rise} sur 12",
-  "@@slopeIn12": {
+  "@slopeIn12": {
     "placeholders": {
       "rise": {
         "type": "String"
@@ -550,14 +603,14 @@
   "statusNonCertified": "Estimation non certifiée",
   "storeyAbove": "Étage au-dessus",
   "storeyNumber": "Étage {n}",
-  "@@storeyNumber": {
+  "@storeyNumber": {
     "placeholders": {
       "n": {
         "type": "int"
       }
     }
   },
-  "structureNotice": "Ossature et assemblages illustratifs, non certifiés : sections, linteaux, clouage et connecteurs selon un plan validé.",
+  "structureNotice": "Repères illustratifs, non certifiés : sections, linteaux et clouage selon un plan validé.",
   "structureView": "Structure",
   "studsNotice": "Ossature indicative, non certifiée.",
   "subtotal": "Sous-total",
@@ -565,6 +618,7 @@
   "taxable": "Taxable",
   "taxes": "Taxes",
   "taxesNotice": "Taux proposés à vérifier; modifiez-les au besoin.",
+  "taxesRegionNotice": "Taux proposés pour la région choisie, d’après l’Agence du revenu du Canada. À vérifier.",
   "thickness": "Épaisseur",
   "toolOutline": "Contour",
   "toolPartition": "Cloison",

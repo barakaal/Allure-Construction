@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/providers.dart';
 import 'format.dart';
 import 'param_form.dart';
+import 'price_sheet.dart';
 import 'widgets.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -38,6 +39,15 @@ class SettingsPage extends ConsumerWidget {
             ],
             selected: {s.imperial},
             onSelectionChanged: (v) => set(s.copyWith(imperial: v.single)),
+          ),
+          SectionTitle(l.regionPick),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.place_outlined),
+            title: Text(context.bi(s.region.label)),
+            subtitle: s.city.isEmpty ? null : Text(s.city),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () => showRegion(context),
           ),
           SectionTitle(l.taxes),
           Notice(l.taxesNotice),

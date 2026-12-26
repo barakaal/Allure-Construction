@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:allure_construction/data/database.dart';
+import 'package:allure_construction/data/material_lists.dart';
 import 'package:allure_construction/data/repository.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -29,6 +30,10 @@ void main() {
   });
   tearDown(() => db.close());
 
+  /// L'article du calcul enregistré, parmi les listes automatiques.
+  PurchaseItem floor(ProjectBundle b) =>
+      b.purchases.singleWhere((i) => i.key.startsWith('floor.'));
+
   Future<(String, String)> seeded() async {
     final project = await repo.createProject('Maison');
     final plan = await repo.createPlan(
@@ -50,22 +55,22 @@ void main() {
   test('modifier le plan recalcule les matériaux, sans doublon', () async {
     final (project, plan) = await seeded();
     var b = (await repo.loadProject(project))!;
-    expect(b.purchases.single.packages, 7);
+    expect(floor(b).packages, 7);
 
     var p = b.plans.single.plan;
     p = p.setSideLength(p.rooms.keys.first, p.walls.keys.first, ft(20));
     await repo.savePlan(plan, p, revision: 'Agrandissement');
     b = (await repo.loadProject(project))!;
     expect(b.estimates.length, 1);
-    expect(b.purchases.single.gross, sf(264));
-    expect(b.purchases.single.packages, 14);
+    expect(floor(b).gross, sf(264));
+    expect(floor(b).packages, 14);
 
     // La révision conserve l'état d'avant et peut être restaurée.
     final r = (await repo.watchRevisions(plan).first).single;
     expect(r.reason, 'Agrandissement');
     await repo.savePlan(plan, r.plan, revision: 'Restauration');
     b = (await repo.loadProject(project))!;
-    expect(b.purchases.single.packages, 7);
+    expect(floor(b).packages, 7);
     expect((await repo.watchRevisions(plan).first).length, 2);
   });
 
@@ -85,6 +90,104 @@ void main() {
       expect(b.plans, isEmpty);
       expect(b.estimates.single.planId, isNull);
       expect(b.estimates.single.stale, contains('Plan supprimé'));
+    },
+  );
+
+  test('listes automatiques : pièces, étages et choix suivis', () async {
+    final project = await repo.createProject('Maison');
+    Plan put(Plan p, String type, Quantity x) => p.addItem(
+      placeItem(
+        p,
+        newItem(itemType(type), p),
+        Pt(x.si, ft(5).si),
+        step: rat('1/100'),
+      ),
+    );
+    final a = await repo.createPlan(
+      project,
+      'Rez',
+      plan: put(room(), 'panel', ft(2)),
+    );
+    final b = await repo.createPlan(
+      project,
+      'Étage',
+      plan: put(room(), 'outlet', ft(8)),
+    );
+    Future<ProjectBundle> load() async => (await repo.loadProject(project))!;
+    MaterialList? list(ProjectBundle p, String plan, String key) =>
+        p.lists.where((x) => x.id == '$plan/$key').firstOrNull;
+    Rational cable(ProjectBundle p, String plan) =>
+        list(p, plan, 'net_electrical')?.lines.single.net.si ?? Rational.zero;
+
+    var p = await load();
+    // Le panneau du bas dessert l'étage : une part de câble à chaque niveau.
+    expect(cable(p, a) > Rational.zero, isTrue);
+    expect(cable(p, b) > Rational.zero, isTrue);
+    final below = cable(p, a);
+
+    // Un calcul de réseau enregistré suit un changement fait à l'autre étage.
+    await repo.saveEstimate(
+      projectId: project,
+      name: 'Câbles',
+      calculatorId: 'net_electrical',
+      params: {},
+      planId: a,
+      roomIds: room().rooms.keys.toList(),
+    );
+    await repo.savePlan(b, put(room(), 'outlet', ft(3)));
+    p = await load();
+    expect(p.estimates.single.stale, isNull);
+    await repo.savePlan(b, room());
+    p = await load();
+    expect(p.estimates.single.stale, isNotNull, reason: 'plus rien à relier');
+    await repo.savePlan(b, put(room(), 'outlet', ft(8)));
+    p = await load();
+    expect(p.estimates.single.value.lines.single.net.si, below);
+
+    // Listes et matériaux retirés ou ajoutés, gardés dans la sauvegarde.
+    await repo.saveChoices(
+      a,
+      const ListChoices(
+        off: {'paint'},
+        on: {'insulation'},
+        without: {'item.panel'},
+      ),
+    );
+    p = await load();
+    expect(list(p, a, 'paint')!.included, isFalse);
+    expect(list(p, a, 'insulation')!.included, isTrue);
+    expect(p.purchases.map((i) => i.key), isNot(contains('item.panel|1')));
+    final copy = await repo.importProject(
+      jsonDecode(jsonEncode(await repo.exportProject(project)))
+          as Map<String, Object?>,
+    );
+    final q = (await repo.loadProject(copy))!;
+    expect(q.choices.values.single.off, {'paint'});
+
+    await repo.deleteProject(project);
+    final left = await repo.loadSettings();
+    expect(left.keys.where((k) => k.startsWith('list.')).length, 1);
+  });
+
+  test(
+    'calcul portant sur tout le plan : une pièce ajoutée est comptée',
+    () async {
+      final (project, plan) = await seeded();
+      final before = floor((await repo.loadProject(project))!).gross;
+      await repo.savePlan(
+        plan,
+        room().addRectangle(
+          name: 'Ajout',
+          length: ft(10),
+          width: ft(10),
+          height: ft(8),
+          thickness: Quantity.of(6, Unit.inch),
+          origin: Pt(ft(40).si, ft(0).si),
+        ),
+      );
+      final b = (await repo.loadProject(project))!;
+      expect(floor(b).gross > before, isTrue);
+      expect(b.estimates.single.rooms.length, 2);
     },
   );
 
@@ -118,7 +221,7 @@ void main() {
       final (project, plan) = await seeded();
       await repo.savePlan(plan, room(l: 15), revision: 'r');
       await repo.updateProject(project, delivery: rat('75.50'), notes: 'Note');
-      final key = (await repo.loadProject(project))!.purchases.single.key;
+      final key = floor((await repo.loadProject(project))!).key;
       await repo.saveQuote(
         project,
         key,
@@ -151,7 +254,7 @@ void main() {
       expect(copy, isNot(id));
       final a = (await repo.loadProject(id))!,
           b = (await repo.loadProject(copy))!;
-      expect(b.purchases.single.packages, a.purchases.single.packages);
+      expect(floor(b).packages, floor(a).packages);
       expect(b.quotes.values.single.unitPrice, rat('49.99'));
       expect(
         b.progress.values.single.installed,

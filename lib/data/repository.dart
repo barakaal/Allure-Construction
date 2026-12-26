@@ -5,6 +5,7 @@ import 'package:allure_engine/allure_engine.dart';
 import 'package:drift/drift.dart';
 
 import 'database.dart';
+import 'material_lists.dart';
 
 String newId() {
   final r = Random.secure();
@@ -50,12 +51,13 @@ extension QuoteRowX on QuoteRow {
 
 /// Contenu complet d'un projet, pour l'affichage et les exports.
 class ProjectBundle {
-  const ProjectBundle({
+  ProjectBundle({
     required this.project,
     required this.plans,
     required this.estimates,
     required this.quotes,
     required this.progress,
+    this.choices = const {},
   });
   final ProjectRow project;
   final List<PlanRow> plans;
@@ -63,8 +65,44 @@ class ProjectBundle {
   final Map<String, PriceQuote> quotes;
   final Map<String, ProgressRow> progress;
 
-  List<PurchaseItem> get purchases => groupPurchases({
-    for (final e in estimates) '${e.name}\u0000${e.id}': e.value,
+  /// Réglages des listes automatiques, par plan.
+  final Map<String, ListChoices> choices;
+
+  late final Map<String, Plan> drawn = {for (final p in plans) p.id: p.plan};
+  late final Building house = _house(plans, drawn);
+
+  /// Listes de matériaux : pour chaque plan, déduites du dessin; puis les
+  /// calculs faits à la main.
+  late final List<MaterialList> lists = [
+    for (final p in plans)
+      ...listsOf(
+        p,
+        drawn[p.id]!,
+        house: house,
+        stored: estimates,
+        choices: choices[p.id] ?? const ListChoices(),
+      ),
+    for (final e in estimates)
+      if (e.planId == null || drawn[e.planId]?.rooms.isEmpty != false)
+        MaterialList(
+          id: e.id,
+          calculatorId: e.calculatorId,
+          row: e,
+          result: e.value,
+          problem: e.staleReason,
+        ),
+  ];
+
+  List<MaterialList> listsFor(String planId) => [
+    for (final x in lists)
+      if (x.plan?.id == planId) x,
+  ];
+
+  /// Articles à acheter; leurs sources sont des identifiants de liste.
+  late final List<PurchaseItem> purchases = groupPurchases({
+    for (final x in lists)
+      if (x.included && x.result != null)
+        x.id: x.result!.copyWith(lines: x.lines),
   });
 
   /// Vrai si un résultat ne peut pas être présenté comme validé.
@@ -74,6 +112,11 @@ class ProjectBundle {
         (p) => p.plan.rooms.values.any((r) => r.status == RoomStatus.draft),
       );
 }
+
+Building _house(List<PlanRow> rows, [Map<String, Plan>? drawn]) =>
+    Building([for (final p in rows) (p.id, p.name, drawn?[p.id] ?? p.plan)]);
+
+const _choices = 'list.';
 
 class ProjectRepository {
   ProjectRepository(this.db, {DateTime Function()? clock})
@@ -118,8 +161,17 @@ class ProjectRepository {
     ),
   );
 
-  Future<void> deleteProject(String id) =>
-      (db.delete(db.projects)..where((p) => p.id.equals(id))).go();
+  Future<void> deleteProject(String id) => db.transaction(() async {
+    await (db.delete(db.settings)..where(
+          (s) => s.key.isInQuery(
+            db.selectOnly(db.plans)
+              ..addColumns([const Constant(_choices) + db.plans.id])
+              ..where(db.plans.projectId.equals(id)),
+          ),
+        ))
+        .go();
+    await (db.delete(db.projects)..where((p) => p.id.equals(id))).go();
+  });
 
   Future<void> _touch(String projectId) => updateProject(projectId);
 
@@ -134,9 +186,11 @@ class ProjectRepository {
     final progress = await (db.select(
       db.purchaseProgress,
     )..where((q) => q.projectId.equals(id))).get();
+    final plans = await _plansOf(id);
     return ProjectBundle(
       project: project,
-      plans: await _plansOf(id),
+      plans: plans,
+      choices: await _choicesOf(plans),
       estimates:
           await (db.select(db.estimates)
                 ..where((e) => e.projectId.equals(id))
@@ -157,6 +211,7 @@ class ProjectRepository {
           db.estimates,
           db.quotes,
           db.purchaseProgress,
+          db.settings,
         },
       )
       .watch()
@@ -192,6 +247,7 @@ class ProjectRepository {
             updatedAt: _now(),
           ),
         );
+    await _refreshHouse(projectId, except: id);
     await _touch(projectId);
     return id;
   });
@@ -206,7 +262,12 @@ class ProjectRepository {
       await (db.update(db.estimates)..where((e) => e.planId.equals(id))).write(
         EstimatesCompanion(stale: Value(jsonEncode(reason.toJson()))),
       );
+      final project = (await loadPlan(id))?.projectId;
       await (db.delete(db.plans)..where((p) => p.id.equals(id))).go();
+      await (db.delete(
+        db.settings,
+      )..where((s) => s.key.equals('$_choices$id'))).go();
+      if (project != null) await _refreshHouse(project);
     },
   );
 
@@ -238,23 +299,78 @@ class ProjectRepository {
         final linked = await (db.select(
           db.estimates,
         )..where((e) => e.planId.equals(id))).get();
-        for (final e in linked) {
-          await (db.update(
-            db.estimates,
-          )..where((x) => x.id.equals(e.id))).write(_recompute(e, plan));
+        if (linked.isNotEmpty) {
+          final before = row.plan.rooms.keys.toSet();
+          final within = Storeys.of(
+            _house(await _plansOf(row.projectId)),
+            id,
+            plan,
+          );
+          for (final e in linked) {
+            // Un calcul portant sur tout le plan suit les pièces ajoutées.
+            final whole =
+                before.isNotEmpty &&
+                plan.rooms.isNotEmpty &&
+                e.rooms.toSet().containsAll(before);
+            await _write(
+              e,
+              plan,
+              whole ? plan.rooms.keys.toList() : e.rooms,
+              within,
+            );
+          }
         }
+        await _refreshHouse(row.projectId, except: id);
         await _touch(row.projectId);
       });
 
-  EstimatesCompanion _recompute(EstimateRow e, Plan plan) {
+  /// Réseaux et enveloppe dépendent des autres niveaux : leurs calculs
+  /// enregistrés suivent quand la maison change.
+  Future<void> _refreshHouse(String projectId, {String? except}) async {
+    final rows = [
+      for (final e in await (db.select(
+        db.estimates,
+      )..where((e) => e.projectId.equals(projectId))).get())
+        if (e.planId != null &&
+            e.planId != except &&
+            (e.calculatorId.startsWith('net_') ||
+                envelopeCalculators.contains(e.calculatorId)))
+          e,
+    ];
+    if (rows.isEmpty) return;
+    final plans = await _plansOf(projectId), house = _house(plans);
+    for (final e in rows) {
+      final plan = plans.where((p) => p.id == e.planId).firstOrNull?.plan;
+      if (plan == null) continue;
+      await _write(e, plan, e.rooms, Storeys.of(house, e.planId!, plan));
+    }
+  }
+
+  Future<void> _write(
+    EstimateRow e,
+    Plan plan,
+    List<String> rooms,
+    Storeys? within,
+  ) => (db.update(
+    db.estimates,
+  )..where((x) => x.id.equals(e.id))).write(_recompute(e, plan, rooms, within));
+
+  EstimatesCompanion _recompute(
+    EstimateRow e,
+    Plan plan,
+    List<String> rooms,
+    Storeys? within,
+  ) {
     try {
       final r = runOnPlan(
         anyCalculator(e.calculatorId),
         plan,
-        e.rooms,
+        rooms,
         e.inputs,
+        within: within,
       );
       return EstimatesCompanion(
+        roomIds: Value(jsonEncode(rooms)),
         result: Value(jsonEncode(r.toJson())),
         stale: const Value(null),
         updatedAt: Value(_now()),
@@ -296,7 +412,14 @@ class ProjectRepository {
     } else {
       final row = await loadPlan(planId);
       if (row == null) throw StateError('Plan $planId absent');
-      r = runOnPlan(c, row.plan, roomIds, params);
+      final plan = row.plan;
+      r = runOnPlan(
+        c,
+        plan,
+        roomIds,
+        params,
+        within: Storeys.of(_house(await _plansOf(projectId)), planId, plan),
+      );
     }
     final key = id ?? newId();
     final values = EstimatesCompanion(
@@ -324,6 +447,23 @@ class ProjectRepository {
 
   Future<void> deleteEstimate(String id) =>
       (db.delete(db.estimates)..where((e) => e.id.equals(id))).go();
+
+  // ---- Listes automatiques
+
+  Future<Map<String, ListChoices>> _choicesOf(List<PlanRow> plans) async {
+    final rows =
+        await (db.select(db.settings)..where(
+              (s) => s.key.isIn([for (final p in plans) '$_choices${p.id}']),
+            ))
+            .get();
+    return {
+      for (final s in rows)
+        s.key.substring(_choices.length): ListChoices.fromJson(_map(s.value)),
+    };
+  }
+
+  Future<void> saveChoices(String planId, ListChoices c) =>
+      saveSetting('$_choices$planId', jsonEncode(c.toJson()));
 
   // ---- Achats
 
@@ -398,31 +538,33 @@ class ProjectRepository {
   static const backupSchema = 'allure.project';
   static const backupVersion = 1;
 
-  Future<Map<String, Object?>> exportProject(String id) =>
-      db.transaction(() async {
-        final b = await loadProject(id);
-        if (b == null) throw StateError('Projet $id absent');
-        final revisions = await (db.select(
-          db.planRevisions,
-        )..where((r) => r.planId.isIn([for (final p in b.plans) p.id]))).get();
-        final surveys = await (db.select(
-          db.surveys,
-        )..where((s) => s.projectId.equals(id))).get();
-        final quotes = await (db.select(
-          db.quotes,
-        )..where((q) => q.projectId.equals(id))).get();
-        return {
-          'schema': backupSchema,
-          'version': backupVersion,
-          'project': b.project.toJson(),
-          'plans': [for (final p in b.plans) p.toJson()],
-          'revisions': [for (final r in revisions) r.toJson()],
-          'estimates': [for (final e in b.estimates) e.toJson()],
-          'quotes': [for (final q in quotes) q.toJson()],
-          'progress': [for (final p in b.progress.values) p.toJson()],
-          'surveys': [for (final s in surveys) s.toJson()],
-        };
-      });
+  Future<Map<String, Object?>> exportProject(String id) => db.transaction(
+    () async {
+      final b = await loadProject(id);
+      if (b == null) throw StateError('Projet $id absent');
+      final revisions = await (db.select(
+        db.planRevisions,
+      )..where((r) => r.planId.isIn([for (final p in b.plans) p.id]))).get();
+      final surveys = await (db.select(
+        db.surveys,
+      )..where((s) => s.projectId.equals(id))).get();
+      final quotes = await (db.select(
+        db.quotes,
+      )..where((q) => q.projectId.equals(id))).get();
+      return {
+        'schema': backupSchema,
+        'version': backupVersion,
+        'project': b.project.toJson(),
+        'plans': [for (final p in b.plans) p.toJson()],
+        'revisions': [for (final r in revisions) r.toJson()],
+        'estimates': [for (final e in b.estimates) e.toJson()],
+        'quotes': [for (final q in quotes) q.toJson()],
+        'progress': [for (final p in b.progress.values) p.toJson()],
+        'choices': {for (final c in b.choices.entries) c.key: c.value.toJson()},
+        'surveys': [for (final s in surveys) s.toJson()],
+      };
+    },
+  );
 
   /// Restaure une sauvegarde comme **nouveau** projet : rien n'est écrasé.
   /// Tout le contenu est relu et validé avant l'écriture.
@@ -441,6 +583,7 @@ class ProjectRepository {
     final List<QuoteRow> quotes;
     final List<ProgressRow> progress;
     final List<SurveyRow> surveys;
+    final choices = <String, ListChoices>{};
     try {
       List<T> rows<T>(String key, T Function(Map<String, dynamic>) f) => [
         for (final m in j[key]! as List) f((m as Map).cast<String, dynamic>()),
@@ -481,6 +624,11 @@ class ProjectRepository {
         'progress',
         (m) => ProgressRow.fromJson(m).copyWith(projectId: id),
       );
+      // Absent des sauvegardes plus anciennes.
+      for (final MapEntry(:key, :value)
+          in ((j['choices'] ?? const {}) as Map).entries) {
+        choices[planIds[key]!] = ListChoices.fromJson((value as Map).cast());
+      }
       surveys = rows('surveys', (m) {
         final s = SurveyRow.fromJson(m);
         Survey.fromJson(_map(s.document));
@@ -504,6 +652,9 @@ class ProjectRepository {
           ..insertAll(db.purchaseProgress, progress)
           ..insertAll(db.surveys, surveys);
       });
+      for (final c in choices.entries) {
+        await saveChoices(c.key, c.value);
+      }
       return id;
     });
   }

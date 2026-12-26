@@ -9,6 +9,9 @@ class AppSettings {
     this.imperial = true,
     this.gst = '5',
     this.qst = '9.975',
+    this.region = Region.qc,
+    this.city = '',
+    this.simulatePrices = true,
   });
 
   factory AppSettings.fromMap(Map<String, String> m) {
@@ -24,6 +27,9 @@ class AppSettings {
       imperial: m['imperial'] != 'false',
       gst: rate('gst', '5'),
       qst: rate('qst', '9.975'),
+      region: Region.values.asNameMap()[m['region']] ?? Region.qc,
+      city: m['city'] ?? '',
+      simulatePrices: m['webPrices'] != 'false',
     );
   }
 
@@ -34,11 +40,23 @@ class AppSettings {
   /// Taux en pourcentage, modifiables : à vérifier par l'utilisateur.
   final String gst, qst;
 
+  /// Région des prix en ligne et des taxes proposées.
+  final Region region;
+
+  /// Ville, facultative : précise seulement les recherches en ligne.
+  final String city;
+
+  /// Combler les prix manquants par des prix relevés en ligne.
+  final bool simulatePrices;
+
   Map<String, String> toMap() => {
     'language': language ?? '',
     'imperial': '$imperial',
     'gst': gst,
     'qst': qst,
+    'region': region.name,
+    'city': city,
+    'webPrices': '$simulatePrices',
   };
 
   AppSettings copyWith({
@@ -46,15 +64,32 @@ class AppSettings {
     bool? imperial,
     String? gst,
     String? qst,
+    String? city,
+    bool? simulatePrices,
   }) => AppSettings(
     language: language == null ? this.language : language(),
     imperial: imperial ?? this.imperial,
     gst: gst ?? this.gst,
     qst: qst ?? this.qst,
+    region: region,
+    city: city ?? this.city,
+    simulatePrices: simulatePrices ?? this.simulatePrices,
+  );
+
+  /// Change de région et propose ses taux de taxe.
+  AppSettings inRegion(Region r) => AppSettings(
+    language: language,
+    imperial: imperial,
+    gst: r.federal,
+    qst: r.provincial,
+    region: r,
+    city: r == region ? city : '',
+    simulatePrices: simulatePrices,
   );
 
   List<TaxRate> taxes(String lang) => [
-    TaxRate(lang == 'en' ? 'GST' : 'TPS', rat(gst) / rat(100)),
-    TaxRate(lang == 'en' ? 'QST' : 'TVQ', rat(qst) / rat(100)),
+    TaxRate(region.federalName.of(lang), rat(gst) / rat(100)),
+    if (region.provincialName case final name?)
+      TaxRate(name.of(lang), rat(qst) / rat(100)),
   ];
 }

@@ -26,7 +26,13 @@ class Plan3dView extends ConsumerStatefulWidget {
     this.padding = EdgeInsets.zero,
     this.shot,
     this.holes = const [],
+    this.house,
+    this.planId = '',
   });
+
+  /// Maison autour du plan : les réseaux changent d'étage.
+  final Building? house;
+  final String planId;
 
   /// Trémies des escaliers du niveau inférieur.
   final List<List<(double, double)>> holes;
@@ -46,6 +52,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   Camera3? _camera;
   Camera3? _orbit;
   Scene3? _finish, _framing;
+  Building? _framed;
   Set<StructureLayer> _layers = {
     StructureLayer.walls,
     StructureLayer.connections,
@@ -53,6 +60,10 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   bool _cut = true;
   bool _real = false;
   String? _part;
+
+  /// Rôle isolé par la légende, et étape de montage affichée.
+  MemberKind? _only;
+  int? _step;
   Size _size = Size.zero;
 
   double _zoom = 1;
@@ -63,13 +74,18 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
 
   Scene3 get _scene {
     if (widget.structure) {
-      if (_framing?.plan != editor.plan) {
+      if (_framing?.plan != editor.plan || !identical(_framed, widget.house)) {
+        _framed = widget.house;
         _framing = Scene3.structure(
           editor.plan,
           structureModel(
             editor.plan,
             Params.validate(framingCommonParams, const {}),
             layers: _layers,
+            networks: networksIn(widget.house, widget.planId, editor.plan),
+            holes: widget.holes,
+            onFoundation: (widget.house?.indexOf(widget.planId) ?? 0) <= 0,
+            roof: () => _roof,
           ),
         );
       }
@@ -81,16 +97,32 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
     return _finish!;
   }
 
+  RoofModel? get _roof {
+    final h = widget.house, i = h?.indexOf(widget.planId) ?? -1;
+    return i < 0
+        ? roofModel(editor.plan)
+        : h!.replace(widget.planId, editor.plan).roof(i);
+  }
+
+  Set<MemberKind>? get _kinds => !widget.structure
+      ? null
+      : _only != null
+      ? {_only!}
+      : _step == null
+      ? null
+      : membersAt(_step!);
+
   bool Function(Face3) get _visible => Scene3Painter.visibility(
     _scene,
     _camera!,
     cut: _cut && !widget.structure,
+    kinds: _kinds,
   );
 
   @override
   void didUpdateWidget(Plan3dView old) {
     super.didUpdateWidget(old);
-    if (old.holes != widget.holes) _finish = null;
+    if (old.holes != widget.holes) _finish = _framing = null;
     if (old.structure != widget.structure) {
       _part = null;
       if (widget.structure && _camera!.walking) _camera = _orbit;
@@ -513,6 +545,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
                               accent: colors.accent,
                               dark: theme.brightness == Brightness.dark,
                               cut: _cut && !widget.structure,
+                              kinds: _kinds,
                               overlay: _real ? null : overlay,
                             ),
                           ),
@@ -576,8 +609,23 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
                     _layers = v;
                     _framing = null;
                     _part = null;
+                    _only = null;
                   }),
-                  onClose: () => setState(() => _part = null),
+                  only: _only,
+                  onOnly: (k) => setState(() {
+                    _only = k;
+                    _part = null;
+                  }),
+                  step: _step,
+                  onStep: (i) => setState(() {
+                    _step = i;
+                    _only = null;
+                    _part = null;
+                  }),
+                  onClose: () => setState(() {
+                    _part = null;
+                    _only = null;
+                  }),
                 ),
               ),
           ],
@@ -753,6 +801,10 @@ class _StructurePanel extends StatelessWidget {
     required this.fmt,
     required this.layers,
     required this.onLayers,
+    required this.only,
+    required this.onOnly,
+    required this.step,
+    required this.onStep,
     required this.onClose,
   });
   final StructureModel model;
@@ -760,11 +812,22 @@ class _StructurePanel extends StatelessWidget {
   final Fmt fmt;
   final Set<StructureLayer> layers;
   final ValueChanged<Set<StructureLayer>> onLayers;
+  final MemberKind? only;
+  final ValueChanged<MemberKind?> onOnly;
+  final int? step;
+  final ValueChanged<int?> onStep;
+
+  /// Étapes qui ont des pièces dans les couches affichées.
+  List<int> get _steps => [
+    for (final (i, s) in assemblySteps.indexed)
+      if (s.$3.any((k) => model.count(k) > 0)) i,
+  ];
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l, t = Theme.of(context).textTheme, p = part;
+    final kind = p?.kind ?? only;
     return ToolSurface(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -772,21 +835,30 @@ class _StructurePanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (p != null) ...[
+            if (kind != null) ...[
               Row(
                 children: [
-                  _Dot(memberColors[p.kind]!),
+                  _Dot(memberColors[kind]!),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       [
-                        context.bi(memberInfo[p.kind]!.$1),
-                        if (p.plies > 1) '× ${p.plies}',
-                        if (p.length != null) fmt.length(p.length!),
+                        context.bi(memberInfo[kind]!.$1),
+                        if (p == null) l.pieceCount(model.count(kind)),
+                        if (p != null && p.plies > 1) '× ${p.plies}',
+                        if (p?.length != null) fmt.length(p!.length!),
+                        if (p == null && !model.length(kind).isZero)
+                          fmt.length(model.length(kind)),
                       ].join(' · '),
                       style: t.titleSmall,
                     ),
                   ),
+                  if (p != null)
+                    IconButton(
+                      tooltip: l.showOnly(context.bi(memberInfo[kind]!.$1)),
+                      icon: const Icon(Icons.filter_center_focus),
+                      onPressed: () => onOnly(kind),
+                    ),
                   IconButton(
                     tooltip: l.close,
                     icon: const Icon(Icons.close),
@@ -794,26 +866,31 @@ class _StructurePanel extends StatelessWidget {
                   ),
                 ],
               ),
-              Text(context.bi(memberInfo[p.kind]!.$2)),
+              Text(context.bi(memberInfo[kind]!.$2)),
+              if (joints[kind] case final j?) ...[
+                const SizedBox(height: 4),
+                Text(
+                  context.bi(j.text),
+                  style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                Text(context.bi(j.source.label), style: t.bodySmall),
+              ],
               const SizedBox(height: 8),
-            ] else
+            ] else if (step != null)
+              _assembly(context)
+            else
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    for (final k in MemberKind.values)
+                    for (final k in memberColors.keys)
                       if (k != MemberKind.nail && model.count(k) > 0)
                         Padding(
-                          padding: const EdgeInsets.only(right: 14, bottom: 4),
-                          child: Row(
-                            children: [
-                              _Dot(memberColors[k]!),
-                              const SizedBox(width: 5),
-                              Text(
-                                context.bi(memberInfo[k]!.$1),
-                                style: t.labelLarge,
-                              ),
-                            ],
+                          padding: const EdgeInsets.only(right: 4),
+                          child: TextButton.icon(
+                            onPressed: () => onOnly(k),
+                            icon: _Dot(memberColors[k]!),
+                            label: Text(context.bi(memberInfo[k]!.$1)),
                           ),
                         ),
                   ],
@@ -823,6 +900,17 @@ class _StructurePanel extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
+                  if (_steps.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        avatar: const Icon(Icons.stairs_outlined, size: 18),
+                        showCheckmark: false,
+                        label: Text(l.assembly),
+                        selected: step != null,
+                        onSelected: (on) => onStep(on ? _steps.first : null),
+                      ),
+                    ),
                   for (final k in StructureLayer.values)
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
@@ -851,6 +939,57 @@ class _StructurePanel extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _assembly(BuildContext context) {
+    final l = context.l, t = Theme.of(context).textTheme, all = _steps;
+    // La dernière étape montre tout : clouage et réseaux compris.
+    final at = all.where((i) => i <= step!).length - 1;
+    final done = step! >= assemblySteps.length;
+    final (name, how, _) = assemblySteps[all[at < 0 ? 0 : at]];
+    return Row(
+      children: [
+        IconButton(
+          tooltip: l.previousStep,
+          icon: const Icon(Icons.chevron_left),
+          onPressed: done
+              ? () => onStep(all.last)
+              : at > 0
+              ? () => onStep(all[at - 1])
+              : null,
+        ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.assemblyStep(
+                    done ? all.length + 1 : at + 1,
+                    all.length + 1,
+                    done
+                        ? context.bi(StructureLayer.connections.label)
+                        : context.bi(name),
+                  ),
+                  style: t.titleSmall,
+                ),
+                Text(context.bi(done ? memberInfo[MemberKind.nail]!.$2 : how)),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: l.nextStep,
+          icon: const Icon(Icons.chevron_right),
+          onPressed: done
+              ? null
+              : () => onStep(
+                  at + 1 < all.length ? all[at + 1] : assemblySteps.length,
+                ),
+        ),
+      ],
     );
   }
 }

@@ -4,27 +4,44 @@
   "aboutText": "Quantities are computed on the device, with no account or Internet. Results are estimates: they certify neither structure, compliance, nor survey accuracy.",
   "accept": "Accept",
   "acceptAll": "Accept all",
+  "addAlso": "Add to the list",
   "addLevel": "Add a level",
   "addPrice": "Add price",
   "addRoom": "Add room",
-  "addRooms": "{n, plural, =1{Add 1 missing room} other{Add {n} missing rooms}}",
-  "@addRooms": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "addSide": "Add side",
   "adjacentRoom": "Adjacent room",
+  "adjust": "Adjust",
   "affects": "Affected rooms: {rooms}",
-  "alreadyListed": "Already in the list",
   "anchorNone": "None (spread the difference)",
   "anchorSide": "Unchanged reference wall",
   "applyAccepted": "Apply accepted changes",
   "appTitle": "Allure Construction",
+  "assembly": "Step-by-step assembly",
+  "assemblyStep": "Step {n} of {total} · {name}",
+  "@assemblyStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "assumptions": "Assumptions",
   "back": "Back",
+  "backToAuto": "Back to automatic",
+  "backToAutoHint": "Your settings for “{name}” will be cleared; the list will be computed from the plan again.",
+  "@backToAutoHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "backward": "Backward",
   "basementBelow": "Basement",
   "beforeTaxes": "Price before taxes",
@@ -39,6 +56,8 @@
   "ceiling": "Ceiling",
   "ceilingHeight": "Ceiling height",
   "changeLevel": "Change level",
+  "city": "City (optional)",
+  "cityHint": "Only added to searches you start.",
   "cladding": "Cladding",
   "claddingColor": "Cladding colour",
   "close": "Close",
@@ -64,14 +83,6 @@
   "cornerNumber": "Corner {n}",
   "cost": "Cost",
   "createDraftRoom": "Create a draft room",
-  "createLists": "{n, plural, =0{Nothing ticked} =1{Calculate 1 list} other{Calculate {n} lists}}",
-  "@createLists": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "decor": "Decor",
   "decorNotice": "Appearance only: quantities come from the material calculations.",
   "decrease": "Decrease: {label}",
@@ -103,7 +114,7 @@
   "eavesLength": "Eaves",
   "edit": "Edit",
   "editLevel": "Edit {name}",
-  "@@editLevel": {
+  "@editLevel": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -152,7 +163,7 @@
   "house": "House",
   "houseEmpty": "Draw a first level to see the house take shape.",
   "houseLabel": "{levels, plural, =1{3D house, 1 level} other{3D house, {levels} levels}}",
-  "@@houseLabel": {
+  "@houseLabel": {
     "placeholders": {
       "levels": {
         "type": "int"
@@ -162,6 +173,14 @@
   "imperial": "Feet and inches",
   "importFailed": "File rejected: not a valid Allure backup. Nothing was changed.",
   "importProject": "Restore",
+  "includeList": "Count “{name}”",
+  "@includeList": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "increase": "Increase: {label}",
   "installed": "Installed",
   "interiorLength": "Interior length ({room})",
@@ -173,6 +192,7 @@
   "levelName": "Level name",
   "levelPlace": "Place in the house",
   "licenses": "Licences",
+  "linkFailed": "Could not open the browser.",
   "loadBearing": "Load-bearing wall",
   "loadBearingHint": "Note only; validate against an approved plan.",
   "loadError": "Could not read the data.",
@@ -182,8 +202,8 @@
   "matchingCorner": "Plan corner matching survey corner 1",
   "material": "Material",
   "materials": "Materials",
-  "materialsFromPlan": "List from the plan",
-  "materialsFromPlanHint": "Tick what you want to calculate. Starting values (waste, coats, spacing…) are assumptions you can change later.",
+  "materialsFromPlan": "Materials from the plan",
+  "materialsFromPlanHint": "This list follows the drawing: whatever you add, move or remove is reflected here. Starting settings (waste, coats, spacing…) are assumptions you can change with “Adjust”.",
   "measurementSource": "Measurement source",
   "metric": "Metric",
   "model": "Style",
@@ -199,9 +219,9 @@
   "newPlan": "New plan",
   "newProject": "New project",
   "nextAngle": "Next angle: {angle}°",
+  "nextStep": "Next step",
   "nextWall": "Wall to the right",
   "noDifference": "No difference beyond the ignored threshold.",
-  "noEstimates": "No calculations yet. Add one manually or from a plan.",
   "noPackage": "No package size given: purchase count not computed.",
   "noPlans": "No plans yet. Create a level to draw rooms.",
   "noPlanYet": "Draw a room first: the list is calculated from the plan.",
@@ -215,12 +235,24 @@
   "objects": "Objects",
   "offset": "Distance from start of wall",
   "ok": "OK",
+  "onlinePrices": "Prices found online",
+  "onlinePricesNotice": "Prices shown by retailers, collected on {date} through a search engine. They may be outdated and vary by store: confirm before buying.",
+  "@onlinePricesNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "onlinePricesUse": "Use them where a price is missing",
   "openingCount": "{n, plural, =1{1 opening} other{{n} openings}}",
   "openingHint": "Tap a wall. You can then slide and stretch it.",
   "openings": "Openings",
   "openingsToDeduct": "Openings to deduct",
+  "openPage": "Open the retailer page",
   "optional": "optional",
   "originalColor": "Original colour",
+  "otherEstimates": "Saved estimates",
   "otherObject": "Other object",
   "outlineHint": "Tap each corner, then the first one to close.",
   "outlinePoints": "{n} corners placed. Tap the first one to close.",
@@ -231,25 +263,34 @@
   "passage": "Passage",
   "pdfDisclaimer": "Quantity estimate, with no structural, regulatory or accuracy certification. Check measurements before ordering or cutting.",
   "perimeter": "Perimeter",
+  "pieceCount": "{n, plural, =1{1 piece} other{{n} pieces}}",
+  "@pieceCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "placeCentre": "Place in the centre",
   "plan": "Plan",
   "planCanvas": "Plan drawing",
   "planCanvasHint": "The same edits are available as lists and fields under Details.",
-  "planImage": "Preview of {name}",
-  "@planImage": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "planMissing": "Plan not found.",
   "plans": "Plans",
   "planSummary": "{n, plural, =0{No rooms} =1{1 room · {area}} other{{n} rooms · {area}}}",
   "preview": "Preview",
+  "previousStep": "Previous step",
   "previousWall": "Wall to the left",
   "pricePerPackage": "Price per item or package",
   "pricePerUnit": "Price per {unit}",
+  "priceSource": "{store} · indicative",
+  "@priceSource": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
   "projectMissing": "Project not found.",
   "projectName": "Project name",
   "projects": "Projects",
@@ -268,6 +309,8 @@
   "redo": "Redo",
   "references": "References to verify",
   "referencesNotice": "No rule is validated. No calculation checks code compliance.",
+  "region": "Region",
+  "regionPick": "Price region",
   "reject": "Reject",
   "rejectAll": "Reject all",
   "remaining": "Left to buy: {n}",
@@ -282,7 +325,7 @@
   "revisionsHint": "Plan state before each editing session or survey.",
   "riserHeight": "Riser height",
   "risers": "{n, plural, other{{n} risers}}",
-  "@@risers": {
+  "@risers": {
     "placeholders": {
       "n": {
         "type": "int"
@@ -329,6 +372,7 @@
   "scanSearching": "Limited tracking: move slowly and light the room",
   "search": "Search calculations",
   "searchObject": "Search {n} objects",
+  "searchOnline": "Search a price online",
   "seeHouse": "See the house in 3D",
   "separatePlan": "Separate plan",
   "settings": "Settings",
@@ -339,14 +383,23 @@
   "showBelow": "Level below",
   "showGround": "Show ground",
   "showNetworks": "Cables, pipes and ducts",
+  "showOnly": "Show only: {name}",
+  "@showOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "showRoof": "Show roof",
   "showStuds": "Show framing",
   "sideNumber": "Side {n}",
   "sill": "Sill",
+  "simulatedCost": "Simulated cost, before taxes",
   "sizes": "Sizes",
   "slogan": "Plan. Calculate. Build.",
   "slopeIn12": "Slope: {rise} in 12",
-  "@@slopeIn12": {
+  "@slopeIn12": {
     "placeholders": {
       "rise": {
         "type": "String"
@@ -373,14 +426,14 @@
   "statusNonCertified": "Uncertified estimate",
   "storeyAbove": "Storey above",
   "storeyNumber": "Storey {n}",
-  "@@storeyNumber": {
+  "@storeyNumber": {
     "placeholders": {
       "n": {
         "type": "int"
       }
     }
   },
-  "structureNotice": "Illustrative framing and connections, not certified: sizes, headers, nailing and connectors per an approved plan.",
+  "structureNotice": "Illustrative guide, not certified: sizes, headers and nailing per an approved plan.",
   "structureView": "Structure",
   "studsNotice": "Indicative framing, not certified.",
   "subtotal": "Subtotal",
@@ -388,6 +441,7 @@
   "taxable": "Taxable",
   "taxes": "Taxes",
   "taxesNotice": "Suggested rates, to be verified; edit them if needed.",
+  "taxesRegionNotice": "Rates suggested for the chosen region, from the Canada Revenue Agency. Please verify.",
   "thickness": "Thickness",
   "toolOutline": "Outline",
   "toolPartition": "Partition",

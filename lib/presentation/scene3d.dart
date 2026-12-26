@@ -53,10 +53,7 @@ class Camera3 {
     return Camera3(
       target: V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
       distance:
-          radius /
-          math.sin(_fov / 2) /
-          (aspect < 1 ? aspect : 1 / aspect) *
-          .92,
+          radius / math.sin(_fov / 2) / (aspect < 1 ? aspect : 1 / aspect),
       yaw: yaw,
       pitch: pitch,
     );
@@ -383,22 +380,29 @@ class Scene3 {
   }
 }
 
+/// Couleurs franches autour des ouvertures (linteau vert, poteau d'appui jaune,
+/// montant pleine hauteur rouge, petit montant violet), bois pour le reste.
 const memberColors = <MemberKind, Color>{
-  MemberKind.stud: Color(0xFFE9C78E),
-  MemberKind.king: Color(0xFFD59B4E),
-  MemberKind.jack: Color(0xFFC07F3A),
-  MemberKind.cripple: Color(0xFFF3DDB2),
-  MemberKind.extra: Color(0xFF9FB48A),
-  MemberKind.bottomPlate: Color(0xFFC9A05F),
-  MemberKind.topPlate: Color(0xFFBF9150),
-  MemberKind.header: Color(0xFFE0702E),
-  MemberKind.sill: Color(0xFFCB8A5E),
-  MemberKind.blocking: Color(0xFFB7A98C),
-  MemberKind.joist: Color(0xFFDDBB82),
-  MemberKind.rimJoist: Color(0xFFB98B4C),
-  MemberKind.nail: Color(0xFF2B2F33),
-  MemberKind.strap: Color(0xFF8C99A5),
-  MemberKind.hanger: Color(0xFF7E8C99),
+  MemberKind.header: Color(0xFF3BE320),
+  MemberKind.jack: Color(0xFFFFEB2E),
+  MemberKind.king: Color(0xFFE8132F),
+  MemberKind.cripple: Color(0xFF6A12B0),
+  MemberKind.sill: Color(0xFFFF8A1F),
+  MemberKind.spacer: Color(0xFF9DEB8C),
+  MemberKind.stud: Color(0xFFEBCB94),
+  MemberKind.extra: Color(0xFF17A8A0),
+  MemberKind.topPlate: Color(0xFFB9854A),
+  MemberKind.bottomPlate: Color(0xFF8F6236),
+  MemberKind.blocking: Color(0xFFF08DB4),
+  MemberKind.joist: Color(0xFFE0BE86),
+  MemberKind.rimJoist: Color(0xFFA5743C),
+  MemberKind.trimmer: Color(0xFF2F7FE0),
+  MemberKind.bridging: Color(0xFFF2A7C3),
+  MemberKind.subfloor: Color(0xFF9A7446),
+  MemberKind.rafter: Color(0xFFDDB677),
+  MemberKind.ridge: Color(0xFFC2452D),
+  MemberKind.fascia: Color(0xFF7D93A8),
+  MemberKind.nail: Color(0xFF23272B),
   MemberKind.anchor: Color(0xFF5C6873),
   MemberKind.deviceBox: Color(0xFF2F6FB3),
   MemberKind.cable: Color(0xFFF2C230),

@@ -18,6 +18,19 @@ class PurchaseItem {
     required this.packages,
     required this.sources,
   });
+
+  /// Article correspondant à une seule ligne.
+  factory PurchaseItem.of(EstimateLine l) => PurchaseItem(
+    key: purchaseKey(l),
+    label: l.label,
+    gross: l.gross,
+    packageSize: l.packageSize,
+    packageLabel: l.packageLabel,
+    packages:
+        l.packages ??
+        (l.gross.dimension == Dimension.scalar ? ceilInt(l.gross.si) : null),
+    sources: const [],
+  );
   final String key;
   final Bi label;
   final Quantity gross;
@@ -93,7 +106,10 @@ class PriceQuote {
       return n == null ? null : roundTo(unitPrice * Rational.fromInt(n), 2);
     }
     if (u.dimension != item.gross.dimension) return null;
-    return roundTo(unitPrice * item.gross.inUnit(u), 2);
+    // Emballages entiers : on paie ce qu'on achète, pas seulement le besoin.
+    final size = item.packageSize, n = item.packages;
+    final bought = size == null || n == null ? item.gross : size.scale(n);
+    return roundTo(unitPrice * bought.inUnit(u), 2);
   }
 }
 

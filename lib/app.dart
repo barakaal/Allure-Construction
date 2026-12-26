@@ -38,6 +38,7 @@ GoRouter buildRouter() => GoRouter(
                     : s.pathParameters['estimate'],
                 calculatorId: s.uri.queryParameters['calc'],
                 planId: s.uri.queryParameters['plan'],
+                list: s.uri.queryParameters['list'],
                 manual: s.extra as Map<String, Object?>?,
               ),
             ),

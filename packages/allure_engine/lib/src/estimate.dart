@@ -123,6 +123,19 @@ class EstimateLine {
     );
   }
 
+  EstimateLine renamed(String materialId, Bi label) => EstimateLine(
+    materialId: materialId,
+    label: label,
+    net: net,
+    waste: waste,
+    gross: gross,
+    formula: formula,
+    packageSize: packageSize,
+    packages: packages,
+    packageLabel: packageLabel,
+    assumptions: assumptions,
+  );
+
   final String materialId;
   final Bi label;
   final Quantity net;
@@ -197,6 +210,16 @@ class EstimateResult {
   final List<EstimateLine> lines;
   final List<Bi> warnings;
   final ResultStatus status;
+
+  EstimateResult copyWith({List<EstimateLine>? lines, List<Bi>? warnings}) =>
+      EstimateResult(
+        calculatorId: calculatorId,
+        version: version,
+        inputs: inputs,
+        lines: lines ?? this.lines,
+        warnings: warnings ?? this.warnings,
+        status: status,
+      );
 
   EstimateLine line(String materialId) =>
       lines.firstWhere((l) => l.materialId == materialId);

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../application/pricing.dart';
 import '../application/settings.dart';
 import '../data/repository.dart';
 import '../l10n/app_localizations.dart';
@@ -86,13 +87,12 @@ Future<Uint8List> buildPdf(
     headerAlignment: pw.Alignment.centerLeft,
   );
 
-  final items = b.purchases;
-  final totals = computeBudget(
-    items,
-    b.quotes,
-    taxes: settings.taxes(lang),
-    delivery: decodeRational(b.project.delivery),
-  );
+  final pricing = Pricing(b, settings), items = pricing.items;
+  final totals = pricing.totals(lang);
+  final lists = [
+    for (final x in b.lists)
+      if (x.included) x,
+  ];
   String q(EstimateLine x, Quantity v) =>
       fmt.quantity(v, liquid: Fmt.isLiquid(x.materialId));
 
@@ -146,49 +146,58 @@ Future<Uint8List> buildPdf(
         for (final row in b.plans)
           if (row.plan.rooms.isNotEmpty)
             ..._plan(row.name, row.plan, fmt, l, heading, table),
-        if (b.estimates.isNotEmpty) heading(l.materials),
-        for (final e in b.estimates) ...[
+        if (lists.isNotEmpty) heading(l.materials),
+        for (final e in lists) ...[
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 8, bottom: 3),
             child: pw.Text(
-              '${e.name} — ${statusLabel(e.value.status, l)}',
+              [
+                e.title(lang, withPlan: b.plans.length > 1),
+                if (e.result != null) statusLabel(e.result!.status, l),
+              ].join(' — '),
               style: bold,
             ),
           ),
-          if (e.staleReason != null)
-            warning(l.staleResult(e.staleReason!.of(lang))),
-          table(
-            [
-              l.material,
-              l.netQuantity,
-              l.waste,
-              l.grossQuantity,
-              l.purchased,
-              l.formula,
-            ],
-            [
-              for (final x in e.value.lines)
-                [
-                  x.label.of(lang),
-                  q(x, x.net),
-                  fmt.percent(x.waste),
-                  q(x, x.gross),
-                  fmt.purchase(x),
-                  x.formula.of(lang),
-                ],
-            ],
-            const {
-              0: pw.FlexColumnWidth(2),
-              1: pw.FlexColumnWidth(1.4),
-              2: pw.FlexColumnWidth(),
-              3: pw.FlexColumnWidth(1.4),
-              4: pw.FlexColumnWidth(1.4),
-              5: pw.FlexColumnWidth(3),
-            },
-          ),
-          for (final a in {for (final x in e.value.lines) ...x.assumptions})
+          if (e.problem != null)
+            warning(
+              e.custom
+                  ? l.staleResult(e.problem!.of(lang))
+                  : '${l.complete} : ${e.problem!.of(lang)}',
+            ),
+          if (e.lines.isNotEmpty)
+            table(
+              [
+                l.material,
+                l.netQuantity,
+                l.waste,
+                l.grossQuantity,
+                l.purchased,
+                l.formula,
+              ],
+              [
+                for (final x in e.lines)
+                  [
+                    x.label.of(lang),
+                    q(x, x.net),
+                    fmt.percent(x.waste),
+                    q(x, x.gross),
+                    fmt.purchase(x),
+                    x.formula.of(lang),
+                  ],
+              ],
+              const {
+                0: pw.FlexColumnWidth(2),
+                1: pw.FlexColumnWidth(1.4),
+                2: pw.FlexColumnWidth(),
+                3: pw.FlexColumnWidth(1.4),
+                4: pw.FlexColumnWidth(1.4),
+                5: pw.FlexColumnWidth(3),
+              },
+            ),
+          for (final a in {for (final x in e.lines) ...x.assumptions})
             pw.Text('• ${a.of(lang)}', style: small),
-          for (final w in e.value.warnings) warning(w.of(lang)),
+          for (final w in e.result?.warnings ?? const <Bi>[])
+            warning(w.of(lang)),
         ],
         if (items.isNotEmpty) ...[
           heading(l.purchases),
@@ -204,8 +213,12 @@ Future<Uint8List> buildPdf(
                           liquid: i.key.startsWith('paint.'),
                         )
                       : '${fmt.packages(i.packages!, i.packageLabel)}${i.packageSize == null ? '' : ' (${fmt.quantity(i.packageSize!, liquid: i.key.startsWith('paint.'))})'}',
-                  b.quotes[i.key]?.supplier ?? '',
-                  switch (b.quotes[i.key]?.costOf(i)) {
+                  switch (pricing.quotes[i.key]) {
+                    null => '',
+                    final q when pricing.isOwn(i) => q.supplier,
+                    final q => l.priceSource(q.supplier),
+                  },
+                  switch (pricing.quotes[i.key]?.costOf(i)) {
                     final Rational r => fmt.money(r),
                     null => '—',
                   },
@@ -229,6 +242,12 @@ Future<Uint8List> buildPdf(
               pw.Text('$k : ${fmt.money(v)}', textAlign: pw.TextAlign.right),
             pw.Text('${l.total} : ${fmt.money(totals.total)}', style: bold),
             if (totals.unpriced > 0) warning(l.unpriced(totals.unpriced)),
+            if (pricing.simulated)
+              warning(
+                l.onlinePricesNotice(
+                  WebPrice.seen.toIso8601String().substring(0, 10),
+                ),
+              ),
           ],
         ],
       ],
