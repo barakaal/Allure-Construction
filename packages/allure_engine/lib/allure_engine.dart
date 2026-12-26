@@ -20,6 +20,7 @@ export 'src/furnish.dart';
 export 'src/history.dart';
 export 'src/items.dart';
 export 'src/light_cache.dart';
+export 'src/light_map.dart';
 export 'src/materials.dart';
 export 'src/mesh.dart';
 export 'src/networks.dart';

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:allure_engine/allure_engine.dart';
@@ -18,13 +19,75 @@ void main() {
     final n = mesh.vertices.length ~/ RealMesh.stride;
     expect(mesh.cellOf, hasLength(n));
     expect(mesh.index.every((i) => i < n), isTrue);
-    expect(mesh.cellOf.every((c) => c >= 0 && c < mesh.cellCount), isTrue);
+    // Un sommet a sa propre cellule, ou lit la carte de lumière.
+    expect(mesh.cellOf.every((c) => c >= -1 && c < mesh.first), isTrue);
+    expect(mesh.first + mesh.spot.length, mesh.cellCount);
     expect(mesh.ranges.fold(0, (s, r) => s + r.count), mesh.index.length);
     expect(mesh.keys, hasLength(mesh.cellCount));
   });
 
   test('même plan, mêmes repères de lumière', () {
     expect(RealMesh.of(RealScene.of(plan)).keys, mesh.keys);
+  });
+
+  test('chaque suite de triangles tient dans sa boîte', () {
+    const slack = 1e-4;
+    for (final r in mesh.ranges) {
+      for (var k = r.first; k < r.first + r.count; k++) {
+        final o = mesh.index[k] * RealMesh.stride;
+        for (final (a, lo, hi) in [
+          (0, r.low.x, r.high.x),
+          (1, r.low.y, r.high.y),
+          (2, r.low.z, r.high.z),
+        ]) {
+          expect(
+            mesh.vertices[o + a],
+            inInclusiveRange(lo - slack, hi + slack),
+          );
+        }
+      }
+    }
+  });
+
+  test('carte de lumière : grilles séparées, murs lisses', () {
+    final map = mesh.map;
+    // Deux grilles ne se partagent aucun point.
+    expect(mesh.spot.toSet(), hasLength(mesh.spot.length));
+    expect(mesh.spot.every((s) => s < map.width * map.height), isTrue);
+    for (var i = 0; i < mesh.cellOf.length; i++) {
+      if (mesh.cellOf[i] >= 0) continue;
+      final light = mesh.spread(Float32List(mesh.cellCount * 3));
+      expect(light[i * 3], inInclusiveRange(0, 1));
+      expect(light[i * 3 + 1], inInclusiveRange(0, 1));
+      expect(light[i * 3 + 2], -1);
+      break;
+    }
+    // Lumière uniforme et grenue : la carte la rend uniforme.
+    final n = mesh.cellCount, trust = Float32List(n)..fillRange(0, n, 1);
+    final light = Float32List(n * 3);
+    for (var i = 0; i < n * 3; i++) {
+      light[i] = 1 + ((i ~/ 3) % 2 == 0 ? .2 : -.2);
+    }
+    mesh.chart(light, trust);
+    var far = 0.0;
+    for (var c = mesh.first; c < n; c++) {
+      if (mesh.rooms[c] < 0 || mesh.grain[c] < .2) continue;
+      far = math.max(far, (light[c * 3] - 1).abs());
+    }
+    expect(far, lessThan(.05));
+  });
+
+  test('demi-précision fidèle', () {
+    double back(int h) {
+      final e = h >> 10 & 31, m = h & 1023;
+      return e == 0 ? 0 : math.pow(2, e - 15).toDouble() * (1 + m / 1024);
+    }
+
+    for (final v in [.001, .02, .18, .5, 1.0, 3.7, 40.0]) {
+      expect(back(LightMap.toHalf(v)), closeTo(v, v * .001));
+    }
+    expect(LightMap.toHalf(0), 0);
+    expect(LightMap.toHalf(double.nan), 0);
   });
 
   test('adoucir garde une lumière uniforme, et retire le grain', () {
@@ -40,7 +103,12 @@ void main() {
     }
     double spread(Float32List l) =>
         l.fold(0.0, (s, v) => s + (v - .5) * (v - .5)) / l.length;
-    expect(spread(mesh.soften(grain, .6, trust)), lessThan(spread(grain) / 2));
+    Float32List own(Float32List l) =>
+        Float32List.sublistView(l, 0, mesh.first * 3);
+    expect(
+      spread(own(mesh.soften(grain, .6, trust))),
+      lessThan(spread(own(grain)) / 2),
+    );
   });
 
   test('scène à deux étages : plafond de chaque pièce à sa hauteur', () {

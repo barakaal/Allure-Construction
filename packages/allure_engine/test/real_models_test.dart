@@ -86,12 +86,11 @@ void main() {
     );
     final lost = <String>[];
     var seen = 0;
-    for (var i = 0; i < m.cellCount; i++) {
+    for (var i = m.first; i < m.cellCount; i++) {
       final c = i * 6;
       // Le haut des murs et le plafond, là où aucun meuble ne touche.
-      if (m.rooms[i] < 0 || m.cells[c + 2] < 2.3 || m.keys[i] >> 57 < 1) {
-        continue;
-      }
+      final chart = m.map.charts[m.map.owner[m.spot[i - m.first]]];
+      if (m.rooms[i] < 0 || m.cells[c + 2] < 2.3 || chart.room < 0) continue;
       if (lights.any(
         (p) =>
             (p.$1 - m.cells[c]).abs() < .4 &&
