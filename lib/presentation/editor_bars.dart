@@ -30,6 +30,13 @@ class EditorToolBar extends StatelessWidget {
     final l = context.l, tool = editor.tool, empty = editor.plan.rooms.isEmpty;
     final kind = editor.style.kind;
     final opening = tool == EditorTool.opening;
+    // Un mur extérieur choisi reste l'appui de la pièce qu'on dessine.
+    final wall = editor.selection.opening == null
+        ? editor.selection.wall ?? editor.anchor
+        : editor.anchor;
+    final on = wall != null && editor.plan.roomsOf(wall).length == 1
+        ? wall
+        : null;
     void style(OpeningKind k) => editor.use(
       EditorTool.opening,
       opening: openingStyles.firstWhere((s) => s.kind == k),
@@ -42,10 +49,16 @@ class EditorToolBar extends StatelessWidget {
         () => editor.use(EditorTool.select),
       ),
       (
+        Icons.gesture,
+        l.toolFreehand,
+        tool == EditorTool.freehand,
+        () => editor.use(EditorTool.freehand, on: on),
+      ),
+      (
         Icons.crop_square,
         l.toolRoom,
         tool == EditorTool.room,
-        () => editor.use(EditorTool.room),
+        () => editor.use(EditorTool.room, on: on),
       ),
       if (!empty) ...[
         (
@@ -301,18 +314,48 @@ class ContextBar extends ConsumerWidget {
   (String, String?, List<Widget>) _tool(BuildContext context) {
     final l = context.l;
     switch (editor.tool) {
+      case EditorTool.freehand:
+        final n = editor.points.length;
+        return (
+          l.toolFreehand,
+          editor.anchor != null
+              ? l.drawOnWallHint
+              : n > 0
+              ? l.freehandMore
+              : l.freehandHint,
+          [
+            if (n > 2)
+              _action(
+                Icons.check,
+                l.closeOutline,
+                () => reportProblem(context, tools.closeOutline()),
+              ),
+            if (n > 0)
+              _action(
+                Icons.backspace_outlined,
+                l.eraseStroke,
+                () => editor.setPoints(const []),
+              ),
+            if (editor.anchor case final w?)
+              _action(
+                Icons.auto_awesome_outlined,
+                l.roomTemplates,
+                () => addKit(context, editor, on: w),
+              ),
+          ],
+        );
       case EditorTool.room:
         final fresh = editor.previewing ? plan.rooms.values.last : null;
         return (
           l.toolRoom,
           fresh == null
-              ? l.drawRoomHint
+              ? (editor.anchor == null ? l.drawRoomHint : l.drawOnWallHint)
               : fmt.area(RoomTakeoff.of(plan, fresh).floorArea),
           [
             _action(
               Icons.auto_awesome_outlined,
               l.roomTemplates,
-              () => addKit(context, editor),
+              () => addKit(context, editor, on: editor.anchor),
             ),
             _action(Icons.straighten, l.enterSizes, () async {
               await forms.addRoom(context, fmt);
@@ -402,7 +445,21 @@ class ContextBar extends ConsumerWidget {
               l.turn,
               () => _try(
                 context,
-                (p) => p.updateItem(rotateItem(p.items[i.id]!, rat(-90))),
+                (p) => carryItem(p, rotateItem(p.items[i.id]!, rat(-90))),
+              ),
+            ),
+          if (canFrameStairs(i.type))
+            FilterChip(
+              avatar: const Icon(Icons.stairs_outlined, size: 18),
+              showCheckmark: false,
+              label: Text(l.structural),
+              tooltip: l.structuralStairs,
+              selected: i.stringers != null,
+              onSelected: (on) => _try(
+                context,
+                (p) => p.updateItem(
+                  i.copyWith(stringers: () => on ? defaultStringers(i) : null),
+                ),
               ),
             ),
           _action(
@@ -488,6 +545,8 @@ class ContextBar extends ConsumerWidget {
         '${l.wallNumber(n)} · ${room.name}',
         onFront == null
             ? fmt.length(side)
+            : plan.roomsOf(w.id).length == 1
+            ? '${fmt.length(side)} · ${l.pullRoomHint}'
             : '${fmt.length(side)} · ${l.dragWallHint}',
         [
           if (onFront case final open?)
@@ -496,6 +555,18 @@ class ContextBar extends ConsumerWidget {
               l.frontView,
               () => open(room.id, w.id),
             ),
+          if (onFront != null && plan.roomsOf(w.id).length == 1) ...[
+            _action(
+              Icons.gesture,
+              l.drawRoomHere,
+              () => editor.use(EditorTool.freehand, on: w.id),
+            ),
+            _action(
+              Icons.auto_awesome_outlined,
+              l.roomTemplates,
+              () => addKit(context, editor, on: w.id),
+            ),
+          ],
           _action(
             Icons.straighten,
             l.length,
@@ -555,16 +626,17 @@ class ContextBar extends ConsumerWidget {
   }
 }
 
-/// Premier écran d'un plan vide : trois façons de commencer.
+/// Premier écran d'un plan vide : plusieurs façons de commencer.
 class EmptyPlan extends StatelessWidget {
   const EmptyPlan({
     super.key,
+    required this.onFreehand,
     required this.onDraw,
     required this.onKit,
     required this.onSize,
     required this.onScan,
   });
-  final VoidCallback onDraw, onKit, onSize, onScan;
+  final VoidCallback onFreehand, onDraw, onKit, onSize, onScan;
 
   @override
   Widget build(BuildContext context) {
@@ -589,6 +661,12 @@ class EmptyPlan extends StatelessWidget {
                 children: [
                   Text(l.startPlan, style: t.titleLarge),
                   const SizedBox(height: 8),
+                  option(
+                    Icons.gesture,
+                    l.startFreehand,
+                    l.startFreehandHint,
+                    onFreehand,
+                  ),
                   option(
                     Icons.draw_outlined,
                     l.startDraw,

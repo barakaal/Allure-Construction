@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
+import 'light_map.dart';
 import 'mesh.dart';
 import 'tracer.dart';
 
@@ -10,14 +11,25 @@ import 'tracer.dart';
 /// peut escamoter.
 @immutable
 class MeshRange {
-  const MeshRange(this.first, this.count, {this.host, this.glass = false});
+  const MeshRange(
+    this.first,
+    this.count,
+    this.low,
+    this.high, {
+    this.host,
+    this.glass = false,
+  });
   final int first, count;
   final String? host;
   final bool glass;
+
+  /// Boîte qui l'entoure : hors du champ, elle n'est pas dessinée.
+  final V3 low, high;
 }
 
-/// Scène réaliste mise en forme pour la puce graphique : grands triangles
-/// découpés, sommets partagés, lumière indirecte à calculer par cellule.
+/// Scène réaliste mise en forme pour la puce graphique. La lumière indirecte
+/// se mesure par cellule : une par sommet pour les formes courbes, une grille
+/// ([LightMap]) pour les grandes faces planes.
 class RealMesh {
   RealMesh._(
     this.vertices,
@@ -28,6 +40,11 @@ class RealMesh {
     this.keys,
     this.grain,
     this.rooms,
+    this.map,
+    this.first,
+    this.spot,
+    this.tones,
+    this._mapped,
     this.low,
     this.high,
   );
@@ -39,8 +56,19 @@ class RealMesh {
   final Uint32List index;
   final List<MeshRange> ranges;
 
-  /// Cellule de lumière de chaque sommet.
+  /// Cellule de lumière de chaque sommet, ou -1 s'il lit la carte.
   final Int32List cellOf;
+
+  /// Carte de lumière; ses mesures suivent les cellules, à partir de [first].
+  final LightMap map;
+  final int first;
+
+  /// Place dans la carte et couleur repliée de chaque mesure de la carte.
+  final Int32List spot;
+  final Float32List tones;
+
+  /// Place dans la carte de chaque sommet (2 par sommet).
+  final Float32List _mapped;
 
   /// Par cellule : point de mesure (3) et normale (3).
   final Float32List cells;
@@ -56,7 +84,7 @@ class RealMesh {
   /// l'un dedans, l'autre dehors, ne partagent pas leur lumière.
   final Int32List rooms;
 
-  /// Face du bâti qui ne regarde aucune pièce : dehors, ou cachée dans un mur.
+  /// Mesure cachée : sa face regarde une pièce, elle non.
   static const hidden = -2;
 
   /// Boîte de la maison, sans le terrain.
@@ -107,15 +135,25 @@ class RealMesh {
       return math.min(step, .08 + d * .4);
     }
 
-    // Murs d'abord groupés par porteur, vitrages à la fin.
-    final order = List.generate(n, (i) => i);
-    int rank(int i) =>
-        s.hosts[i] +
-        (s.surfaces[s.mats[i]].matter == Matter.glass ? s.names.length + 1 : 0);
-    order.sort((a, b) {
-      final k = rank(a).compareTo(rank(b));
-      return k != 0 ? k : a.compareTo(b);
-    });
+    final map = LightMap.build(s);
+    // Murs d'abord groupés par porteur, vitrages à la fin; puis par quartier,
+    // pour ne dessiner que ce qui est dans le champ.
+    final ranks = Int32List(n);
+    for (var i = 0; i < n; i++) {
+      final glass = s.surfaces[s.mats[i]].matter == Matter.glass;
+      var part = 0;
+      if (!land(i)) {
+        int q(int a, double size) =>
+            ((tri[i * 9 + a] - lo[a]) / size).floor().clamp(0, 31);
+        part = 1 + q(0, 2.2) + 32 * q(1, 2.2) + 1024 * q(2, 2.6);
+      }
+      ranks[i] = (s.hosts[i] + (glass ? s.names.length + 1 : 0)) * 32769 + part;
+    }
+    final order = List.generate(n, (i) => i)
+      ..sort((a, b) {
+        final k = ranks[a].compareTo(ranks[b]);
+        return k != 0 ? k : a.compareTo(b);
+      });
 
     final verts = _Floats(1 << 16), cells = _Floats(1 << 14);
     final index = <int>[], cellOf = <int>[], keys = <int>[];
@@ -123,23 +161,20 @@ class RealMesh {
     // Centre des triangles voisins, pesé par leur aire.
     final sum = _Floats(1 << 13);
     var area = 0.0;
-    // Pièce que regarde le triangle en cours, plus un; 31 dehors ou dans
-    // l'épaisseur d'un mur, 0 pour un objet. Un bout caché et un bout visible ne partagent rien.
-    var place = 0;
+    final mapped = _Floats(1 << 14);
     final seen = <(double, double, double, double, double, double, int), int>{};
     final cellAt = <int, int>{};
     final ranges = <MeshRange>[];
     final a = Float64List(8), b = Float64List(8), c = Float64List(8);
 
-    int cell(Float64List v, double cx, double cy, double cz, bool shell) {
+    int cell(Float64List v, double cx, double cy, double cz) {
       final far = away(v[0], v[1]) > 12;
       // Au loin, le terrain ne voit que le ciel : une seule mesure suffit.
       int q(double x) => (x * 20).round() & 0xFFFF;
       int m(double x) => (x * 2).round() + 2;
       final key = far
           ? -1
-          : ((place & 31) << 57) |
-                (q(v[0]) << 41) |
+          : (q(v[0]) << 41) |
                 (q(v[1]) << 25) |
                 (q(v[2]) << 9) |
                 (m(v[3]) * 25 + m(v[4]) * 5 + m(v[5]));
@@ -152,7 +187,7 @@ class RealMesh {
         for (var i = 0; i < 4; i++) {
           sum.add(0);
         }
-        grain.add(shell ? want(v[0], v[1], v[2]) : step * .5);
+        grain.add(step * .5);
         return k;
       }();
       sum.data[id * 4] += cx * area;
@@ -162,7 +197,7 @@ class RealMesh {
       return id;
     }
 
-    int vertex(Float64List v, int mat, Surface m, V3 mid, bool shell) {
+    int vertex(Float64List v, int mat, Surface m, V3 mid, int chart) {
       final l = math.sqrt(v[3] * v[3] + v[4] * v[4] + v[5] * v[5]) + 1e-20;
       final nx = v[3] / l, ny = v[4] / l, nz = v[5] / l;
       final fold = foldNormal(nx, ny, nz);
@@ -173,7 +208,7 @@ class RealMesh {
         fold,
         v[6],
         v[7],
-        mat * 64 + place,
+        mat * 65536 + chart + 1,
       )] ??= () {
         final id = verts.length ~/ stride;
         verts
@@ -189,7 +224,18 @@ class RealMesh {
         v[3] = nx;
         v[4] = ny;
         v[5] = nz;
-        cellOf.add(cell(v, mid.x, mid.y, mid.z, shell));
+        if (chart < 0) {
+          cellOf.add(cell(v, mid.x, mid.y, mid.z));
+          mapped
+            ..add(0)
+            ..add(0);
+        } else {
+          final (x, y) = map.place(chart, v[0], v[1], v[2]);
+          cellOf.add(-1);
+          mapped
+            ..add(x)
+            ..add(y);
+        }
         return id;
       }();
     }
@@ -200,7 +246,7 @@ class RealMesh {
       Float64List c,
       int mat,
       int deep, {
-      bool shell = false,
+      int chart = -1,
     }) {
       double span(Float64List p, Float64List q) {
         final x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2];
@@ -211,18 +257,7 @@ class RealMesh {
       // voisins la coupent au même point et rien ne s'ouvre.
       final ab = span(a, b), bc = span(b, c), ca = span(c, a);
       final most = math.max(ab, math.max(bc, ca));
-      bool long() {
-        if (most > step || !shell || most <= .08) return most > step;
-        final (p, q) = most == ab
-            ? (a, b)
-            : most == bc
-            ? (b, c)
-            : (c, a);
-        return most >
-            want((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2);
-      }
-
-      if (deep < 24 && long()) {
+      if (chart < 0 && deep < 24 && most > step) {
         final m = Float64List(8);
         final (p, q, r) = most == ab
             ? (a, b, c)
@@ -232,8 +267,8 @@ class RealMesh {
         for (var i = 0; i < 8; i++) {
           m[i] = (p[i] + q[i]) / 2;
         }
-        emit(p, m, r, mat, deep + 1, shell: shell);
-        emit(m, q, r, mat, deep + 1, shell: shell);
+        emit(p, m, r, mat, deep + 1);
+        emit(m, q, r, mat, deep + 1);
         return;
       }
       final m = s.surfaces[mat];
@@ -245,34 +280,21 @@ class RealMesh {
         (a[1] + b[1] + c[1]) / 3,
         (a[2] + b[2] + c[2]) / 3,
       );
-      // 31 : face du bâti qui ne regarde aucune pièce.
-      final faces = !shell
-          ? -1
-          : s.roomAt(
-              mid.x + a[3] * .02,
-              mid.y + a[4] * .02,
-              mid.z + a[5] * .02 - .01,
-            );
-      place = !shell
-          ? 0
-          : faces < 0
-          ? 31
-          : 1 + faces % 30;
       index
-        ..add(vertex(Float64List.fromList(a), mat, m, mid, shell))
-        ..add(vertex(Float64List.fromList(b), mat, m, mid, shell))
-        ..add(vertex(Float64List.fromList(c), mat, m, mid, shell));
+        ..add(vertex(Float64List.fromList(a), mat, m, mid, chart))
+        ..add(vertex(Float64List.fromList(b), mat, m, mid, chart))
+        ..add(vertex(Float64List.fromList(c), mat, m, mid, chart));
     }
 
     var from = 0;
     // Terrain : trame fine sous la maison, de plus en plus large au loin.
     List<double> lines(double lo, double hi) {
       final out = <double>[], from = lo - .6, to = hi + .6;
-      final count = math.max(1, ((to - from) / step).ceil());
+      final count = math.max(1, ((to - from) / (step * 1.5)).ceil());
       for (var i = 0; i <= count; i++) {
         out.add(from + (to - from) * i / count);
       }
-      for (var d = step * 1.4; d < 1500; d *= 1.4) {
+      for (var d = step * 2; d < 1500; d *= 1.7) {
         out
           ..insert(0, out.first - d)
           ..add(out.last + d);
@@ -313,11 +335,38 @@ class RealMesh {
       }
     }
 
+    void close(int i) {
+      if (from == index.length) return;
+      final low = [1e30, 1e30, 1e30], high = [-1e30, -1e30, -1e30];
+      for (var k = from; k < index.length; k++) {
+        for (var a = 0; a < 3; a++) {
+          final v = verts.data[index[k] * stride + a];
+          low[a] = math.min(low[a], v);
+          high[a] = math.max(high[a], v);
+        }
+      }
+      final h = s.hosts[i];
+      ranges.add(
+        MeshRange(
+          from,
+          index.length - from,
+          V3(low[0], low[1], low[2]),
+          V3(high[0], high[1], high[2]),
+          host: h == 0 ? null : s.names[h - 1],
+          glass: s.surfaces[s.mats[i]].matter == Matter.glass,
+        ),
+      );
+      from = index.length;
+    }
+
     var soil = false;
     for (var k = 0; k < n; k++) {
       final i = order[k];
       if (land(i)) {
-        if (!soil) ground(i);
+        if (!soil) {
+          ground(i);
+          close(i);
+        }
         soil = true;
         continue;
       }
@@ -341,74 +390,92 @@ class RealMesh {
       final nx = uy * vz - uz * vy, ny = uz * vx - ux * vz;
       final nz = ux * vy - uy * vx;
       if (nx * nx + ny * ny + nz * nz > 1e-14) {
-        emit(a, b, c, s.mats[i], 0, shell: s.shells[i] == 1);
+        emit(a, b, c, s.mats[i], 0, chart: map.of[i]);
       }
-      if (k + 1 == n || rank(order[k + 1]) != rank(i)) {
-        final h = s.hosts[i];
-        ranges.add(
-          MeshRange(
-            from,
-            index.length - from,
-            host: h == 0 ? null : s.names[h - 1],
-            glass: s.surfaces[s.mats[i]].matter == Matter.glass,
-          ),
-        );
-        from = index.length;
-      }
-    }
-
-    if (from < index.length) {
-      ranges.add(MeshRange(from, index.length - from));
+      if (k + 1 == n || ranks[order[k + 1]] != ranks[i]) close(i);
     }
 
     // Le point de mesure s'écarte des arêtes et de la surface, pour ne pas
-    // tomber dans le mur voisin.
-    final points = cells.done, near = sum.data;
-    final rooms = Int32List(keys.length);
-    int facing(int k) => s.roomAt(
-      points[k * 6] + points[k * 6 + 3] * .02,
-      points[k * 6 + 1] + points[k * 6 + 4] * .02,
-      points[k * 6 + 2] + points[k * 6 + 5] * .02 - .01,
-    );
-    for (var k = 0; k < keys.length; k++) {
-      final t = near[k * 4 + 3], o = k * 6;
-      final x = points[o], y = points[o + 1], z = points[o + 2];
-      final dx = near[k * 4] / t - x;
-      final dy = near[k * 4 + 1] / t - y;
-      final dz = near[k * 4 + 2] / t - z;
+    // tomber dans l'objet voisin.
+    final first = keys.length, near = sum.data, rooms = <int>[];
+    for (var k = 0; k < first; k++) {
+      final t = near[k * 4 + 3], o = k * 6, v = cells.data;
+      final dx = near[k * 4] / t - v[o];
+      final dy = near[k * 4 + 1] / t - v[o + 1];
+      final dz = near[k * 4 + 2] / t - v[o + 2];
       final l = math.sqrt(dx * dx + dy * dy + dz * dz);
-      final own = keys[k] < 0 ? 0 : keys[k] >> 57;
-      // Une surface glissée sous le mur voisin se mesure côté pièce : on
-      // avance vers le centre jusqu'à y être.
-      for (final (far, part) in const [(.04, .4), (.08, .8), (9.0, 1.0)]) {
-        final q = l < 1e-9 ? 0.0 : math.min(far, l * part) / l;
-        points[o] = x + dx * q + points[o + 3] * .004;
-        points[o + 1] = y + dy * q + points[o + 4] * .004;
-        points[o + 2] = z + dz * q + points[o + 5] * .004;
-        rooms[k] = facing(k);
-        if (own == 0 || own == 31 || rooms[k] % 30 == own - 1) break;
-      }
-      if (own == 31) rooms[k] = hidden;
+      final q = l < 1e-9 ? 0.0 : math.min(.04, l * .4) / l;
+      v[o] += dx * q + v[o + 3] * .004;
+      v[o + 1] += dy * q + v[o + 4] * .004;
+      v[o + 2] += dz * q + v[o + 5] * .004;
+      rooms.add(
+        s.roomAt(
+          v[o] + v[o + 3] * .02,
+          v[o + 1] + v[o + 4] * .02,
+          v[o + 2] + v[o + 5] * .02 - .01,
+        ),
+      );
+    }
+    // Puis les mesures de la carte.
+    final spot = <int>[], tones = <double>[];
+    for (final c in map.charts) {
+      final u = c.normal, m = s.surfaces[s.mats[c.parts.first]];
+      final tone = foldColor(m.r, m.g, m.b);
+      c.measures(s, (x, y, p) {
+        for (final v in [p.x, p.y, p.z, u.x, u.y, u.z]) {
+          cells.add(v);
+        }
+        int q(double x) => (x * 40).round() & 0x1FFFF;
+        int d(double x) => (x * 2).round() + 2;
+        keys.add(
+          (1 << 62) |
+              (q(p.x) << 41) |
+              (q(p.y) << 24) |
+              ((q(p.z) & 0xFFFF) << 8) |
+              (d(u.x) * 25 + d(u.y) * 5 + d(u.z)),
+        );
+        grain.add(c.room == -2 ? .05 : want(p.x, p.y, p.z));
+        final r = s.roomAt(
+          p.x + u.x * .02,
+          p.y + u.y * .02,
+          p.z + u.z * .02 - .01,
+        );
+        rooms.add(c.room >= 0 && r != c.room ? hidden : r);
+        spot.add((c.y + y) * map.width + c.x + x);
+        tones.add(tone);
+      });
     }
     return RealMesh._(
       verts.done,
       Uint32List.fromList(index),
       ranges,
       Int32List.fromList(cellOf),
-      points,
+      cells.done,
       Int64List.fromList(keys),
       grain.done,
-      rooms,
+      Int32List.fromList(rooms),
+      map,
+      first,
+      Int32List.fromList(spot),
+      Float32List.fromList(tones),
+      mapped.done,
       V3(lo[0], lo[1], lo[2]),
       V3(hi[0], hi[1], hi[2]),
     );
   }
 
   /// Lumière de chaque sommet, d'après celle des cellules (3 par cellule).
+  /// Un sommet qui lit la carte donne plutôt sa place : u, v, puis -1.
   Float32List spread(Float32List light) {
     final out = Float32List(cellOf.length * 3);
     for (var i = 0; i < cellOf.length; i++) {
       final c = cellOf[i] * 3;
+      if (c < 0) {
+        out[i * 3] = _mapped[i * 2];
+        out[i * 3 + 1] = _mapped[i * 2 + 1];
+        out[i * 3 + 2] = -1;
+        continue;
+      }
       out[i * 3] = light[c];
       out[i * 3 + 1] = light[c + 1];
       out[i * 3 + 2] = light[c + 2];
@@ -416,14 +483,19 @@ class RealMesh {
     return out;
   }
 
-  /// Adoucit la lumière entre cellules proches et de même orientation : le
+  /// Carte de lumière lissée. Corrige aussi [light] sur place.
+  Uint16List chart(Float32List light, Float32List trust, {double wide = 1}) =>
+      map.develop(spot, light, first, trust, grain, rooms, cells, wide: wide);
+
+  /// Adoucit la lumière des sommets, entre cellules proches et de même
+  /// orientation, sans toucher à celle de la carte : le
   /// grain du tirage disparaît, les dégradés restent.
   ///
   /// La couleur, plus bruitée que la luminosité, est lissée plus largement.
   Float32List soften(Float32List light, double reach, Float32List trust) {
     final fine = smooth(light, reach, trust);
     final wide = smooth(light, reach * 2.2, trust);
-    for (var i = 0; i < fine.length; i += 3) {
+    for (var i = 0; i < first * 3; i += 3) {
       final a = fine[i] + fine[i + 1] + fine[i + 2];
       final b = wide[i] + wide[i + 1] + wide[i + 2];
       if (b <= 0) continue;
@@ -437,7 +509,7 @@ class RealMesh {
   /// Voir [soften]. [trust] : poids de chaque cellule; une cellule enfouie (0)
   /// ne compte pas et se règle sur ses voisines.
   Float32List smooth(Float32List light, double reach, [Float32List? trust]) {
-    final n = cellCount;
+    final n = first;
     int slot(int x, int y, int z) =>
         ((x & 0x1FFFFF) << 42) | ((y & 0x1FFFFF) << 21) | (z & 0x1FFFFF);
     int cut(double v, double step) => (v / step).floor();
@@ -461,7 +533,7 @@ class RealMesh {
     final grids = [for (var k = 0; k < 4; k++) sort(reach / (1 << k))];
     final grid = grids.first;
     int at(double v) => cut(v, reach);
-    final out = Float32List(n * 3), lost = <int>[];
+    final out = Float32List.fromList(light), lost = <int>[];
     for (var i = 0; i < n; i++) {
       final x = cells[i * 6], y = cells[i * 6 + 1], z = cells[i * 6 + 2];
       final nx = cells[i * 6 + 3], ny = cells[i * 6 + 4], nz = cells[i * 6 + 5];
@@ -503,10 +575,9 @@ class RealMesh {
           }
         }
       }
-      // Caché dans un mur, il ne prend rien du dehors, même dans son plan.
-      if (own <= 0 && (w <= 0 || rooms[i] == hidden)) {
+      if (own <= 0 && w <= 0) {
         lost.add(i);
-        if (w <= 0) continue;
+        continue;
       }
       w += own;
       r += light[i * 3] * own;
@@ -531,8 +602,6 @@ class RealMesh {
               if (list == null) continue;
               for (var k = 0; k < list.length; k += 1 + list.length ~/ 24) {
                 final j = list[k] * 3;
-                // Caché au coin d'une pièce, il en prend la teinte.
-                if (rooms[i] == hidden && rooms[list[k]] < 0) continue;
                 around.add((out[j] + out[j + 1] + out[j + 2], j));
               }
             }
@@ -541,11 +610,7 @@ class RealMesh {
       }
       if (around.isEmpty) continue;
       around.sort((a, b) => a.$1.compareTo(b.$1));
-      // Caché dans un mur, il ne doit surtout pas briller au coin de la pièce.
-      final (l, j) =
-          around[(around.length * (rooms[i] == hidden ? .12 : .35)).toInt()];
-      final own = out[i * 3] + out[i * 3 + 1] + out[i * 3 + 2];
-      if (own > 0 && own < l) continue;
+      final j = around[(around.length * .35).toInt()].$2;
       out.setRange(i * 3, i * 3 + 3, out, j);
     }
     return out;

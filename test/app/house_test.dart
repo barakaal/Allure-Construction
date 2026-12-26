@@ -1,6 +1,8 @@
 import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/presentation/house_page.dart';
 import 'package:allure_construction/presentation/plan_editor_page.dart';
+import 'package:allure_construction/presentation/plan_painter.dart';
+import 'package:allure_construction/presentation/walk.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,6 +123,57 @@ void main() {
     await h.stop();
   });
 
+  testWidgets('tous les étages sur un plan : toucher une pièce y fait entrer', (
+    t,
+  ) async {
+    final h = await Harness.start(t, seed: tall);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Voir la maison en 3D');
+    ChoiceChip chip(String s) =>
+        t.widget(find.widgetWithText(ChoiceChip, s).first);
+    // Une maison à étages s'ouvre avec ses niveaux réunis.
+    expect(chip('Tous sur un plan').selected, isTrue);
+    final all = await plans(h);
+    final house = Building([for (final (n, p) in all) (n, n, p)]);
+    final painter = t
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((c) => c.painter)
+        .whereType<HousePainter>()
+        .single;
+    final flat = painter.house.flat!,
+        box = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is HousePainter,
+        );
+    expect(
+      flat.plan.rooms.length,
+      all.fold(0, (n, p) => n + p.$2.rooms.length),
+    );
+    // Une pièce de l'étage, dans le plan réuni.
+    final (room, _) = flat.rooms.last;
+    final (level, own) = flat.origin(room.id);
+    expect(level, 1);
+    final c = RoomCenter.of(flat.plan, room);
+    final at = painter.camera.project(V3(c.dx, c.dy, 0), t.getSize(box))!;
+    await t.tapAt(t.getTopLeft(box) + at);
+    await h.settle();
+    expect(find.text('Quitter la visite'), findsOneWidget);
+    expect(chip(house.levels[1].name).selected, isTrue);
+    expect(chip(own.name).selected, isTrue);
+    // Le petit plan ramène au rez-de-chaussée, première case en bas à gauche.
+    final mini = find.bySemanticsLabel(
+      'Plan de la maison : touchez une pièce pour y aller',
+    );
+    final r = t.getRect(mini);
+    await t.tapAt(r.bottomLeft + const Offset(14, -14));
+    await h.settle();
+    expect(chip('Rez-de-chaussée').selected, isTrue);
+    await h.tapText('Quitter la visite');
+    expect(chip('Tous sur un plan').selected, isTrue);
+    await h.tapText('Toute la maison');
+    expect(t.takeException(), isNull);
+    await h.stop();
+  });
+
   testWidgets('une copie de plan ne s’empile pas', (t) async {
     final h = await Harness.start(t, seed: seed);
     await h.tapText('Maison Tremblay');
@@ -176,6 +229,55 @@ void main() {
     // Colonne d'évacuation absente : dit, jamais inventé.
     expect(find.textContaining('colonne d’évacuation'), findsWidgets);
     await h.stop();
+  });
+
+  testWidgets('escalier intégré à la structure : bouton, limons, matériaux', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await seed(r);
+        final p = (await r.loadPlan(ground))!.plan;
+        await r.savePlan(
+          ground,
+          p.addItem(newItem(itemType('stairs_l'), p).copyWith(at: Pt.of(2, 2))),
+        );
+      },
+    );
+    Future<Item> stairs() async =>
+        (await plans(h)).single.$2.items.values
+            .firstWhere((i) => i.type == 'stairs_l');
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    final canvas = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is PlanPainter,
+    );
+    final painter = (t.widget(canvas) as CustomPaint).painter! as PlanPainter;
+    await t.tapAt(
+      t.getTopLeft(canvas) + painter.view.toScreen(toOffset(Pt.of(2, 2))),
+    );
+    await h.settle();
+    expect((await stairs()).stringers, isNull);
+    await h.tapText('Structurel');
+    final n = (await stairs()).stringers!;
+    await h.tapText('Détails');
+    await h.tap(find.byTooltip('Un limon de plus'));
+    expect((await stairs()).stringers, n + 1);
+    expect(find.text('Bois restant sous les entailles'), findsOneWidget);
+    for (final g in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
+      await expectLater(t, meetsGuideline(g));
+    }
+    await h.tapText('Structure');
+    await h.tapText('Limon d’escalier');
+    expect(find.textContaining('2x12'), findsWidgets);
+    await h.tap(find.byTooltip('Fermer'));
+    await h.tap(find.byTooltip('Matériaux du plan'));
+    await h.tapText('Escaliers de charpente');
+    expect(t.takeException(), isNull);
+    await h.stop();
+    handle.dispose();
   });
 
   for (final dark in [false, true]) {

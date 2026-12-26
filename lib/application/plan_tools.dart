@@ -25,7 +25,10 @@ enum HandleKind {
   itemTurn,
 
   /// Hauteur du plafond, depuis le haut d'un mur.
-  ceiling;
+  ceiling,
+
+  /// Tire une nouvelle pièce hors d'un mur extérieur.
+  extend;
 
   /// Poignée qui n'agit qu'en hauteur : sans objet sur le plan 2D.
   bool get vertical => switch (this) {
@@ -48,6 +51,17 @@ class Handle {
 
 V3 _v(Pt p, [Rational? z]) =>
     V3(p.x.toDouble(), p.y.toDouble(), z?.toDouble() ?? 0);
+
+/// Direction du dehors pour un mur extérieur; `null` s'il est mitoyen.
+Pt? outwardOf(Plan plan, String wallId) {
+  final owners = plan.roomsOf(wallId);
+  if (owners.length != 1) return null;
+  final r = owners.single;
+  final i = plan.wallsOf(r).indexWhere((w) => w.id == wallId);
+  final a = plan.nodes[r.nodeIds[i]]!;
+  final b = plan.nodes[r.nodeIds[(i + 1) % r.nodeIds.length]]!;
+  return -(b - a).unit.left;
+}
 
 /// Poignées de l'élément sélectionné, communes aux vues 2D et 3D.
 List<Handle> handlesOf(Plan plan, Selection s) {
@@ -86,13 +100,14 @@ List<Handle> handlesOf(Plan plan, Selection s) {
     ];
   }
   if (plan.walls[s.wall] case final w?) {
+    final out = outwardOf(plan, w.id);
+    final mid = (plan.start(w) + plan.end(w)) * rat('1/2');
     return [
       Handle(HandleKind.node, _v(plan.start(w)), id: w.a),
       Handle(HandleKind.node, _v(plan.end(w)), id: w.b),
-      Handle(
-        HandleKind.ceiling,
-        _v((plan.start(w) + plan.end(w)) * rat('1/2'), w.height),
-      ),
+      Handle(HandleKind.ceiling, _v(mid, w.height)),
+      if (out != null)
+        Handle(HandleKind.extend, _v(mid + out * rat('6/10')), id: w.id),
     ];
   }
   if (plan.rooms[s.room] case final r?) {
@@ -133,7 +148,18 @@ class PlanTools {
   /// Vrai si l'outil actif dessine en glissant.
   bool get draws => editor.tool != EditorTool.select;
 
-  void begin(double x, double y) => _from = _pt(x, y);
+  /// Traits à main levée déjà faits, en attente de la suite.
+  List<Pt> _ink = const [];
+  List<Pt> _stroke = [];
+  InkDraft? _read;
+
+  void begin(double x, double y) {
+    _from = _pt(x, y);
+    _stroke = [_from!];
+    _read = null;
+    // L'outil a pu être quitté entre-temps.
+    if (editor.points.isEmpty) _ink = const [];
+  }
 
   void draw(double x, double y, double reach) {
     final from = _from, to = _pt(x, y);
@@ -142,6 +168,33 @@ class PlanTools {
     switch (editor.tool) {
       case EditorTool.select || EditorTool.outline:
         return;
+      case EditorTool.freehand:
+        final last = _stroke.last;
+        if (math.sqrt((to - last).norm2.toDouble()) < reach * .12) return;
+        _stroke.add(to);
+        final all = _joined;
+        _read = readInk(
+          editor.committed,
+          all,
+          thickness: thickness.si,
+          step: _coarse,
+          reach: r,
+          wallId: _anchor,
+          chained: _ink.isNotEmpty,
+        );
+        editor.showDraft(_read?.points ?? const [], stroke: all);
+      case EditorTool.room when _anchor != null:
+        final p = editor.committed;
+        final axis = draftOnWall(
+          p,
+          _anchor!,
+          from,
+          to,
+          thickness: thickness.si,
+          step: _coarse,
+          reach: r,
+        );
+        _attempt(axis, (p) => _polygon(p, axis));
       case EditorTool.room:
         final d = draftRectangle(
           editor.committed,
@@ -193,6 +246,69 @@ class PlanTools {
     }
   }
 
+  /// Mur choisi, s'il donne encore sur l'extérieur.
+  String? get _anchor {
+    final a = editor.anchor, p = editor.committed;
+    return p.walls.containsKey(a) && p.roomsOf(a!).length == 1 ? a : null;
+  }
+
+  /// Le trait en cours, mis bout à bout avec les précédents.
+  List<Pt> get _joined {
+    if (_ink.isEmpty) return _stroke;
+    double d(Pt a, Pt b) => math.sqrt((a - b).norm2.toDouble());
+    final a = _ink.first, b = _ink.last;
+    final s = _stroke.first, e = _stroke.last;
+    final ways = [
+      (d(b, s), () => [..._ink, ..._stroke]),
+      (d(b, e), () => [..._ink, ..._stroke.reversed]),
+      (d(a, e), () => [..._stroke, ..._ink]),
+      (d(a, s), () => [..._stroke.reversed, ..._ink]),
+    ]..sort((x, y) => x.$1.compareTo(y.$1));
+    return ways.first.$2();
+  }
+
+  /// Fin d'un trait : pièce, cloison, ou mur qui attend la suite.
+  Bi? _inkDone() {
+    final read = _read, all = _joined, before = editor.committed;
+    _read = null;
+    if (read == null) {
+      editor.setPoints(editor.points);
+      return const Bi(
+        'Trait trop court : dessinez un mur ou une pièce.',
+        'Stroke too short: draw a wall or a room.',
+      );
+    }
+    if (read.kind == InkKind.open) {
+      _ink = all;
+      editor.setPoints(read.points);
+      return null;
+    }
+    final points = editor.points, anchored = _anchor != null;
+    try {
+      editor.apply(
+        (p) => applyInk(
+          p,
+          read,
+          name: _nextName,
+          height: height,
+          thickness: thickness,
+        ),
+      );
+    } on EngineException catch (e) {
+      editor.setPoints(points);
+      return e.message;
+    }
+    onTick?.call();
+    if (anchored) {
+      _selectNew(before, editor.tool);
+    } else {
+      // On garde le crayon : la pièce suivante se dessine à la suite.
+      _ink = const [];
+      editor.setPoints(const []);
+    }
+    return null;
+  }
+
   void _attempt(List<Pt> outline, Plan Function(Plan) change) {
     try {
       final next = change(editor.committed);
@@ -227,6 +343,12 @@ class PlanTools {
   /// Termine le tracé. Renvoie l'erreur à afficher si rien n'a été ajouté.
   Bi? finish({required bool keep}) {
     final before = editor.committed, tool = editor.tool;
+    if (tool == EditorTool.freehand) {
+      _from = null;
+      if (keep) return _inkDone();
+      editor.setPoints(editor.points);
+      return null;
+    }
     final problem = editor.previewing ? null : editor.problem;
     _from = null;
     editor.endPreview(keep: keep);
@@ -267,6 +389,7 @@ class PlanTools {
     final before = editor.committed, points = editor.points;
     try {
       editor.apply((p) => _polygon(p, points));
+      _ink = const [];
       _selectNew(before, EditorTool.outline);
       return null;
     } on EngineException catch (e) {
@@ -339,8 +462,13 @@ class PlanTools {
   }
 
   void drop({required bool keep}) {
+    final before = editor.committed, pulled = _handle?.kind;
     _handle = null;
     editor.endPreview(keep: keep);
+    if (pulled == HandleKind.extend) {
+      if (keep) _selectNew(before, EditorTool.select);
+      return;
+    }
     // Une ouverture peut avoir changé de mur.
     final o = editor.selection.opening;
     if (o != null && editor.committed.openings.containsKey(o)) {
@@ -362,6 +490,19 @@ class PlanTools {
       return p.moveNode(h.id!, p.nodes[h.id!]! + delta);
     }
     if (h.kind == HandleKind.side) return _pull(p, h.id!, d);
+    if (h.kind == HandleKind.extend) {
+      final n = outwardOf(p, h.id!);
+      if (n == null) return p;
+      final out = d.x * n.x.toDouble() + d.y * n.y.toDouble();
+      final deep = snapTo(fromDouble(out), _coarse);
+      if (deep < rat('3/10')) return p;
+      return p.addAdjacent(
+        wallId: h.id!,
+        name: _nextName,
+        depth: Quantity(deep, Dimension.linear),
+        thickness: thickness,
+      );
+    }
     if (p.items[s.item] case final i?) return _dragItem(p, h.kind, i, to, d);
     if (p.openings[s.opening] case final o?) {
       return _dragOpening(p, h.kind, o, to, d, wallId);
@@ -394,20 +535,21 @@ class PlanTools {
 
     switch (k) {
       case HandleKind.itemRight:
-        return p.updateItem(stretch(ItemEdge.right, f.c, f.s));
+        return carryItem(p, stretch(ItemEdge.right, f.c, f.s));
       case HandleKind.itemLeft:
-        return p.updateItem(stretch(ItemEdge.left, -f.c, -f.s));
+        return carryItem(p, stretch(ItemEdge.left, -f.c, -f.s));
       case HandleKind.itemBack:
-        return p.updateItem(stretch(ItemEdge.back, -f.s, f.c));
+        return carryItem(p, stretch(ItemEdge.back, -f.s, f.c));
       case HandleKind.itemFront:
-        return p.updateItem(stretch(ItemEdge.front, f.s, -f.c));
+        return carryItem(p, stretch(ItemEdge.front, f.s, -f.c));
       case HandleKind.itemTop:
         final h = maxR(step, _snap(i.height.toDouble() + d.z));
-        return p.updateItem(i.copyWith(height: h));
+        return carryItem(p, i.copyWith(height: h));
       case HandleKind.itemTurn:
         // La poignée est devant l'objet : son angle est celui de la façade.
         final a = math.atan2(to.y - f.y, to.x - f.x) * 180 / math.pi + 90;
-        return p.updateItem(
+        return carryItem(
+          p,
           rotateItem(i, rat((a / 15).round() * 15) - i.angle),
         );
       default:
@@ -415,13 +557,23 @@ class PlanTools {
         var n = placeItem(p, i, target, step: step);
         if (itemType(i.type).mount == Mount.wall && d.z != 0) {
           final room = p.roomAt(n.at);
-          final top = (room?.ceilingHeight ?? height.si) - i.height;
-          final z = _snap(i.elevation.toDouble() + d.z);
-          n = n.copyWith(
-            elevation: maxR(Rational.zero, minR(maxR(Rational.zero, top), z)),
-          );
+          final ceiling = room?.ceilingHeight ?? height.si;
+          final top = maxR(Rational.zero, ceiling - i.height);
+          final mid = (i.elevation + i.height / rat(2)).toDouble() + d.z;
+          final aside = math.sqrt(d.x * d.x + d.y * d.y);
+          // Le doigt a quitté le mur (plancher, coin de pièce), ou glisse de
+          // côté : l'objet garde sa hauteur.
+          final off =
+              mid < 0 ||
+              mid > ceiling.toDouble() ||
+              (nearestFace(p, target)?.$2 ?? 0) > .4;
+          final level = d.z.abs() < .25 && d.z.abs() < aside * .35;
+          if (!off && !level) {
+            final z = _snap(i.elevation.toDouble() + d.z);
+            n = n.copyWith(elevation: maxR(Rational.zero, minR(top, z)));
+          }
         }
-        return p.updateItem(n);
+        return carryItem(p, n);
     }
   }
 

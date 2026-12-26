@@ -6,6 +6,7 @@ import 'items.dart';
 import 'networks.dart';
 import 'plan.dart';
 import 'shell.dart';
+import 'stair_framing.dart';
 import 'structure_takeoff.dart';
 import 'takeoff.dart';
 import 'text.dart';
@@ -97,6 +98,7 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
       if (c.id != 'floor_covering' &&
           c.id != 'tile' &&
           (c.id != 'floor_framing' || framed) &&
+          (c.id != 'stair_framing' || plan.items.values.any(isFramedStairs)) &&
           (c.id != 'roof_framing' || shell?.roof != null))
         MaterialSpec(
           c.id,
@@ -105,6 +107,7 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
           preset:
               _always.contains(c.id) ||
               c.id == 'floor_framing' ||
+              c.id == 'stair_framing' ||
               c.id == 'roof_framing',
         ),
     if (within != null) ...[

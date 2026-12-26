@@ -129,6 +129,7 @@ class Item {
     this.wallId,
     this.color,
     this.steps,
+    this.stringers,
   });
   final String id, type;
   final Pt at;
@@ -143,6 +144,10 @@ class Item {
   /// Escalier : nombre de contremarches choisi, sinon calculé.
   final int? steps;
 
+  /// Escalier bâti dans la charpente : nombre de limons. `null` : simple objet
+  /// posé.
+  final int? stringers;
+
   Item copyWith({
     String? id,
     Pt? at,
@@ -154,6 +159,7 @@ class Item {
     String? Function()? wallId,
     String? Function()? color,
     int? Function()? steps,
+    int? Function()? stringers,
   }) => Item(
     id: id ?? this.id,
     type: type,
@@ -166,6 +172,7 @@ class Item {
     wallId: wallId == null ? this.wallId : wallId(),
     color: color == null ? this.color : color(),
     steps: steps == null ? this.steps : steps(),
+    stringers: stringers == null ? this.stringers : stringers(),
   );
 }
 
@@ -257,6 +264,65 @@ class Plan {
   final Map<String, Item> items;
   final int _next;
   final Shell? _shell;
+
+  /// Plans posés sur une même feuille, chacun décalé. Les identifiants du
+  /// plan d'ordre i deviennent « i:identifiant ». Pour l'affichage seulement.
+  static Plan sheet(List<(Plan plan, Pt shift)> parts) {
+    final nodes = <String, Pt>{}, walls = <String, Wall>{};
+    final openings = <String, Opening>{}, rooms = <String, Room>{};
+    final items = <String, Item>{};
+    for (final (i, (plan, shift)) in parts.indexed) {
+      String own(String id) => '$i:$id';
+      for (final e in plan.nodes.entries) {
+        nodes[own(e.key)] = e.value + shift;
+      }
+      for (final w in plan.walls.values) {
+        walls[own(w.id)] = Wall(
+          id: own(w.id),
+          a: own(w.a),
+          b: own(w.b),
+          thickness: w.thickness,
+          height: w.height,
+          loadBearing: w.loadBearing,
+          locked: w.locked,
+        );
+      }
+      for (final o in plan.openings.values) {
+        openings[own(o.id)] = Opening(
+          id: own(o.id),
+          wallId: own(o.wallId),
+          kind: o.kind,
+          offset: o.offset,
+          width: o.width,
+          height: o.height,
+          sill: o.sill,
+          style: o.style,
+          hingeAtEnd: o.hingeAtEnd,
+          swingLeft: o.swingLeft,
+        );
+      }
+      for (final r in plan.rooms.values) {
+        rooms[own(r.id)] = Room(
+          id: own(r.id),
+          name: r.name,
+          nodeIds: [for (final n in r.nodeIds) own(n)],
+          ceilingHeight: r.ceilingHeight,
+          status: r.status,
+          provenance: r.provenance,
+          floor: r.floor,
+          paint: r.paint,
+        );
+      }
+      for (final x in plan.items.values) {
+        items[own(x.id)] = x.copyWith(
+          id: own(x.id),
+          at: x.at + shift,
+          wallId: () => x.wallId == null ? null : own(x.wallId!),
+        );
+      }
+    }
+    return Plan._(nodes, walls, openings, rooms, items, 1);
+  }
 
   /// Enveloppe du niveau; valeurs de départ si rien n'a été choisi.
   Shell get shell => _shell ?? Shell.initial;
@@ -570,20 +636,25 @@ class Plan {
     );
   }
 
-  /// Divise une pièce par une cloison droite entre deux points de son contour.
+  /// Divise une pièce par une cloison entre deux points de son contour; [via] :
+  /// coins de la cloison, à l'intérieur de la pièce.
   Plan splitRoom(
     String roomId,
     Pt from,
     Pt to, {
+    List<Pt> via = const [],
     required String newName,
     required Quantity thickness,
   }) {
-    final poly = axisPolygon(_room(roomId));
-    final mid = (from + to) * rat('1/2');
-    if (from == to ||
+    final poly = axisPolygon(_room(roomId)), path = [from, ...via, to];
+    if (path.toSet().length < path.length ||
         locate(from, poly) != Side.boundary ||
         locate(to, poly) != Side.boundary ||
-        locate(mid, poly) != Side.inside) {
+        via.any((p) => locate(p, poly) != Side.inside) ||
+        [
+          for (var i = 0; i + 1 < path.length; i++)
+            (path[i] + path[i + 1]) * rat('1/2'),
+        ].any((m) => locate(m, poly) != Side.inside)) {
       throw planError(
         'invalid_partition',
         'La cloison doit relier deux murs à travers la pièce.',
@@ -591,24 +662,30 @@ class Plan {
       );
     }
     return _edit((d) {
-      final a = d.nodeAt(from), b = d.nodeAt(to);
+      final at = [for (final p in path) d.nodeAt(p)];
       final r = d.rooms[roomId]!;
-      if (d.connect(a, b, thickness.si, r.ceilingHeight).length != 2) {
-        throw planError(
-          'invalid_partition',
-          'La cloison touche un autre mur.',
-          'The partition touches another wall.',
-        );
+      for (var i = 0; i + 1 < at.length; i++) {
+        if (d.connect(at[i], at[i + 1], thickness.si, r.ceilingHeight).length !=
+            2) {
+          throw planError(
+            'invalid_partition',
+            'La cloison touche un autre mur.',
+            'The partition touches another wall.',
+          );
+        }
       }
-      final ids = r.nodeIds, ia = ids.indexOf(a);
+      final ids = r.nodeIds, ia = ids.indexOf(at.first);
       final turned = [...ids.skip(ia), ...ids.take(ia)];
-      final ib = turned.indexOf(b);
-      d.rooms[roomId] = r.copyWith(nodeIds: turned.sublist(0, ib + 1));
+      final ib = turned.indexOf(at.last);
+      final bends = at.sublist(1, at.length - 1);
+      d.rooms[roomId] = r.copyWith(
+        nodeIds: [...turned.sublist(0, ib + 1), ...bends.reversed],
+      );
       final id = d.id('r');
       d.rooms[id] = Room(
         id: id,
         name: newName,
-        nodeIds: List.unmodifiable([...turned.sublist(ib), a]),
+        nodeIds: List.unmodifiable([...turned.sublist(ib), at.first, ...bends]),
         ceilingHeight: r.ceilingHeight,
         status: r.status,
         provenance: r.provenance,
@@ -1130,10 +1207,17 @@ class Plan {
           if (i.wallId != null) 'wallId': i.wallId,
           if (i.color != null) 'color': i.color,
           if (i.steps != null) 'steps': i.steps,
+          if (i.stringers != null) 'stringers': i.stringers,
         },
     ],
     if (_shell != null) 'shell': _shell.toJson(),
   };
+
+  static int? _stringers(Object? v) {
+    if (v == null) return null;
+    if (v is int && v >= 2 && v <= 6) return v;
+    throw const FormatException('Nombre de limons invalide');
+  }
 
   static String? _color(Object? v) {
     if (v == null) return null;
@@ -1219,6 +1303,7 @@ class Plan {
                 wallId: m['wallId'] as String?,
                 color: _color(m['color']),
                 steps: m['steps'] as int?,
+                stringers: _stringers(m['stringers']),
               ),
         },
         j['next']! as int,

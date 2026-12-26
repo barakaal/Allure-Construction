@@ -18,6 +18,7 @@ class RealSubject {
     this.mood = Mood.day,
     this.lights,
     this.grade,
+    this.open = const {},
   });
   final Plan plan;
   final bool closed;
@@ -34,6 +35,10 @@ class RealSubject {
   /// Hauteur du terrain; sinon au pied du niveau le plus bas.
   final double? grade;
 
+  /// Portes et fenêtres ouvertes, de 0 à 1 (voir [leafRef]). La puce
+  /// graphique les déplace; seule l'image calculée les reconstruit.
+  final Map<String, double> open;
+
   TraceScene build() => RealScene.of(
     plan,
     closed: closed,
@@ -43,10 +48,34 @@ class RealSubject {
     mood: mood,
     lights: lights,
     grade: grade,
+    open: open,
   );
 
   bool sees(RealSubject o) =>
       hidden.length == o.hidden.length && hidden.containsAll(o.hidden);
+
+  /// Copie avec d'autres portes ouvertes.
+  RealSubject swung(Map<String, double> open) => RealSubject(
+    plan,
+    closed: closed,
+    hidden: hidden,
+    holes: holes,
+    extra: extra,
+    others: others,
+    mood: mood,
+    lights: lights,
+    grade: grade,
+    open: open,
+  );
+
+  /// Place de chaque vantail ouvert, par [leafName].
+  Map<String, Pose> get poses => {
+    for (final (plan, dz) in [(plan, 0.0), ...others])
+      for (final o in plan.openings.values)
+        if (open[leafRef(dz, o.id)] case final t?)
+          for (final (k, p) in leafPoses(plan, o, t).indexed)
+            leafName(leafRef(dz, o.id), k): p.lifted(dz),
+  };
 
   /// Même scène, quel que soit le point de vue.
   bool same(RealSubject o) =>
@@ -147,7 +176,10 @@ class RealRender {
     required int height,
     required int goal,
   }) {
-    final fresh = _subject == null || !_subject!.same(subject);
+    final fresh =
+        _subject == null ||
+        !_subject!.same(subject) ||
+        !identical(_subject!.open, subject.open);
     _subject = subject;
     _to.send(
       _Job(

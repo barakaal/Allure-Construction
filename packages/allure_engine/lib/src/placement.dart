@@ -362,6 +362,146 @@ Item against(Plan plan, Item item, WallFace face, Rational s) {
   );
 }
 
+/// Mur auquel [i] est fixé, ou auquel tient la tablette qui le porte.
+String? hangsOn(Item i) => switch (itemType(i.type).mount) {
+  Mount.wall || Mount.surface => i.wallId,
+  _ => null,
+};
+
+/// Surfaces où l'on peut poser quelque chose sur [host], sous le point
+/// (x, y) : dessus de table, tablettes, assise. Du bas vers le haut.
+List<Rational> _levels(Item host, double x, double y, double room) {
+  final f = ItemFrame(host), h = host.height.toDouble();
+  final (lx, ly) = f.local(x, y);
+  final fx = lx / f.w + .5, fy = ly / f.d + .5;
+  // Les petits volumes (livres, poignées) ne portent rien.
+  final under = [
+    for (final p in partsOf(host))
+      if (p.top >= .8 &&
+          (p.x1 - p.x0) * f.w >= .18 &&
+          (p.y1 - p.y0) * f.d >= .13 &&
+          fx >= p.x0 - 1e-6 &&
+          fx <= p.x1 + 1e-6 &&
+          fy >= p.y0 - 1e-6 &&
+          fy <= p.y1 + 1e-6)
+        p,
+  ];
+  final out = <double>{
+    for (final p in under)
+      if (!under.any(
+        (q) => q.z1 > p.z1 + 1e-6 && (q.z0 - p.z1) * h < room - 1e-6,
+      ))
+        p.z1,
+  }.toList()..sort();
+  return [
+    for (final z in out)
+      host.elevation + roundTo(host.height * fromDouble(z), 6),
+  ];
+}
+
+bool _holds(Item o) => switch (itemType(o.type).mount) {
+  Mount.ceiling || Mount.surface => false,
+  _ => !isStairs(o.type),
+};
+
+/// Vrai si [i] repose sur [host].
+bool _rests(Item i, Item host) {
+  if (i.id == host.id || !_holds(host)) return false;
+  if (itemType(i.type).mount != Mount.surface) return false;
+  final x = i.at.x.toDouble(), y = i.at.y.toDouble();
+  if (!ItemFrame(host).contains(x, y, .01)) return false;
+  final slack = rat('3/100');
+  return i.elevation.signum > 0 &&
+      [
+        host.elevation + host.height,
+        ..._levels(host, x, y, 0),
+      ].any((z) => (z - i.elevation).abs() <= slack);
+}
+
+/// Meuble qui porte [item] près de [target] : le point de pose, ramené sur le
+/// meuble s'il en dépasse de peu, et la hauteur de la surface.
+({Item host, Pt at, Rational level})? supportFor(
+  Plan plan,
+  Item item,
+  Pt target,
+) {
+  final high = item.height.toDouble();
+  final ceiling =
+      plan.roomAt(target)?.ceilingHeight.toDouble() ?? double.infinity;
+  final x = target.x.toDouble(), y = target.y.toDouble();
+  ({Item host, Pt at, Rational level})? best;
+  var score = double.infinity;
+  for (final o in plan.items.values) {
+    if (o.id == item.id || !_holds(o)) continue;
+    final f = ItemFrame(o);
+    if (!f.contains(x, y, .15)) continue;
+    final (lx, ly) = f.local(x, y);
+    final ex = math.max(0.0, f.w / 2 - .02), ey = math.max(0.0, f.d / 2 - .02);
+    // D'abord le point voulu, puis le bord, puis de plus en plus au centre.
+    final tries = [
+      if (f.contains(x, y)) (lx, ly),
+      for (final k in const [1.0, .9, .8, .7])
+        (lx.clamp(-ex, ex) * k, ly.clamp(-ey, ey) * k),
+    ];
+    for (final (u, v) in tries) {
+      final (px, py) = f.at(u / f.w + .5, v / f.d + .5);
+      final far = math.sqrt((px - x) * (px - x) + (py - y) * (py - y));
+      if (far > .22) break;
+      var found = false;
+      for (final z in _levels(o, px, py, high)) {
+        final q = z.toDouble();
+        if (q < .25 || q > 2.2 || q + high > ceiling + 1e-6) continue;
+        found = true;
+        // La même tablette d'abord; sinon la surface la plus haute à portée
+        // de main; sinon la plus basse au-dessus.
+        final rank = (z - item.elevation).abs() < rat('1/100')
+            ? 0.0
+            : q <= 1.3
+            ? 10 - q
+            : 20 + q;
+        final s = rank + far * 100;
+        if (s < score) {
+          score = s;
+          best = (
+            host: o,
+            at: far < 1e-6 ? target : Pt(fromDouble(px), fromDouble(py)),
+            level: z,
+          );
+        }
+      }
+      if (found) break;
+    }
+  }
+  return best;
+}
+
+/// Remplace un objet par [next]; ce qui est posé dessus le suit.
+Plan carryItem(Plan plan, Item next) {
+  final old = plan.items[next.id];
+  var out = plan.updateItem(next);
+  if (old == null) return out;
+  final f = ItemFrame(old), g = ItemFrame(next);
+  final lift = next.height / old.height, turn = next.angle - old.angle;
+  for (final i in plan.items.values) {
+    if (!_rests(i, old)) continue;
+    final (x, y) = f.local(i.at.x.toDouble(), i.at.y.toDouble());
+    final (px, py) = g.at(x / f.w + .5, y / f.d + .5);
+    out = out.updateItem(
+      rotateItem(
+        i.copyWith(
+          at: _tidy(Pt(fromDouble(px), fromDouble(py))),
+          elevation: roundTo(
+            next.elevation + (i.elevation - old.elevation) * lift,
+            6,
+          ),
+        ),
+        turn,
+      ).copyWith(wallId: () => hangsOn(next)),
+    );
+  }
+  return out;
+}
+
 /// Pose [item] près de [target] selon son type : au mur, au plafond, sur un
 /// meuble ou au sol, avec aimantation aux coins et aux objets voisins.
 Item placeItem(
@@ -374,6 +514,7 @@ Item placeItem(
   final t = itemType(item.type);
   final near = reach ?? rat('3/10');
   final free = Pt(snapTo(target.x, step), snapTo(target.y, step));
+  final known = plan.items.containsKey(item.id);
   if (t.mount == Mount.wall || t.mount == Mount.floor) {
     final hit = nearestFace(plan, target);
     if (t.mount == Mount.wall && hit == null) {
@@ -433,28 +574,37 @@ Item placeItem(
         _near(target.y, [cy], rat('1/10')) ?? free.y,
       );
     }
+    final high = maxR(Rational.zero, top - item.height);
+    // Descendu à la main sous le plafond : il garde sa hauteur.
+    final before =
+        (plan.roomAt(item.at)?.ceilingHeight ?? rat('2438/1000')) - item.height;
+    final lowered = known && item.elevation < before - rat('1/100');
     return item.copyWith(
       at: at,
-      elevation: maxR(Rational.zero, top - item.height),
+      elevation: lowered ? minR(high, item.elevation) : high,
       wallId: () => null,
     );
   }
   if (t.mount == Mount.surface) {
-    Item? host;
-    for (final o in plan.items.values) {
-      final m = itemType(o.type).mount;
-      if (o.id == item.id || (m != Mount.floor && m != Mount.free)) continue;
-      if (o.height > rat('13/10') || o.height < rat('3/10')) continue;
-      if (!ItemFrame(o).contains(target.x.toDouble(), target.y.toDouble())) {
-        continue;
-      }
-      if (host == null || o.height > host.height) host = o;
+    final on = supportFor(plan, item, target);
+    if (on == null) {
+      // Une hauteur réglée à la main ne se perd pas en chemin.
+      final kept =
+          known &&
+          item.elevation.signum > 0 &&
+          !plan.items.values.any((o) => _rests(item, o));
+      return item.copyWith(
+        at: free,
+        elevation: kept ? null : Rational.zero,
+        wallId: () => null,
+      );
     }
     return item.copyWith(
-      at: free,
-      angle: host?.angle ?? item.angle,
-      elevation: host == null ? Rational.zero : host.elevation + host.height,
-      wallId: () => null,
+      at: identical(on.at, target) ? free : _tidy(on.at),
+      // Garde l'orientation choisie tant que l'objet reste sur son meuble.
+      angle: known && _rests(item, on.host) ? null : on.host.angle,
+      elevation: on.level,
+      wallId: () => hangsOn(on.host),
     );
   }
   return item.copyWith(at: free, wallId: () => null);
@@ -469,7 +619,8 @@ Item rotateItem(Item i, Rational degrees) {
   while (a >= turn) {
     a -= turn;
   }
-  return i.copyWith(angle: a, wallId: () => null);
+  final laid = itemType(i.type).mount == Mount.surface;
+  return i.copyWith(angle: a, wallId: () => laid ? i.wallId : null);
 }
 
 enum ItemEdge { left, right, front, back }

@@ -15,6 +15,7 @@ import 'placement.dart';
 import 'plan.dart';
 import 'quantity.dart';
 import 'roof.dart';
+import 'stair_framing.dart';
 import 'text.dart';
 
 /// Couches de la vue structure.
@@ -23,6 +24,7 @@ enum StructureLayer {
   connections(Bi('Clouage', 'Nailing')),
   floor(Bi('Solives de plancher', 'Floor joists')),
   subfloor(Bi('Sous-plancher', 'Subfloor')),
+  stairs(Bi('Escaliers', 'Stairs')),
   ceiling(Bi('Solives de plafond', 'Ceiling joists')),
   roof(Bi('Charpente du toit', 'Roof framing')),
   electrical(Bi('Électricité', 'Electrical')),
@@ -139,6 +141,55 @@ const Map<MemberKind, (Bi, Bi)> memberInfo = {
     Bi(
       'Solive jumelée qui encadre l’ouverture de l’escalier et reprend les solives coupées.',
       'Doubled joist framing the stair opening and carrying the cut joists.',
+    ),
+  ),
+  MemberKind.stringer: (
+    Bi('Limon d’escalier', 'Stair stringer'),
+    Bi(
+      'Pièce inclinée taillée dans un 2x12 : elle porte les marches. Clouée à la planche de suspension en haut, appuyée au plancher ou au palier en bas. Section et portée à faire valider.',
+      'Sloped member cut from a 2x12: it carries the treads. Nailed to the hanger board at the top, bearing on the floor or landing at the bottom. Size and span to be validated.',
+    ),
+  ),
+  MemberKind.tread: (
+    Bi('Marche', 'Tread'),
+    Bi(
+      'Planche horizontale clouée sur chaque limon, avec un nez à l’avant.',
+      'Horizontal board nailed to every stringer, with a nosing at the front.',
+    ),
+  ),
+  MemberKind.riser: (
+    Bi('Contremarche', 'Riser'),
+    Bi(
+      'Planche verticale qui ferme la marche et raidit l’avant de celle du dessus.',
+      'Vertical board closing the step and stiffening the front of the tread above.',
+    ),
+  ),
+  MemberKind.stairHanger: (
+    Bi('Planche de suspension', 'Hanger board'),
+    Bi(
+      'Panneau cloué à la solive de trémie ou au palier. Le haut des limons y est cloué par l’arrière : aucun étrier de métal n’est dessiné.',
+      'Panel nailed to the opening header or landing. Stringer tops are nailed to it from behind: no metal hanger is drawn.',
+    ),
+  ),
+  MemberKind.landingJoist: (
+    Bi('Cadre de palier', 'Landing framing'),
+    Bi(
+      'Rives et solives qui portent le palier entre deux volées.',
+      'Rims and joists carrying the landing between two flights.',
+    ),
+  ),
+  MemberKind.landingPost: (
+    Bi('Poteau de palier', 'Landing post'),
+    Bi(
+      'Descend la charge du palier au plancher. Ce qui se trouve dessous doit pouvoir la reprendre.',
+      'Carries the landing load down to the floor. What lies below must be able to take it.',
+    ),
+  ),
+  MemberKind.landingDeck: (
+    Bi('Panneau de palier', 'Landing deck'),
+    Bi(
+      'Dessus du palier, sous la finition.',
+      'Top of the landing, below the finish.',
     ),
   ),
   MemberKind.bridging: (
@@ -893,6 +944,33 @@ StructureModel structureModel(
           faces.addAll(_slab(panel, -.019, -.003, ref, n));
         }
       }
+    }
+  }
+  if (layers.contains(StructureLayer.stairs)) {
+    final chosen = rooms == null
+        ? plan.items.values
+        : plan.itemsOf([for (final id in rooms) plan.rooms[id]!]);
+    for (final i in chosen.where(isFramedStairs)) {
+      if (stringerThroat(i) <= 0) {
+        warnings.add(
+          const Bi(
+            'Un escalier est trop raide pour des limons entaillés : ajoutez des marches ou allongez-le.',
+            'A staircase is too steep for notched stringers: add steps or make it longer.',
+          ),
+        );
+        continue;
+      }
+      frameStairs(
+        i,
+        put: put,
+        add: (part, shape) {
+          final ref = 'm${parts.length}';
+          parts[ref] = part;
+          for (final v in shape) {
+            faces.add(Face3(FaceKind.member, v, ref: ref, member: part.kind));
+          }
+        },
+      );
     }
   }
   if (layers.contains(StructureLayer.ceiling)) {

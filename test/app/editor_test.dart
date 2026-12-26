@@ -349,7 +349,7 @@ void main() {
           (await h.run(() => h.repo.loadPlan(plan)))!.plan;
       await h.tapText('P');
       await h.tapText('RDC');
-      await h.tapText('Dessiner au doigt');
+      await h.tapText('Tracer un rectangle');
       final c = t.getCenter(canvas());
       await t.dragFrom(c - const Offset(120, 90), const Offset(240, 200));
       await h.settle();

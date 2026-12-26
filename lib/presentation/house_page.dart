@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/providers.dart';
 import '../application/real_render.dart';
 import '../data/repository.dart';
+import 'doors.dart';
 import 'format.dart';
 import 'house_sheets.dart';
 import 'plan_canvas.dart';
@@ -28,6 +29,7 @@ class HouseView {
     this.ground = true,
     this.inside = false,
     this.apart = false,
+    this.columns = 0,
   });
 
   /// Visite : tous les niveaux, plafonds posés, escaliers ouverts.
@@ -44,6 +46,10 @@ class HouseView {
   /// Étages écartés, chacun ouvert vers l'avant.
   final bool apart;
 
+  /// Tous les niveaux sur un même plan, en tant de colonnes; 0 = empilés.
+  final int columns;
+  bool get flat => columns > 0;
+
   @override
   bool operator ==(Object other) =>
       other is HouseView &&
@@ -51,21 +57,34 @@ class HouseView {
       other.roofs == roofs &&
       other.ground == ground &&
       other.inside == inside &&
-      other.apart == apart;
+      other.apart == apart &&
+      other.columns == columns;
   @override
-  int get hashCode => Object.hash(top, roofs, ground, inside, apart);
+  int get hashCode => Object.hash(top, roofs, ground, inside, apart, columns);
 }
 
 /// Maison prête à peindre, tranche par tranche.
 class HouseScene {
-  HouseScene(this.building, this.view, [HouseScene? old])
-    : slices = houseSlices(
-        building,
-        top: _top(building, view),
-        roofs: view.roofs && view.top == null && !view.apart,
-        basements: !view.ground || view.apart || _buried(building, view),
-        inside: view.inside,
-      ) {
+  factory HouseScene(Building b, HouseView v, [HouseScene? old]) {
+    final kept = old?.flat;
+    final flat = !v.flat
+        ? null
+        : identical(kept?.house, b) && kept!.columns == v.columns
+        ? kept
+        : FlatHouse(b, v.columns);
+    return HouseScene._(b, v, flat, old);
+  }
+
+  HouseScene._(this.building, this.view, this.flat, HouseScene? old)
+    : slices = flat != null
+          ? [HouseSlice(Level('*', '', flat.plan, Rational.zero), flat.wells)]
+          : houseSlices(
+              building,
+              top: _top(building, view),
+              roofs: view.roofs && view.top == null && !view.apart,
+              basements: !view.ground || view.apart || _buried(building, view),
+              inside: view.inside,
+            ) {
     for (final s in slices) {
       final before = old?.scenes[s.level.id];
       scenes[s.level.id] = Scene3.finish(
@@ -92,6 +111,9 @@ class HouseScene {
     }
   }
 
+  /// Plancher d'une tranche, vu de la plus haute : le repère des portes.
+  double doorBase(HouseSlice s) => s.base - slices.last.base;
+
   /// Hauteur à l'écran d'une tranche.
   double baseOf(HouseSlice s) =>
       s.base + (view.apart ? slices.indexOf(s) * 2.4 : 0);
@@ -110,19 +132,26 @@ class HouseScene {
 
   final Building building;
   final HouseView view;
+
+  /// Niveaux réunis, quand la vue les met sur un même plan.
+  final FlatHouse? flat;
   final List<HouseSlice> slices;
   final Map<String, Scene3> scenes = {};
 
-  /// Réseaux des niveaux affichés, avec la hauteur de chacun.
-  late final List<(double, Networks)> networks = () {
+  /// Réseaux des niveaux affichés, avec la place de chacun.
+  late final List<(V3, Networks)> networks = () {
     final all = houseNetworks(building);
     return [
-      for (final s in slices) (baseOf(s), all[building.indexOf(s.level.id)]),
+      if (flat case final f?)
+        for (final (i, (x, y)) in f.shifts.indexed) (V3(x, y, 0), all[i])
+      else
+        for (final s in slices)
+          (V3(0, 0, baseOf(s)), all[building.indexOf(s.level.id)]),
     ];
   }();
 
   /// La maison est ouverte par le dessus : murs avant escamotés.
-  bool get open => view.top != null || !view.roofs || view.apart;
+  bool get open => view.top != null || !view.roofs || view.apart || view.flat;
   bool get grass =>
       view.inside || (view.ground && !slices.any((s) => s.level.basement));
 
@@ -137,16 +166,47 @@ class HouseScene {
               (s == slices.last && !open ? 1.2 : 0),
         ),
     ],
-    pitch: open ? .8 : .32,
+    yaw: view.flat ? 0 : -.6,
+    pitch: view.flat ? 1.05 : (open ? .8 : .32),
     aspect: aspect,
   );
 
+  /// Cadre serré du plan réuni : il remplit l'écran, noms compris.
+  Camera3 fill(double aspect, Size size) {
+    var c = fit(aspect);
+    final top = slices.single.level.plan.ceiling.toDouble();
+    final pts = [
+      for (final n in slices.single.level.plan.nodes.values)
+        for (final z in [0.0, top]) V3(n.x.toDouble(), n.y.toDouble(), z),
+    ];
+    for (var k = 0; k < 5; k++) {
+      final p = [for (final q in pts) ?c.project(q, size)];
+      if (p.length < pts.length) return c;
+      var box = Rect.fromPoints(p.first, p.first);
+      for (final q in p) {
+        box = box.expandToInclude(Rect.fromPoints(q, q));
+      }
+      // Sous les commandes du haut, au-dessus du nom du premier rang.
+      final free = Rect.fromLTRB(
+        12,
+        size.height * .1,
+        size.width - 12,
+        size.height * .93,
+      );
+      c = c
+          .pan(free.center - box.center, size)
+          .zoom(math.min(free.width / box.width, free.height / box.height));
+    }
+    return c;
+  }
+
   /// Même maison pour le rendu réaliste, dans le repère du dernier niveau.
-  RealSubject subject(Camera3 c) {
+  RealSubject subject(Camera3 c, [Map<String, double> doors = const {}]) {
     final last = slices.last, z = last.base;
     return RealSubject(
       last.level.plan,
       closed: view.inside,
+      holes: flat == null ? const [] : slices.single.wells,
       grade: view.inside ? -z : null,
       hidden: open
           ? scenes[last.level.id]!.cutWalls(c.eye - V3(0, 0, z))
@@ -155,6 +215,7 @@ class HouseScene {
       extra: _extra,
       mood: realSettings.mood,
       lights: realSettings.lights,
+      open: doors,
     );
   }
 
@@ -176,8 +237,11 @@ class HousePage extends ConsumerStatefulWidget {
 }
 
 class _HousePageState extends ConsumerState<HousePage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   HouseView _view = const HouseView();
+
+  /// Première ouverture : une maison à étages se montre sur un seul plan.
+  bool _fresh = true;
   HouseScene? _scene;
   String _key = '';
   Camera3? _camera;
@@ -198,7 +262,9 @@ class _HousePageState extends ConsumerState<HousePage>
     final key = [
       for (final p in b.plans) ...[p.id, p.name, p.document],
     ].join('|');
-    if (_scene != null && key == _key && _scene!.view == _view) return _scene;
+    if (_scene != null && key == _key && _scene!.view == _view && !_view.flat) {
+      return _scene;
+    }
     final building = key == _key && _scene != null
         ? _scene!.building
         : Building([for (final p in b.plans) (p.id, p.name, p.plan)]);
@@ -207,7 +273,26 @@ class _HousePageState extends ConsumerState<HousePage>
     if (_view.top != null && building.indexOf(_view.top!) < 0) {
       _view = const HouseView();
     }
+    final many = building.levels.length > 1;
+    if (_fresh && many) _view = _flatView(building);
+    _fresh = false;
+    // L'écran a tourné ou un niveau s'est ajouté : on redispose.
+    if (_view.flat) {
+      final next = many ? _flatView(building) : const HouseView();
+      if (next != _view) {
+        _view = next;
+        _camera = null;
+      }
+    }
+    if (_scene?.view == _view && identical(_scene!.building, building)) {
+      return _scene;
+    }
     return _scene = HouseScene(building, _view, _scene);
+  }
+
+  HouseView _flatView(Building b) {
+    final s = MediaQuery.sizeOf(context);
+    return HouseView(columns: FlatHouse.columnsFor(b, s.width, s.height * .62));
   }
 
   void _show(HouseView v) => setState(() {
@@ -217,7 +302,7 @@ class _HousePageState extends ConsumerState<HousePage>
 
   // ---- Visite
 
-  void _enter(Building b, [int? level]) {
+  void _enter(Building b, [int? level, Room? room]) {
     final at = level ?? b.levels.indexWhere((l) => !l.basement);
     final l = b.levels[math.max(0, at)];
     setState(() {
@@ -225,17 +310,49 @@ class _HousePageState extends ConsumerState<HousePage>
       _view = HouseView.visit;
       _wired = false;
       _glide = null;
-      _camera = enterRoom(l.plan, l.plan.rooms.values.first, l.base.toDouble());
+      _camera = enterRoom(
+        l.plan,
+        room ?? l.plan.rooms.values.first,
+        l.base.toDouble(),
+      );
     });
   }
 
   void _leave() => setState(() {
+    _doors.closeAll();
     final (view, camera) = _before ?? (const HouseView(), null);
     _view = view;
     _camera = camera;
     _before = null;
     _glide = null;
   });
+
+  late final _doors = DoorSwing(this)..addListener(() => setState(() {}));
+
+  /// Niveau où se trouve le visiteur, et le repère de ses portes.
+  (Plan, double) _here(HouseScene s) {
+    final l = s.building.levels[HouseWalk(s.building).levelOf(_camera!)];
+    return (l.plan, l.base.toDouble() - s.slices.last.base);
+  }
+
+  DoorAt? _ahead(HouseScene s) {
+    final (plan, base) = _here(s);
+    return doorInSight(plan, _camera!, base);
+  }
+
+  /// Avance; la porte devant soi s'ouvre.
+  void _moveTo(Camera3 to) {
+    final from = _camera!;
+    _camera = to;
+    final (plan, base) = _here(_scene!);
+    _doors.walked(plan, base, from.target, to.target);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _doors.still = MediaQuery.disableAnimationsOf(context);
+  }
 
   void _go(Glide g) {
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -258,7 +375,7 @@ class _HousePageState extends ConsumerState<HousePage>
     final s = t.inMicroseconds / 1e6;
     final dt = math.min(.1, (t - _last).inMicroseconds / 1e6);
     _last = t;
-    setState(() => _camera = g.at(s, dt, now));
+    setState(() => _moveTo(g.at(s, dt, now)));
     if (s >= g.total) {
       _glide = null;
       _ticker.stop();
@@ -275,6 +392,22 @@ class _HousePageState extends ConsumerState<HousePage>
     return true;
   }
 
+  /// Maison ouverte par le dessus : toucher une pièce y fait entrer.
+  void _dive(HouseScene scene, Offset at) {
+    if (!scene.open) return;
+    for (final s in scene.slices.reversed) {
+      final z = scene.baseOf(s);
+      final p = _camera!.onPlane(at, _size, V3(0, 0, z), const V3(0, 0, 1));
+      if (p == null) continue;
+      final room = s.level.plan.roomAt(Pt(fromDouble(p.x), fromDouble(p.y)));
+      if (room == null) continue;
+      final (level, own) =
+          scene.flat?.origin(room.id) ??
+          (scene.building.indexOf(s.level.id), room);
+      return _enter(scene.building, level, own);
+    }
+  }
+
   /// Va vers le point touché; un escalier touché se monte ou se descend.
   void _tap(HouseScene scene, Offset at) {
     if (!_walking || _glide != null) return;
@@ -282,13 +415,20 @@ class _HousePageState extends ConsumerState<HousePage>
     final ray = c.ray(at, _size);
     V3? spot;
     String? ref;
+    HouseSlice? on;
     var best = double.infinity;
     for (final s in scene.slices) {
       final eye = c.eye - V3(0, 0, s.base), view = scene.scenes[s.level.id]!;
-      final hit = view.pick(eye, ray, (_) => true);
+      final hit = view.pick(
+        eye,
+        ray,
+        (_) => true,
+        null,
+        _doors.level(scene.doorBase(s)),
+      );
       if (hit != null) {
         final d = (hit.$2 - eye).length;
-        if (d < best) (best, spot, ref) = (d, hit.$2, hit.$1.ref);
+        if (d < best) (best, spot, ref, on) = (d, hit.$2, hit.$1.ref, s);
       }
       final floor = c
           .copyWith(target: eye)
@@ -299,14 +439,16 @@ class _HousePageState extends ConsumerState<HousePage>
           s.level.plan.roomAt(Pt(fromDouble(floor.x), fromDouble(floor.y))) !=
               null &&
           !s.wells.any((w) => _within(w, floor.x, floor.y))) {
-        (best, spot, ref) = ((floor - eye).length, floor, null);
+        (best, spot, ref, on) = ((floor - eye).length, floor, null, s);
       }
     }
     if (spot == null) return;
-    final item = scene.slices
-        .map((s) => s.level.plan.items[ref])
-        .whereType<Item>()
-        .firstOrNull;
+    final plan = on!.level.plan, item = plan.items[ref];
+    final opening = plan.openings[ref];
+    if (opening != null && leafCount(opening) > 0) {
+      _doors.toggle(DoorAt(plan, opening, scene.doorBase(on)));
+      return;
+    }
     if (item != null && isStairs(item.type)) {
       final r = walk.routes(c).firstOrNull;
       if (r != null) _go(Glide(c, r.points, end: r.facing));
@@ -321,9 +463,17 @@ class _HousePageState extends ConsumerState<HousePage>
     _go(Glide(c, [to.target], turns: false));
   }
 
+  FlatHouse? _small;
+  FlatHouse _mini(Building b) => identical(_small?.house, b)
+      ? _small!
+      : _small = FlatHouse(b, FlatHouse.columnsFor(b, 1, 1));
+
   RealSubject _real3(HouseScene s) {
-    final next = s.subject(_camera!);
-    return _subject != null && _subject!.same(next) && _subject!.sees(next)
+    final next = s.subject(_camera!, _walking ? _doors.open : const {});
+    return _subject != null &&
+            _subject!.same(next) &&
+            _subject!.sees(next) &&
+            identical(_subject!.open, next.open)
         ? _subject!
         : _subject = next;
   }
@@ -331,6 +481,7 @@ class _HousePageState extends ConsumerState<HousePage>
   @override
   void dispose() {
     _ticker.dispose();
+    _doors.dispose();
     super.dispose();
   }
 
@@ -402,7 +553,9 @@ class _HousePageState extends ConsumerState<HousePage>
       builder: (context, box) {
         _size = box.biggest;
         final aspect = _size.shortestSide / _size.longestSide;
-        final camera = _camera ??= scene.fit(aspect);
+        final camera = _camera ??= scene.flat == null
+            ? scene.fit(aspect)
+            : scene.fill(aspect, _size);
         return Stack(
           children: [
             Positioned.fill(
@@ -421,9 +574,9 @@ class _HousePageState extends ConsumerState<HousePage>
                   },
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTapUp: _walking
-                        ? (d) => _tap(scene, d.localPosition)
-                        : null,
+                    onTapUp: (d) => _walking
+                        ? _tap(scene, d.localPosition)
+                        : _dive(scene, d.localPosition),
                     onScaleStart: (_) => _zoom = 1,
                     onScaleUpdate: (d) => setState(() {
                       if (d.pointerCount > 1) {
@@ -447,6 +600,7 @@ class _HousePageState extends ConsumerState<HousePage>
                               camera,
                               dark: theme.brightness == Brightness.dark,
                               networks: _wired,
+                              doors: _walking ? _doors : null,
                             ),
                           ),
                           if (_real)
@@ -478,6 +632,30 @@ class _HousePageState extends ConsumerState<HousePage>
                 ),
               ),
             ),
+            if (scene.flat != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _NamesPainter(
+                      scene.flat!,
+                      camera,
+                      DefaultTextStyle.of(context).style,
+                      MediaQuery.textScalerOf(context),
+                    ),
+                  ),
+                ),
+              ),
+            if (_walking && _size.width > 330)
+              Positioned(
+                right: 12,
+                bottom: 12,
+                child: _MiniPlan(
+                  house: _mini(scene.building),
+                  level: HouseWalk(scene.building).levelOf(camera),
+                  camera: camera,
+                  onRoom: (i, r) => _enter(scene.building, i, r),
+                ),
+              ),
             Positioned(
               left: 8,
               top: 8,
@@ -496,15 +674,24 @@ class _HousePageState extends ConsumerState<HousePage>
               Positioned(
                 left: 12,
                 bottom: 12,
-                child: WalkPad(
-                  onStep: (m) => setState(() {
-                    _glide = null;
-                    _camera = HouseWalk(scene.building).step(_camera!, m);
-                  }),
-                  onTurn: (a) => setState(() {
-                    _glide = null;
-                    _camera = _camera!.copyWith(yaw: _camera!.yaw + a);
-                  }),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    if (_ahead(scene) case final d?)
+                      DoorButton(swing: _doors, door: d),
+                    WalkPad(
+                      onStep: (m) => setState(() {
+                        _glide = null;
+                        _moveTo(HouseWalk(scene.building).step(_camera!, m));
+                      }),
+                      onTurn: (a) => setState(() {
+                        _glide = null;
+                        _camera = _camera!.copyWith(yaw: _camera!.yaw + a);
+                      }),
+                    ),
+                  ],
                 ),
               ),
             if (!_walking)
@@ -552,13 +739,10 @@ class _HousePageState extends ConsumerState<HousePage>
                         ),
                       IconButton(
                         tooltip: l.showRoof,
-                        isSelected: _view.roofs && _view.top == null,
+                        isSelected: !scene.open,
                         icon: const Icon(Icons.roofing),
                         onPressed: () => _show(
-                          HouseView(
-                            roofs: !(_view.roofs && _view.top == null),
-                            ground: _view.ground,
-                          ),
+                          HouseView(roofs: scene.open, ground: _view.ground),
                         ),
                       ),
                       if (scene.building.levels.any((x) => x.basement))
@@ -682,9 +866,17 @@ class _HousePageState extends ConsumerState<HousePage>
               child: Row(
                 spacing: 6,
                 children: [
+                  if (building.levels.length > 1)
+                    ChoiceChip(
+                      avatar: const Icon(Icons.grid_view, size: 18),
+                      showCheckmark: false,
+                      label: Text(l.flatHouse),
+                      selected: _view.flat,
+                      onSelected: (_) => _show(_flatView(building)),
+                    ),
                   ChoiceChip(
                     label: Text(l.wholeHouse),
-                    selected: _view.top == null,
+                    selected: _view.top == null && !_view.flat,
                     onSelected: (_) => _show(HouseView(ground: _view.ground)),
                   ),
                   for (final x in building.levels.reversed)
@@ -702,6 +894,8 @@ class _HousePageState extends ConsumerState<HousePage>
                 ],
               ),
             ),
+            if (scene.open)
+              Text(l.flatHint, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 4),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -755,8 +949,12 @@ class HousePainter extends CustomPainter {
     this.camera, {
     required this.dark,
     this.networks = false,
+    this.doors,
   });
   final HouseScene house;
+
+  /// Portes ouvertes en visitant.
+  final DoorSwing? doors;
   final Camera3 camera;
   final bool dark;
 
@@ -787,6 +985,7 @@ class HousePainter extends CustomPainter {
         accent: const Color(0xFFE0702E),
         dark: dark,
         cut: house.open && (house.view.apart || i == slices.length - 1),
+        open: doors?.level(house.doorBase(s)) ?? const {},
         backdrop: false,
       ).paint(canvas, size);
     }
@@ -795,10 +994,10 @@ class HousePainter extends CustomPainter {
 
   void _networks(Canvas canvas, Size size) {
     final f = camera.focal(size) / camera.distance;
-    for (final (base, n) in house.networks) {
+    for (final (o, n) in house.networks) {
       for (final r in n.runs) {
         V3 at(Pt p, Rational z) =>
-            V3(p.x.toDouble(), p.y.toDouble(), base + z.toDouble());
+            V3(p.x.toDouble(), p.y.toDouble(), z.toDouble()) + o;
         final a = camera.project(at(r.a, r.za), size);
         final b = camera.project(at(r.b, r.zb), size);
         if (a == null || b == null) continue;
@@ -873,4 +1072,204 @@ class HousePainter extends CustomPainter {
       o.camera != camera ||
       o.dark != dark ||
       o.networks != networks;
+}
+
+/// Noms des niveaux et des pièces, posés sur le plan réuni.
+class _NamesPainter extends CustomPainter {
+  _NamesPainter(this.house, this.camera, this.style, this.scaler);
+  final FlatHouse house;
+  final Camera3 camera;
+  final TextStyle style;
+  final TextScaler scaler;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final taken = <Rect>[];
+    void name(String text, V3 at, {required bool title}) {
+      final p = camera.project(at, size);
+      if (p == null || !(Offset.zero & size).inflate(40).contains(p)) return;
+      final t = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: style.copyWith(
+            color: const Color(0xFFFFFFFF),
+            fontSize: title ? 15 : 12,
+            fontWeight: title ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: 180);
+      final box = Rect.fromCenter(
+        center: p,
+        width: t.width + 14,
+        height: t.height + 6,
+      );
+      if (!taken.any(box.overlaps)) {
+        taken.add(box);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, Radius.circular(box.height / 2)),
+          Paint()..color = Color(title ? 0xE6B4540A : 0xB0182028),
+        );
+        t.paint(canvas, box.topLeft + const Offset(7, 3));
+      }
+      t.dispose();
+    }
+
+    final b = house.house;
+    for (final (i, l) in b.levels.indexed) {
+      final xs = l.plan.nodes.values.map((n) => n.x.toDouble());
+      final ys = l.plan.nodes.values.map((n) => n.y.toDouble());
+      final (dx, dy) = house.shifts[i];
+      name(
+        l.name,
+        V3(
+          (xs.reduce(math.min) + xs.reduce(math.max)) / 2 + dx,
+          ys.reduce(math.min) + dy - FlatHouse.gap / 2,
+          0,
+        ),
+        title: true,
+      );
+    }
+    for (final (r, _) in house.rooms) {
+      final c = RoomCenter.of(house.plan, r);
+      name(r.name, V3(c.dx, c.dy, .1), title: false);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_NamesPainter o) =>
+      o.house != house || o.camera != camera || o.scaler != scaler;
+}
+
+/// Petit plan de tous les niveaux pendant la visite : où l'on est, où l'on
+/// regarde, et une pièce touchée y mène.
+class _MiniPlan extends StatelessWidget {
+  const _MiniPlan({
+    required this.house,
+    required this.level,
+    required this.camera,
+    required this.onRoom,
+  });
+  final FlatHouse house;
+  final int level;
+  final Camera3 camera;
+  final void Function(int level, Room room) onRoom;
+
+  static const _side = 148.0;
+
+  /// Échelle et origine : y vers le haut, comme sur le plan.
+  static (double, Offset, Size) _fit(FlatHouse h) {
+    final all = [
+      for (final (_, p) in h.rooms)
+        for (final (x, y) in p) Offset(x, y),
+    ];
+    var box = Rect.fromPoints(all.first, all.first);
+    for (final p in all) {
+      box = box.expandToInclude(Rect.fromPoints(p, p));
+    }
+    final s = (_side - 16) / math.max(box.width, box.height);
+    return (s, box.bottomLeft, Size(box.width * s + 16, box.height * s + 16));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (s, low, size) = _fit(house);
+    final c = Theme.of(context).colorScheme;
+    return Semantics(
+      image: true,
+      label: context.l.miniPlan,
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) {
+          final p = d.localPosition;
+          final room = house.plan.roomAt(
+            Pt(
+              fromDouble(low.dx + (p.dx - 8) / s),
+              fromDouble(low.dy - (p.dy - 8) / s),
+            ),
+          );
+          if (room == null) return;
+          final (i, own) = house.origin(room.id);
+          onRoom(i, own);
+        },
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surface.withValues(alpha: .86),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: CustomPaint(
+            size: size,
+            painter: _MiniPainter(house, level, camera, s, low, c),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniPainter extends CustomPainter {
+  _MiniPainter(
+    this.house,
+    this.level,
+    this.camera,
+    this.scale,
+    this.low,
+    this.colors,
+  );
+  final FlatHouse house;
+  final int level;
+  final Camera3 camera;
+  final double scale;
+  final Offset low;
+  final ColorScheme colors;
+
+  Offset _at(double x, double y) =>
+      Offset((x - low.dx) * scale + 8, (low.dy - y) * scale + 8);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (dx, dy) = house.shifts[level];
+    final x = camera.target.x + dx, y = camera.target.y + dy;
+    final here = house.plan.roomAt(Pt(fromDouble(x), fromDouble(y)))?.id;
+    for (final (r, p) in house.rooms) {
+      final path = Path()
+        ..addPolygon([for (final (x, y) in p) _at(x, y)], true);
+      canvas
+        ..drawPath(
+          path,
+          Paint()
+            ..color = r.id == here
+                ? colors.primaryContainer
+                : colors.surfaceContainerHighest,
+        )
+        ..drawPath(
+          path,
+          Paint()
+            ..color = colors.onSurface
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2,
+        );
+    }
+    final p = _at(x, y);
+    // Cône du regard : x' = -sin(yaw), y' = cos(yaw), y vers le haut.
+    final way = math.atan2(-math.cos(camera.yaw), -math.sin(camera.yaw));
+    canvas
+      ..drawPath(
+        Path()
+          ..moveTo(p.dx, p.dy)
+          ..arcTo(Rect.fromCircle(center: p, radius: 20), way - .5, 1, false)
+          ..close(),
+        Paint()..color = colors.primary.withValues(alpha: .35),
+      )
+      ..drawCircle(p, 5, Paint()..color = colors.surface)
+      ..drawCircle(p, 4, Paint()..color = colors.primary);
+  }
+
+  @override
+  bool shouldRepaint(_MiniPainter o) =>
+      o.camera != camera || o.house != house || o.colors != colors;
 }

@@ -262,7 +262,7 @@ class _Make {
 }
 
 const _woodTone = 0xFF8F6240, _darkTone = 0xFF2B2E32;
-const _brassTone = 0xFFC9A24B, _steelTone = 0xFFBFC6CC, _linenTone = 0xFFF1ECE2;
+const _brassTone = 0xFFBFA063, _steelTone = 0xFFBFC6CC, _linenTone = 0xFFF1ECE2;
 const _shadeTone = 0xFFF3E9D6, _whiteTone = 0xFFF4F3F0;
 
 int _mix(int a, int b, double t) {
@@ -273,6 +273,7 @@ int _mix(int a, int b, double t) {
 
 /// Objets sculptés du mode réel; les autres gardent leurs volumes simples.
 final Map<String, void Function(_Make m)> _models = {
+  ..._cabinets,
   'sofa': (m) => _couch(m, 3),
   'loveseat': (m) => _couch(m, 2),
   'armchair': (m) => _couch(m, 1),
@@ -930,43 +931,47 @@ void _bedding(_Make m, int across) {
   final long = 2 * (d - .47);
   (double, double) across0(double t) {
     // Longueur développée : retombée, dessus, retombée.
-    final all = 2 * (w + .02) + 2 * fall, s = t * all - all / 2;
-    final over = math.max(0.0, s.abs() - (w + .02));
-    return (s.sign * math.min(s.abs(), w + .02), over);
+    final all = 2 * (w + .004) + 2 * fall, s = t * all - all / 2;
+    final over = math.max(0.0, s.abs() - (w + .004));
+    return (s.sign * math.min(s.abs(), w + .004), over);
   }
 
-  final duvet = m.cloth;
-  m.shape.sheet(56, 44, (u, v) {
+  /// Point de la couette, [lift] mètres au-dessus; [s] : depuis le pied.
+  V3 cover(double u, double s, double lift) {
     final (x, dx) = across0(u);
-    final all = long + fall, s = v * all;
     final dy = math.max(0.0, fall - s), y = -d - .01 + math.max(0.0, s - fall);
     final drop = math.max(dx, dy), k = drop / fall;
-    // Plis tombants, puis gonflement irrégulier du dessus.
-    final wave = math.sin((dx > dy ? y : x) * 17 + p) * .014 * k + .012 * k;
+    // Plis tombants; dessus, des carreaux de duvet gonflés et froissés.
+    final wave = math.sin((dx > dy ? y : x) * 17 + p) * .016 * k + .012 * k;
+    double cell(double t) => math.sin(math.pi * t / .36).abs();
+    final puff = .02 * math.sqrt(cell(x + .18) * cell(y + d));
+    final crease =
+        .004 * math.sin(x * 23 + 6 * math.sin(y * 5 + p)) +
+        .003 * math.sin(y * 31 + 5 * math.sin(x * 7 + q));
     final soft = drop > 0
         ? 0.0
-        : .012 * math.sin(x * 4.1 + p) * math.cos(y * 3.3 + q) +
-              .006 * math.sin(x * 9 + y * 7 + q);
-    final edge = math.min(w + .02 - x.abs(), y + d + .01);
-    final round = drop > 0 ? .03 : .03 * math.exp(-math.max(0.0, edge) / .035);
+        : puff + crease + .01 * math.sin(x * 4.1 + p) * math.cos(y * 3.3 + q);
+    final edge = math.min(w + .004 - x.abs(), y + d + .01);
+    // Le bord tourne en rond au lieu de se casser.
+    final turn = drop > 0 ? 1.0 : math.exp(-math.max(0.0, edge) / .04);
+    final side = dx > 0 ? x.sign : 0.0, front = dy > 0 ? -1.0 : 0.0;
     return V3(
-      x + (dx > 0 ? x.sign * wave : 0),
-      y - (dy > 0 ? wave : 0),
-      top + .045 + soft - round - drop,
+      x + side * (wave + lift),
+      y + front * (wave + lift),
+      top + .042 + soft * (1 - turn) - .034 * turn - drop + lift * (1 - k),
     );
-  }, duvet);
-  // Rabat du drap, plié sur la couette.
-  m.box(
-    -w - .025,
-    w + .025,
-    -d + long - .22,
-    -d + long + .02,
-    top + .02,
-    top + .06,
-    m.mat(Matter.fabric, _linenTone, 2),
-    r: .019,
-    puff: .004,
-  );
+  }
+
+  m.shape.sheet(84, 64, (u, v) => cover(u, v * (long + fall), 0), m.cloth);
+  // Rabat du drap, plié sur la couette : bords roulés, dessus un peu froissé.
+  m.shape.sheet(60, 12, (u, v) {
+    final t = 2 * v - 1, roll = 1 - t * t * t * t * t * t;
+    return cover(
+      u,
+      long + fall - .24 + v * .25,
+      .024 * math.sqrt(math.max(0, roll)) - .004,
+    );
+  }, m.mat(Matter.fabric, _linenTone, 2));
   final one = (m.w - .08) / across;
   for (var i = 0; i < across; i++) {
     final x = -w + .04 + one * (i + .5);
@@ -1230,7 +1235,7 @@ void _pendant(_Make m) {
     )
     ..turn(
       [(0, h - .022), (.055, h - .022), (.06, h - .016), (.06, h)],
-      m.mat(Matter.metal, _brassTone),
+      skin,
       sides: 24,
     )
     ..ball(
@@ -1266,7 +1271,7 @@ void _ceilingLight(_Make m) {
   m.shape
     ..turn(
       [(r * .95, h * .72), (r, h * .74), (r, h * .98), (r * .95, h)],
-      m.mat(Matter.metal, _brassTone),
+      m.mat(Matter.lacquer, 0xFFE9E4DA),
       sides: 40,
     )
     ..turn(
@@ -1324,6 +1329,9 @@ void _fiddleLeaf(_Make m) {
         m.foliage(k),
         droop: long * .22 * (1 - t * .7),
         widest: .6,
+        cuts: 13,
+        across: 4,
+        ripple: .035,
       );
     }
   }
@@ -1401,7 +1409,7 @@ void _hangingPlant(_Make m) {
         long * .72,
         m.foliage(k),
         droop: long * .15,
-        cuts: 4,
+        cuts: 6,
       );
     }
   }
@@ -1437,7 +1445,7 @@ void _palm(_Make m) {
           r * .075,
           m.foliage(f + i),
           droop: long * .35,
-          cuts: 4,
+          cuts: 6,
           widest: .3,
           fold: .5,
         );
@@ -1544,7 +1552,7 @@ void _bouquet(_Make m) {
           droop: -size * .18,
           fold: -.18,
           widest: .68,
-          cuts: 4,
+          cuts: 6,
         );
       }
     }
@@ -1556,7 +1564,7 @@ void _bouquet(_Make m) {
         r * .2,
         m.foliage(i + k),
         droop: r * .1,
-        cuts: 4,
+        cuts: 6,
       );
     }
   }
@@ -1599,7 +1607,7 @@ void _branches(_Make m) {
           _reach(stem[k], a + 1.57 + s, long, .5, r),
           long * .7,
           dry[(i + k) % 3],
-          cuts: 4,
+          cuts: 6,
         );
       }
     }
@@ -1903,39 +1911,16 @@ void _pedestalSink(_Make m) {
 }
 
 void _vanity(_Make m) {
-  m.keep((i, p) => p.z1 < .97);
+  _base(m, 2, top: false);
   final w = m.w / 2, d = m.d / 2, h = m.h;
   final stone = m.mat(Matter.stone, 0xFFDAD6CE), rx = math.min(.21, w * .62);
   m.box(-w - .006, w + .006, -d, d, h * .96, h, stone, r: .004);
-  final white = m.mat(Matter.ceramic, 0xFFFDFDFD),
-      c = -d * .1,
-      ry = math.min(.16, d * .62);
-  // Vasque posée, creuse.
-  m.shape.loft(
-    [
-      (h, c, rx * .62, ry * .62, 2.3),
-      (h + .012, c, rx * .72, ry * .72, 2.3), //
-      (h + .06, c, rx * .92, ry * .92, 2.3), (h + .118, c, rx, ry, 2.3),
-      (h + .122, c, rx - .004, ry - .004, 2.3),
-      (h + .118, c, rx - .009, ry - .009, 2.3),
-      (h + .06, c, rx * .86, ry * .84, 2.3),
-      (h + .022, c, rx * .6, ry * .58, 2.2),
-      (h + .016, c, 0, 0, 2),
-    ],
-    white,
-    sides: 44,
-  );
-  m.shape.turn(
-    [(.02, h + .019), (0, h + .021)],
-    m.mat(Matter.metal, _steelTone),
-    cy: c,
-    sides: 14,
-  );
+  _vessel(m, 0, -d * .1, rx, math.min(.16, d * .62));
   m.tap(0, d * .74, h, .27, d * .62);
 }
 
 void _kitchenSink(_Make m) {
-  m.keep((i, p) => p.z1 < .97);
+  _base(m, 2, top: false);
   final w = m.w / 2,
       d = m.d / 2,
       h = m.h,

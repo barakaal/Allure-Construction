@@ -50,6 +50,62 @@ double topArea(RoofModel r) {
 }
 
 void main() {
+  group('tous les niveaux sur un même plan', () {
+    final low = box(6, 4).addItem(
+      newItem(itemType('stairs_u'), box(6, 4)).copyWith(at: Pt.of(2, 2)),
+    );
+    final house = Building([
+      ('a', 'Rez', low),
+      ('b', 'Étage', box(6, 4)),
+      ('c', 'Combles', box(5, 4)),
+    ]);
+
+    test('côte à côte, sans se toucher, avec leurs dimensions', () {
+      final flat = FlatHouse(house, 2);
+      expect(flat.plan.rooms, hasLength(3));
+      expect(flat.plan.items, hasLength(1));
+      final boxes = [
+        for (final (_, p) in flat.rooms)
+          (
+            p.map((q) => q.$1).reduce((a, b) => a < b ? a : b),
+            p.map((q) => q.$1).reduce((a, b) => a > b ? a : b),
+            p.map((q) => q.$2).reduce((a, b) => a < b ? a : b),
+            p.map((q) => q.$2).reduce((a, b) => a > b ? a : b),
+          ),
+      ];
+      expect(boxes[0].$2 - boxes[0].$1, closeTo(5.6, 1e-9));
+      expect(boxes[2].$2 - boxes[2].$1, closeTo(4.6, 1e-9));
+      for (var i = 0; i < 3; i++) {
+        for (var j = i + 1; j < 3; j++) {
+          final (a, b) = (boxes[i], boxes[j]);
+          expect(
+            a.$2 < b.$1 || b.$2 < a.$1 || a.$4 < b.$3 || b.$4 < a.$3,
+            isTrue,
+          );
+        }
+      }
+      // La trémie est dans le plancher de l'étage, pas du rez-de-chaussée.
+      expect(flat.wells, hasLength(1));
+      final (x, _) = flat.wells.single.first;
+      expect(x, greaterThan(flat.shifts[1].$1));
+    });
+
+    test('chaque pièce réunie retrouve la sienne', () {
+      final flat = FlatHouse(house, 3);
+      for (final (r, _) in flat.rooms) {
+        final (i, own) = flat.origin(r.id);
+        expect(house.levels[i].plan.rooms[own.id], same(own));
+        expect(own.name, r.name);
+        expect(flat.plan.wallsOf(r), hasLength(4));
+      }
+    });
+
+    test('colonnes selon la forme de l’écran', () {
+      expect(FlatHouse.columnsFor(house, 3000, 400), 3);
+      expect(FlatHouse.columnsFor(house, 400, 3000), 1);
+    });
+  });
+
   final house = box(10, 8);
 
   group('contour', () {
