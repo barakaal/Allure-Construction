@@ -8,6 +8,7 @@ import 'framing.dart';
 import 'framing_estimate.dart';
 import 'items.dart';
 import 'mesh.dart';
+import 'networks.dart';
 import 'numeric.dart';
 import 'placement.dart';
 import 'plan.dart';
@@ -20,7 +21,9 @@ enum StructureLayer {
   connections(Bi('Assemblages', 'Connections')),
   floor(Bi('Solives de plancher', 'Floor joists')),
   ceiling(Bi('Solives de plafond', 'Ceiling joists')),
-  services(Bi('Électricité et plomberie', 'Electrical & plumbing'));
+  electrical(Bi('Électricité', 'Electrical')),
+  plumbing(Bi('Plomberie', 'Plumbing')),
+  hvac(Bi('Chauffage et climatisation', 'Heating & cooling'));
 
   const StructureLayer(this.label);
   final Bi label;
@@ -170,6 +173,41 @@ const Map<MemberKind, (Bi, Bi)> memberInfo = {
       'Schematic drop. Size, slope and venting per applicable code.',
     ),
   ),
+  MemberKind.duct: (
+    Bi('Conduit d’air', 'Supply duct'),
+    Bi(
+      'Amène l’air chaud ou frais aux grilles. Section et débit à calculer par un spécialiste.',
+      'Carries warm or cool air to registers. Size and airflow to be calculated by a specialist.',
+    ),
+  ),
+  MemberKind.ductReturn: (
+    Bi('Retour d’air', 'Return duct'),
+    Bi(
+      'Ramène l’air des pièces à l’appareil.',
+      'Brings room air back to the unit.',
+    ),
+  ),
+  MemberKind.exhaust: (
+    Bi('Sortie d’air', 'Exhaust duct'),
+    Bi(
+      'Rejette l’air vicié dehors, par le mur extérieur le plus proche.',
+      'Sends stale air outside through the nearest exterior wall.',
+    ),
+  ),
+  MemberKind.refrigerant: (
+    Bi('Ligne de réfrigérant', 'Refrigerant line'),
+    Bi(
+      'Relie la tête murale à l’unité extérieure. Pose réservée à un frigoriste qualifié.',
+      'Links the wall head to the outdoor unit. To be installed by a qualified technician.',
+    ),
+  ),
+  MemberKind.hydronic: (
+    Bi('Tuyau de chauffage', 'Heating pipe'),
+    Bi(
+      'Alimente les radiateurs à eau; le retour n’est pas dessiné.',
+      'Feeds hot-water radiators; the return is not drawn.',
+    ),
+  ),
 };
 
 /// Pièce désignée dans la vue structure.
@@ -195,23 +233,6 @@ class StructureModel {
   int count(MemberKind k) =>
       parts.values.where((p) => p.kind == k).fold(0, (n, p) => n + p.plies);
 }
-
-/// Objets raccordés à l'eau : (froide, chaude).
-const _plumbed = {
-  'sink_cabinet': (true, true),
-  'vanity': (true, true),
-  'vanity_double': (true, true),
-  'pedestal_sink': (true, true),
-  'bathtub': (true, true),
-  'freestanding_tub': (true, true),
-  'shower': (true, true),
-  'washer': (true, true),
-  'laundry_sink': (true, true),
-  'water_heater': (true, true),
-  'dishwasher': (false, true),
-  'toilet': (true, false),
-  'floor_drain': (false, false),
-};
 
 /// Suite de murs alignés de même section, montée d'un seul tenant.
 class _Run {
@@ -698,104 +719,57 @@ StructureModel structureModel(
     }
   }
 
-  if (layers.contains(StructureLayer.services)) {
-    for (final i in plan.items.values) {
-      final t = itemType(i.type), fr = ItemFrame(i);
-      final (bx, by) = fr.at(.5, 1);
-      final f = LineFrame.raw(bx, by, fr.c, fr.s);
-      final room = plan.roomAt(i.at);
-      final top = (room?.ceilingHeight ?? rat('2438/1000')).toDouble();
-      final z = i.elevation.toDouble(), h = i.height.toDouble();
-      if (t.category == ItemCategory.electrical ||
-          i.type == 'exterior_light' ||
-          i.type == 'baseboard_heater' ||
-          i.type == 'heat_pump') {
-        final wall = i.wallId;
-        if (t.mount == Mount.wall) {
-          final w = math.min(fr.w, .1), m = z + h / 2;
-          // La boîte est noyée dans l'ossature, derrière le parement.
-          put(
-            f,
-            StructurePart(MemberKind.deviceBox, wallId: wall),
-            -w / 2,
-            w / 2,
-            .012,
-            .07,
-            m - math.min(h, .12) / 2,
-            m + math.min(h, .12) / 2,
-          );
-          put(
-            f,
-            StructurePart(
-              MemberKind.cable,
-              length: _len(fromDouble(math.max(.01, top - m - .06))),
-              wallId: wall,
-            ),
-            -.006,
-            .006,
-            .04,
-            .05,
-            m + math.min(h, .12) / 2,
-            top,
-          );
-        } else if (t.mount == Mount.ceiling) {
-          final g = LineFrame.raw(fr.x, fr.y, fr.c, fr.s);
-          put(
-            g,
-            const StructurePart(MemberKind.deviceBox),
-            -.05,
-            .05,
-            -.05,
-            .05,
-            top,
-            top + .05,
-          );
-        }
-        continue;
-      }
-      final water = _plumbed[i.type];
-      if (water == null) continue;
-      final (cold, hot) = water;
-      final tank = i.type == 'water_heater';
-      final reach = tank ? h : math.min(h * .75, .6);
-      if (cold) {
-        put(
-          f,
-          const StructurePart(MemberKind.pipeCold),
-          .09,
-          .11,
-          .03,
-          .05,
-          0,
-          reach,
-        );
-      }
-      if (hot) {
-        put(
-          f,
-          const StructurePart(MemberKind.pipeHot),
-          -.11,
-          -.09,
-          .03,
-          .05,
-          0,
-          reach,
-        );
-      }
-      if (tank) continue;
-      final g = i.wallId == null
-          ? LineFrame.raw(fr.x, fr.y, fr.c, fr.s)
-          : LineFrame.raw(bx, by, fr.c, fr.s);
+  // ------------------------------------------------------------- Réseaux
+  final trades = {
+    if (layers.contains(StructureLayer.electrical)) Trade.electrical,
+    if (layers.contains(StructureLayer.plumbing)) Trade.plumbing,
+    if (layers.contains(StructureLayer.hvac)) Trade.hvac,
+  };
+  if (trades.isNotEmpty) {
+    final net = networksOf(plan);
+    // En tête : ce sont les seuls avis qui demandent un geste.
+    warnings.insertAll(0, [
+      for (final (t, note) in net.notes)
+        if (trades.contains(t)) note,
+    ]);
+    const f = LineFrame.raw(0, 0, 1, 0);
+    for (final r in net.runs) {
+      if (!trades.contains(r.trade)) continue;
+      final (x0, x1, y0, y1, z0, z1) = runBox(r);
       put(
-        g,
-        const StructurePart(MemberKind.drain),
-        -.03,
-        .03,
-        i.wallId == null ? -.03 : -.2,
-        i.wallId == null ? .03 : -.14,
-        -.25,
-        i.type == 'toilet' || i.type == 'floor_drain' ? .02 : .4,
+        f,
+        StructurePart(r.kind, length: _len(r.length)),
+        x0,
+        x1,
+        y0,
+        y1,
+        z0,
+        z1,
       );
+    }
+    if (trades.contains(Trade.electrical)) {
+      for (final i in plan.items.values) {
+        final t = itemType(i.type);
+        if (!isPowered(t) && i.type != 'panel') continue;
+        final fr = ItemFrame(i), h = i.height.toDouble();
+        final wall = t.mount == Mount.wall;
+        final (bx, by) = wall ? fr.at(.5, 1) : (fr.x, fr.y);
+        final m = i.elevation.toDouble() + h / 2;
+        final w = i.type == 'panel' ? fr.w / 2 : math.min(fr.w, .1) / 2;
+        final v = i.type == 'panel' ? h / 2 : math.min(h, .12) / 2;
+        final top = i.elevation.toDouble() + h;
+        // La boîte est noyée dans l'ossature, derrière le parement.
+        put(
+          LineFrame.raw(bx, by, fr.c, fr.s),
+          StructurePart(MemberKind.deviceBox, wallId: i.wallId),
+          -w,
+          w,
+          wall ? .012 : -.05,
+          wall ? .07 : .05,
+          wall ? m - v : top,
+          wall ? m + v : top + .05,
+        );
+      }
     }
   }
   return StructureModel(faces, parts, {...warnings}.toList());

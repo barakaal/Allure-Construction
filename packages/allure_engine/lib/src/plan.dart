@@ -409,6 +409,16 @@ class Plan {
       if (locate(i.at, axisPolygon(r)) == Side.inside) i,
   ];
 
+  /// Objets des pièces choisies; le plan entier compte aussi ceux posés dehors.
+  List<Item> itemsOf(Iterable<Room> chosen) {
+    final ids = {for (final r in chosen) r.id};
+    final whole = ids.containsAll(rooms.keys);
+    return [
+      for (final i in items.values)
+        if (ids.contains(roomAt(i.at)?.id) || whole) i,
+    ];
+  }
+
   // ------------------------------------------------------------- Modification
 
   Plan _edit(void Function(_Draft d) f) {

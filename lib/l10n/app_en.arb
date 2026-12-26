@@ -338,6 +338,7 @@
   "shellNotice": "Thickness, slope and overhang are drawing assumptions to confirm. Framing, snow, ventilation and waterproofing are not checked.",
   "showBelow": "Level below",
   "showGround": "Show ground",
+  "showNetworks": "Cables, pipes and ducts",
   "showRoof": "Show roof",
   "showStuds": "Show framing",
   "sideNumber": "Side {n}",

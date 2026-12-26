@@ -19,6 +19,7 @@ export 'src/furnish.dart';
 export 'src/history.dart';
 export 'src/items.dart';
 export 'src/mesh.dart';
+export 'src/networks.dart';
 export 'src/numeric.dart';
 export 'src/parse.dart';
 export 'src/placement.dart';

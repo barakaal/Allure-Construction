@@ -15,3 +15,4 @@ flutter run
 Après une modification de `lib/data/database.dart` : `dart run build_runner build`, puis `dart run drift_dev make-migrations`.
 
 Les mesures par caméra sont indicatives et n'ont pas été validées par des essais physiques. Les quantités d'ossature ne sont pas une conception structurale.
+Les tracés électriques, de plomberie et de chauffage sont schématiques : aucun calibre, diamètre, circuit ou débit n’est déterminé.

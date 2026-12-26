@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../application/plan_editor.dart';
 import '../application/plan_tools.dart';
 import 'format.dart';
+import 'scene3d.dart' show memberColors;
 
 Offset toOffset(Pt p) => Offset(p.x.toDouble(), p.y.toDouble());
 Offset _o((double, double) p) => Offset(p.$1, p.$2);
@@ -234,7 +235,11 @@ class PlanPainter extends CustomPainter {
     this.points = const [],
     this.refused = false,
     this.under,
+    this.networks,
   });
+
+  /// Tracés schématiques des réseaux.
+  final Networks? networks;
 
   /// Niveau du dessous, en filigrane.
   final PlanScene? under;
@@ -291,6 +296,7 @@ class PlanPainter extends CustomPainter {
     for (final (i, f) in scene.items) {
       if (i.elevation + i.height >= rat('1/20')) _item(canvas, i, f);
     }
+    if (networks != null) _networks(canvas, networks!);
     for (final r in scene.rooms) {
       _labels(canvas, r);
     }
@@ -774,6 +780,27 @@ class PlanPainter extends CustomPainter {
     }
   }
 
+  void _networks(Canvas canvas, Networks n) {
+    // Les réseaux superposés se décalent un peu pour rester lisibles.
+    final kinds = [
+      for (final k in memberColors.keys)
+        if (n.runs.any((r) => r.kind == k)) k,
+    ];
+    for (final r in n.runs) {
+      final k = kinds.indexOf(r.kind);
+      final o = Offset(2.5 * k, -2.5 * k);
+      final p = view.toScreen(toOffset(r.a)) + o;
+      final q = view.toScreen(toOffset(r.b)) + o;
+      final paint = Paint()
+        ..color = memberColors[r.kind]!
+        ..strokeWidth = math.max(2, drawnRadius(r.kind) * view.scale)
+        ..strokeCap = StrokeCap.round;
+      r.vertical
+          ? canvas.drawCircle(p, 4, paint)
+          : canvas.drawLine(p, q, paint);
+    }
+  }
+
   /// Murs du dessous en pointillés et ouverture au-dessus de ses escaliers.
   void _under(Canvas canvas, PlanScene s) {
     final line = Paint()
@@ -832,6 +859,8 @@ class PlanPainter extends CustomPainter {
   @override
   bool shouldRepaint(PlanPainter old) =>
       old.scene != scene ||
+      old.networks != networks ||
+      old.under != under ||
       old.view != view ||
       old.selection != selection ||
       old.colors != colors ||

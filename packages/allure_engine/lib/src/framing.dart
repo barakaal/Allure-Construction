@@ -29,6 +29,11 @@ enum MemberKind {
   pipeCold,
   pipeHot,
   drain,
+  duct,
+  ductReturn,
+  exhaust,
+  refrigerant,
+  hydronic,
 }
 
 /// Pièce positionnée dans le repère du mur (s le long du mur, z vertical).

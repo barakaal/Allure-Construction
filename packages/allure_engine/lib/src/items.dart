@@ -4,11 +4,14 @@ import 'plan.dart';
 import 'quantity.dart';
 import 'text.dart';
 
+part 'items_more.dart';
+
 enum ItemCategory {
   kitchen(Bi('Cuisine', 'Kitchen')),
   bathroom(Bi('Salle de bain', 'Bathroom')),
   electrical(Bi('Électricité et éclairage', 'Electrical & lighting')),
-  comfort(Bi('Chauffage et ventilation', 'Heating & ventilation')),
+  plumbing(Bi('Plomberie', 'Plumbing')),
+  comfort(Bi('Chauffage, climatisation et air', 'Heating, cooling & air')),
   utility(Bi('Buanderie et technique', 'Laundry & utility')),
   living(Bi('Salon', 'Living room')),
   dining(Bi('Salle à manger', 'Dining room')),
@@ -1039,9 +1042,12 @@ final List<ItemType> itemCatalog = List.unmodifiable([
     ItemCategory.dining,
     (18, 20, 34),
     [
-      ..._legs(.5, _wood, .1, .1),
-      _b(0, 1, 0, 1, .5, .56),
-      _b(.02, .98, .9, 1, .56, 1),
+      ..._legs(.48, _wood, .09, .08),
+      _b(.02, .98, .02, .98, .46, .5, _wood),
+      _b(.02, .98, .02, .92, .5, .57, null, .95),
+      _b(.03, .1, .92, 1, .48, .98, _wood),
+      _b(.9, .97, .92, 1, .48, .98, _wood),
+      _b(.06, .94, .9, .98, .64, 1, null, .96),
     ],
     mount: Mount.free,
     color: 0xFF4F6470,
@@ -1508,6 +1514,7 @@ final List<ItemType> itemCatalog = List.unmodifiable([
     color: _black,
     tag: 'A',
   ),
+  ..._more,
 ]);
 
 final Map<String, ItemType> _byId = {for (final t in itemCatalog) t.id: t};

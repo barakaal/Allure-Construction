@@ -13,6 +13,7 @@ IconData categoryIcon(ItemCategory c) => switch (c) {
   ItemCategory.bathroom => Icons.bathtub_outlined,
   ItemCategory.electrical => Icons.lightbulb_outline,
   ItemCategory.comfort => Icons.thermostat,
+  ItemCategory.plumbing => Icons.plumbing,
   ItemCategory.utility => Icons.local_laundry_service_outlined,
   ItemCategory.living => Icons.weekend_outlined,
   ItemCategory.dining => Icons.dining_outlined,

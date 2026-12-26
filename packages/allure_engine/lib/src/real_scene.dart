@@ -675,6 +675,18 @@ const _soft = {
   'dining_chair',
   'office_chair',
   'curtains',
+  'chaise',
+  'ottoman',
+  'beanbag',
+  'cushions',
+  'outdoor_sofa',
+  'bed_bench',
+  'towel_stack',
+  'lounger',
+  'ironing_board',
+  'tapestry',
+  'pet_bed',
+  'umbrella',
 };
 
 /// Matière d'une partie d'objet, déduite du modèle et de sa couleur.

@@ -501,6 +501,7 @@
   "shellNotice": "Épaisseur, pente et débord sont des hypothèses de dessin à confirmer. Charpente, neige, ventilation et étanchéité ne sont pas vérifiées.",
   "showBelow": "Niveau du dessous",
   "showGround": "Afficher le terrain",
+  "showNetworks": "Câbles, tuyaux et conduits",
   "showRoof": "Afficher le toit",
   "showStuds": "Voir l’ossature",
   "sideNumber": "Côté {n}",

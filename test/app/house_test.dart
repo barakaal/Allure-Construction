@@ -101,4 +101,88 @@ void main() {
     );
     await h.stop();
   });
+
+  testWidgets('réseaux : calque 2D, vue structure et métré', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await seed(r);
+        var p = (await r.loadPlan(ground))!.plan;
+        for (final (type, x, y) in [
+          ('panel', 1, 1),
+          ('outlet', 3, 2),
+          ('water_main', 1, 2),
+          ('sink_cabinet', 3, 1),
+        ]) {
+          p = p.addItem(
+            placeItem(
+              p,
+              newItem(itemType(type), p),
+              Pt(rat(x), rat(y)),
+              step: rat('1/100'),
+            ),
+          );
+        }
+        await r.savePlan(ground, p);
+      },
+    );
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    await h.tap(find.byTooltip('Câbles, tuyaux et conduits'));
+    expect(t.takeException(), isNull);
+    await h.tapText('Structure');
+    for (final x in [
+      'Électricité',
+      'Plomberie',
+      'Chauffage et climatisation',
+    ]) {
+      await h.tap(find.widgetWithText(FilterChip, x));
+    }
+    expect(find.text('Câble électrique'), findsOneWidget);
+    // Colonne d'évacuation absente : dit, jamais inventé.
+    expect(find.textContaining('colonne d’évacuation'), findsWidgets);
+    await h.stop();
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('maison accessible (${dark ? 'sombre' : 'clair'})', (t) async {
+      final handle = t.ensureSemantics();
+      t.platformDispatcher.platformBrightnessTestValue = dark
+          ? Brightness.dark
+          : Brightness.light;
+      final h = await Harness.start(t, seed: seed);
+      Future<void> check(String where) async {
+        for (final g in [
+          androidTapTargetGuideline,
+          labeledTapTargetGuideline,
+        ]) {
+          await expectLater(t, meetsGuideline(g), reason: where);
+        }
+      }
+
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Voir la maison en 3D');
+      await check('maison');
+      await h.tapText('Extérieur');
+      await check('extérieur');
+      handle.dispose();
+      await h.stop();
+    });
+  }
+
+  testWidgets('maison : texte à 200 % sans débordement', (t) async {
+    final h = await Harness.start(
+      t,
+      size: const Size(360, 740),
+      textScale: 2,
+      seed: seed,
+    );
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Voir la maison en 3D');
+    expect(t.takeException(), isNull);
+    await h.tapText('Extérieur');
+    await h.tapText('Deux versants');
+    expect(t.takeException(), isNull);
+    await h.stop();
+  });
 }

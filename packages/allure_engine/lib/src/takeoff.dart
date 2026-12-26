@@ -7,6 +7,7 @@ import 'estimate.dart';
 import 'framing.dart';
 import 'framing_estimate.dart';
 import 'items.dart';
+import 'networks.dart';
 import 'plan.dart';
 import 'quantity.dart';
 import 'text.dart';
@@ -70,6 +71,11 @@ class RoomTakeoff {
 /// Calculateurs qui lisent directement les murs et ouvertures du plan.
 const _structural = {'wall_framing', 'casing', 'furnishings'};
 
+Trade? _trade(Calculator c) => networkCalculators.entries
+    .where((e) => e.value.id == c.id)
+    .firstOrNull
+    ?.key;
+
 /// Compte les objets posés sur le plan; n'a pas d'équivalent sans plan.
 final furnishings = Calculator(
   id: 'furnishings',
@@ -92,18 +98,19 @@ List<Calculator> get planCalculators => [
   for (final c in catalog)
     if (supportsPlan(c)) c,
   furnishings,
+  ...networkCalculators.values,
 ];
 
 /// Comme [calculatorById], y compris ceux réservés aux plans.
-Calculator anyCalculator(String id) =>
-    id == furnishings.id ? furnishings : calculatorById(id);
+Calculator anyCalculator(String id) => id == furnishings.id
+    ? furnishings
+    : networkCalculators.values.where((c) => c.id == id).firstOrNull ??
+          calculatorById(id);
 
 Computed _inventory(Plan plan, List<Room> rooms) {
   final counts = <String, int>{};
-  for (final r in rooms) {
-    for (final i in plan.itemsIn(r)) {
-      counts[i.type] = (counts[i.type] ?? 0) + 1;
-    }
+  for (final i in plan.itemsOf(rooms)) {
+    counts[i.type] = (counts[i.type] ?? 0) + 1;
   }
   if (counts.isEmpty) throw _nothing;
   return Computed([
@@ -124,7 +131,8 @@ Computed _inventory(Plan plan, List<Room> rooms) {
   ]);
 }
 
-bool supportsPlan(Calculator c) => c.planBound || _structural.contains(c.id);
+bool supportsPlan(Calculator c) =>
+    c.planBound || _structural.contains(c.id) || _trade(c) != null;
 
 /// Paramètres restant à saisir lorsque le plan fournit les autres.
 List<ParamSpec> planParams(Calculator c) => switch (c.id) {
@@ -169,7 +177,7 @@ EstimateResult runOnPlan(
         'DRAFT: at least one room comes from an unconfirmed survey.',
       ),
   ];
-  if (!_structural.contains(c.id)) {
+  if (c.planBound) {
     final total = rooms
         .map((r) => RoomTakeoff.of(plan, r))
         .reduce((a, b) => a + b);
@@ -207,6 +215,8 @@ EstimateResult runOnPlan(
     ], p);
   } else if (c.id == 'furnishings') {
     out = _inventory(plan, rooms);
+  } else if (_trade(c) case final t?) {
+    out = networkTakeoff(t, plan, rooms, p);
   } else {
     final framed = <WallFraming>[];
     var bearing = p.flag('loadBearing');

@@ -852,7 +852,7 @@ class _StructurePanel extends StatelessWidget {
                 Expanded(child: Text(l.structureNotice, style: t.bodySmall)),
               ],
             ),
-            for (final w in model.warnings.take(2))
+            for (final w in model.warnings.take(3))
               Text(context.bi(w), style: t.bodySmall),
           ],
         ),

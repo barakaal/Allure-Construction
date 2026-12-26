@@ -109,6 +109,14 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
   double _zoom = 1;
   bool _drawing = false, _ghost = true;
   PlanScene? _under;
+  bool _wired = false;
+  (Plan, Networks)? _net;
+
+  Networks? get networks {
+    if (!_wired || editor.previewing) return null;
+    if (_net?.$1 != editor.plan) _net = (editor.plan, networksOf(editor.plan));
+    return _net!.$2;
+  }
 
   PlanScene? get under => widget.under == null || !_ghost
       ? null
@@ -268,6 +276,7 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
                         painter: PlanPainter(
                           scene: scene,
                           under: under,
+                          networks: networks,
                           view: _view!,
                           selection: editor.selection,
                           fmt: fmt,
@@ -296,6 +305,13 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
                       icon: const Icon(Icons.center_focus_strong),
                       onPressed: () => setState(() => _view = _fit()),
                     ),
+                    if (editor.plan.items.isNotEmpty)
+                      IconButton(
+                        tooltip: l.showNetworks,
+                        isSelected: _wired,
+                        icon: const Icon(Icons.cable),
+                        onPressed: () => setState(() => _wired = !_wired),
+                      ),
                     if (widget.under != null)
                       IconButton(
                         tooltip: l.showBelow,

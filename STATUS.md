@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit, éditeur visuel 2D/3D et aménagement ajoutés; 3D confirmée fluide sur le téléphone du propriétaire; essais de mesure AR non commencés (3D et 9).
+Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit; éditeur visuel, maison à plusieurs niveaux, réseaux schématiques et mode réel ajoutés; 3D « dessin » confirmée fluide sur le téléphone du propriétaire, mode réel jamais essayé sur téléphone; essais de mesure AR non commencés (3D et 9).
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -134,3 +134,43 @@ Retour du propriétaire après installation : la 3D est fluide sur son télépho
 
 ### Prochaine action
 Essai des nouveaux gestes sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.
+
+## Session du 2026-12-26 — maison complète, réseaux et mode réel
+Demande du propriétaire : étages, escaliers, toits, revêtements extérieurs, plus d'objets, électricité, plomberie, chauffage, climatisation, et un mode photoréaliste à côté de la vue dessinée. Cette demande valide l'élargissement de périmètre noté aux sessions précédentes; les limites « un seul étage » et « pas de toit ni d'éclairage simulé » sont levées.
+
+### Changements
+- **Étages** : chaque plan d'un projet est un niveau (sous-sol, rez-de-chaussée, étage ou plan à part); un nouveau niveau reprend celui du dessous, visible en filigrane (`building.dart`, `house_page.dart`, `house_sheets.dart`).
+- **Escaliers** : droit, en L, en U, colimaçon; hauteur liée au niveau, trémie percée au niveau du dessus (`stairs.dart`).
+- **Toits et façades** : plat, un, deux ou quatre versants, pente et débord; neuf revêtements; surfaces de façades, toit, rives et soffites qui préremplissent les calculateurs.
+- **Mode réel** : lancer de rayons sur l'appareil, hors ligne, jour, soir ou nuit, lampes, qualité HD (`tracer.dart`, `real_scene.dart`, `real_render.dart`, `real_view.dart`). L'image s'affine quand la caméra est immobile. La vue dessinée est inchangée.
+- **Réseaux** : câbles, eau froide et chaude, évacuation, conduits, sorties d'air, réfrigérant et chauffage à eau tracés à angles droits entre les objets posés, en calque 2D, dans la vue structure et en trois métrés (`networks.dart`).
+- **Objets** : 210 au lieu de 93, dont plomberie, chauffage et climatisation, décoration et extérieur (`items_more.dart`).
+
+### Décisions
+- Plans au format JSON v3; les versions précédentes restent lisibles. Aucune migration de base de données.
+- Un réseau n'est tracé jusqu'à une source que si l'utilisateur l'a posée (panneau, entrée d'eau, chauffe-eau, colonne, fournaise…). Sinon un avis dit quoi poser; aucune position n'est supposée.
+- Calibres, circuits, protections, diamètres, pentes, évents, charges et débits **ne sont pas calculés**; toit et escaliers ne sont pas une conception structurale ni un contrôle de conformité. Les métrés sont affichés « non certifiés ».
+- Un métré sur toutes les pièces compte aussi les objets posés dehors; sur une partie des pièces, non.
+
+### Erreurs corrigées
+- Toits dessinés un étage trop bas; intérieurs trop sombres et façades du soir surexposées en mode réel.
+- Contraste mesuré insuffisant du bouton « Réel » : graisse alignée sur les autres boutons de vue.
+- Objets posés dehors absents de l'inventaire.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 200 réussis |
+| `flutter test` | 50 réussis |
+| Captures de rendu, format téléphone, thème clair (maison, réseaux, mode réel, objets) | Contrôlées |
+| Vitesse, chaleur, batterie et réalisme du mode réel sur téléphone | **Non testé** |
+| Nouveaux gestes sur téléphone; précision AR | **Non testé** |
+
+### Limites connues
+- Tracés de réseaux par niveau : aucune liaison verticale d'un étage à l'autre.
+- Les plaques de sol extérieures (patio, entrée) sont des objets : pas de métré de matériaux.
+- Les objets sont des modèles simplifiés; le mode réel soigne la lumière et les matières, pas la forme fine d'un produit réel.
+
+### Prochaine action
+Essai du mode réel et de la maison sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.

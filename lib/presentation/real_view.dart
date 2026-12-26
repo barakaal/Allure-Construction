@@ -193,6 +193,10 @@ class RealSwitch extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: ToolSurface(
             child: SegmentedButton<bool>(
+              style: SegmentedButton.styleFrom(
+                textStyle: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
               showSelectedIcon: false,
               segments: [
                 ButtonSegment(value: false, label: Text(l.drawnView)),

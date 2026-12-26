@@ -403,6 +403,11 @@ const memberColors = <MemberKind, Color>{
   MemberKind.pipeCold: Color(0xFF2E86D1),
   MemberKind.pipeHot: Color(0xFFD1412E),
   MemberKind.drain: Color(0xFF6B7177),
+  MemberKind.duct: Color(0xFFE08A5A),
+  MemberKind.ductReturn: Color(0xFF7FA8C9),
+  MemberKind.exhaust: Color(0xFFB9C0C6),
+  MemberKind.refrigerant: Color(0xFF3FA79A),
+  MemberKind.hydronic: Color(0xFFB03A6B),
 };
 
 class Scene3Painter extends CustomPainter {
