@@ -523,7 +523,7 @@ Plan furnishRoom(Plan plan, String roomId, RoomKit kit) {
 
   for (final k in kit.items) {
     for (var n = 0; n < k.count; n++) {
-      final base = newItem(itemType(k.type));
+      final base = newItem(itemType(k.type), plan);
       final h = host(k.of);
       switch (k.spot) {
         case Spot.middle || Spot.corner:

@@ -7,6 +7,7 @@ import 'geometry.dart';
 import 'items.dart';
 import 'numeric.dart';
 import 'plan.dart';
+import 'stairs.dart';
 import 'quantity.dart';
 import 'text.dart';
 
@@ -266,13 +267,14 @@ double _faceDistance(WallFace f, Pt p) {
 // ----------------------------------------------------------------- Objets
 
 /// Objet neuf aux dimensions de départ de son modèle.
-Item newItem(ItemType t) => Item(
+Item newItem(ItemType t, [Plan? plan]) => Item(
   type: t.id,
   at: Pt.of(0, 0),
   angle: Rational.zero,
   width: t.width.si,
   depth: t.depth.si,
-  height: t.height.si,
+  // Un escalier monte par défaut jusqu'à l'étage suivant.
+  height: plan != null && isStairs(t.id) ? plan.storeyHeight : t.height.si,
   elevation: t.bottom.si,
 );
 

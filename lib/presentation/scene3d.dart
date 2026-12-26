@@ -216,20 +216,27 @@ Camera3 walkStep(Plan plan, Camera3 c, double metres) {
 /// Scène triable. Un élément déplacé est inséré à la volée : l'arbre de tri
 /// n'est reconstruit que lorsque les changements s'accumulent.
 class Scene3 {
-  Scene3._(this.plan, this._groups, this.structure)
+  Scene3._(this.plan, this._groups, this.structure, [this.holes = const []])
     : _tree = BspTree(_groups.values.expand((g) => g)),
       _base = _groups,
       extra = const [],
-      below = BspTree(const []);
+      below = BspTree(wellFaces(holes, .3));
 
-  Scene3._moved(this.plan, this._groups, this._tree, this._base, this.extra)
-    : structure = null,
-      below = BspTree(const []);
+  Scene3._moved(
+    this.plan,
+    this._groups,
+    this._tree,
+    this._base,
+    this.extra,
+    this.holes,
+  ) : structure = null,
+      below = BspTree(wellFaces(holes, .3));
 
   Scene3.structure(this.plan, StructureModel m)
     : structure = m,
       _groups = {'': m.faces},
       _base = const {},
+      holes = const [],
       extra = const [],
       _tree = BspTree(m.faces.where((f) => !_under(f))),
       below = BspTree(m.faces.where(_under));
@@ -237,9 +244,16 @@ class Scene3 {
   static bool _under(Face3 f) => f.points.every((p) => p.z <= .001);
 
   /// Vue finition de [plan]; réutilise [previous] pour ce qui n'a pas bougé.
-  factory Scene3.finish(Plan plan, [Scene3? previous]) {
+  ///
+  /// [more] : faces fixes ajoutées, par exemple le bandeau d'un plancher.
+  factory Scene3.finish(
+    Plan plan, [
+    Scene3? previous,
+    List<List<(double, double)>> holes = const [],
+    List<Face3> more = const [],
+  ]) {
     final old = previous?.structure == null ? previous : null;
-    final groups = <String, List<Face3>>{};
+    final groups = <String, List<Face3>>{if (more.isNotEmpty) '+': more};
     for (final w in plan.walls.values) {
       final g = wallMesh(plan, w).toList();
       final o = old?._groups[w.id];
@@ -251,7 +265,7 @@ class Scene3 {
           ? o
           : itemMesh(i).toList();
     }
-    if (old == null) return Scene3._(plan, groups, null);
+    if (old == null) return Scene3._(plan, groups, null, holes);
     final base = old._base;
     final moved = [
       for (final e in groups.entries)
@@ -260,7 +274,7 @@ class Scene3 {
     final gone = base.keys.where((k) => !groups.containsKey(k));
     final stale = {...moved, ...gone}.where(base.containsKey).toSet();
     final count = moved.fold(0, (n, k) => n + groups[k]!.length);
-    if (count > 1200) return Scene3._(plan, groups, null);
+    if (count > 1200) return Scene3._(plan, groups, null, holes);
     final kept = stale.isEmpty
         ? base
         : {
@@ -273,6 +287,7 @@ class Scene3 {
       stale.isEmpty ? old._tree : BspTree(kept.values.expand((g) => g)),
       kept,
       [for (final k in moved) ...groups[k]!],
+      holes,
     );
   }
 
@@ -294,10 +309,11 @@ class Scene3 {
   final Map<String, List<Face3>> _groups, _base;
   final BspTree _tree, below;
   final List<Face3> extra;
+  final List<List<(double, double)>> holes;
 
   Iterable<Face3> get faces => _groups.values.expand((g) => g);
 
-  late final List<Face3> floors = floorFaces(plan).toList();
+  late final List<Face3> floors = floorFaces(plan, holes: holes).toList();
 
   /// Murs extérieurs situés entre l'œil et l'intérieur.
   Set<String> cutWalls(V3 eye) {

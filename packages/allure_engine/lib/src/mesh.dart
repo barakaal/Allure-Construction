@@ -9,6 +9,8 @@ import 'items.dart';
 import 'numeric.dart';
 import 'placement.dart';
 import 'plan.dart';
+import 'shell.dart';
+import 'stairs.dart';
 
 /// Point 3D en mètres (z vertical), réservé à l'affichage.
 @immutable
@@ -35,6 +37,7 @@ class Face3 {
     this.member,
     this.color,
     this.host,
+    this.finish,
   });
   final FaceKind kind;
   final List<V3> points;
@@ -50,8 +53,18 @@ class Face3 {
   /// devant l'observateur sont escamotés avec ce qu'ils portent.
   final String? host;
 
-  Face3 withPoints(List<V3> p) =>
-      Face3(kind, p, ref: ref, member: member, color: color, host: host);
+  /// Matière dessinée sur la face, pour les surfaces extérieures.
+  final SurfaceFinish? finish;
+
+  Face3 withPoints(List<V3> p) => Face3(
+    kind,
+    p,
+    ref: ref,
+    member: member,
+    color: color,
+    host: host,
+    finish: finish,
+  );
 
   /// Normale de Newell (longueur = deux fois l'aire), valable aussi pour un
   /// polygone concave ou dont trois sommets sont alignés.
@@ -101,20 +114,24 @@ class LineFrame {
     String? ref,
     MemberKind? member,
     String? host,
+    SurfaceFinish? rightFinish,
+    SurfaceFinish? leftFinish,
   }) sync* {
     if (s1 - s0 < 1e-6 || z1 - z0 < 1e-6 || d1 - d0 < 1e-6) return;
     V3 c(int i) =>
         at(i & 1 == 0 ? s0 : s1, i & 2 == 0 ? d0 : d1, i & 4 == 0 ? z0 : z1);
-    Face3 f(FaceKind k, int? color, List<int> i) => Face3(
-      k,
-      [for (final x in i) c(x)],
-      ref: ref,
-      member: member,
-      color: color,
-      host: host,
-    );
-    yield f(kind, right, [0, 1, 5, 4]);
-    yield f(kind, left, [3, 2, 6, 7]);
+    Face3 f(FaceKind k, int? color, List<int> i, [SurfaceFinish? finish]) =>
+        Face3(
+          k,
+          [for (final x in i) c(x)],
+          ref: ref,
+          member: member,
+          color: color,
+          host: host,
+          finish: finish,
+        );
+    yield f(kind, right, [0, 1, 5, 4], rightFinish);
+    yield f(kind, left, [3, 2, 6, 7], leftFinish);
     yield f(kind, end, [2, 0, 4, 6]);
     yield f(kind, end, [1, 3, 7, 5]);
     yield f(edgeKind ?? kind, edge, [4, 5, 7, 6]);
@@ -122,18 +139,74 @@ class LineFrame {
   }
 }
 
-Iterable<Face3> floorFaces(Plan plan) sync* {
+/// Planchers, percés des trémies [holes] (contours convexes antihoraires).
+Iterable<Face3> floorFaces(
+  Plan plan, {
+  List<List<(double, double)>> holes = const [],
+}) sync* {
   for (final r in plan.rooms.values) {
-    yield Face3(
-      FaceKind.floor,
+    var parts = [
       [
         for (final p in plan.interior(r).points)
-          V3(p.x.toDouble(), p.y.toDouble(), 0),
+          (p.x.toDouble(), p.y.toDouble()),
       ],
-      ref: r.id,
-      color: (floorFinishes[r.floor] ?? floorFinishes[defaultFloor]!).color,
-    );
+    ];
+    for (final h in holes) {
+      parts = [for (final p in parts) ...outsideOf(p, h)];
+    }
+    for (final p in parts) {
+      yield Face3(
+        FaceKind.floor,
+        [for (final (x, y) in p) V3(x, y, 0)],
+        ref: r.id,
+        color: (floorFinishes[r.floor] ?? floorFinishes[defaultFloor]!).color,
+      );
+    }
   }
+}
+
+/// Partie de [poly] hors de [hole], convexe et antihoraire.
+List<List<(double, double)>> outsideOf(
+  List<(double, double)> poly,
+  List<(double, double)> hole,
+) {
+  final out = <List<(double, double)>>[];
+  var rest = poly;
+  for (var i = 0; i < hole.length; i++) {
+    final (ax, ay) = hole[i];
+    final (bx, by) = hole[(i + 1) % hole.length];
+    List<(double, double)> half(int sign) {
+      double side((double, double) p) =>
+          sign * ((bx - ax) * (p.$2 - ay) - (by - ay) * (p.$1 - ax));
+      final kept = <(double, double)>[];
+      for (var k = 0; k < rest.length; k++) {
+        final p = rest[k], q = rest[(k + 1) % rest.length];
+        final a = side(p), b = side(q);
+        if (a >= 0) kept.add(p);
+        if ((a > 0 && b < 0) || (a < 0 && b > 0)) {
+          final t = a / (a - b);
+          kept.add((p.$1 + (q.$1 - p.$1) * t, p.$2 + (q.$2 - p.$2) * t));
+        }
+      }
+      return _area(kept) > 1e-6 ? kept : const [];
+    }
+
+    final away = half(-1), inside = half(1);
+    if (inside.isEmpty) return [poly];
+    if (away.isNotEmpty) out.add(away);
+    rest = inside;
+  }
+  return out;
+}
+
+double _area(List<(double, double)> p) {
+  var s = 0.0;
+  for (var i = 0; i < p.length; i++) {
+    final (ax, ay) = p[i];
+    final (bx, by) = p[(i + 1) % p.length];
+    s += ax * by - ay * bx;
+  }
+  return s.abs() / 2;
 }
 
 /// Prolongement d'un mur à un coin simple, pour fermer l'angle extérieur.
@@ -152,7 +225,6 @@ Rational _cornerExtension(Plan plan, Wall w, String node) {
 
 int argb(String hex) => 0xFF000000 | int.parse(hex, radix: 16);
 
-const _outside = 0xFFD8D2C6;
 const _trim = 0xFFFAFAF8;
 
 /// Hauteur du muret laissé visible quand un mur est escamoté.
@@ -172,11 +244,30 @@ List<Face3> finishMesh(Plan plan) {
   return out;
 }
 
+/// Vrai si la pièce est à gauche du mur, orienté de a vers b.
+bool? _roomSide(Plan plan, Wall w) {
+  for (final r in plan.rooms.values) {
+    final i = r.nodeIds.indexOf(w.a), n = r.nodeIds.length;
+    if (i < 0) continue;
+    if (r.nodeIds[(i + 1) % n] == w.b) return true;
+    if (r.nodeIds[(i + n - 1) % n] == w.b) return false;
+  }
+  return null;
+}
+
+int claddingColor(Shell s) => s.claddingColor == null
+    ? (claddings[s.cladding] ?? claddings[defaultCladding]!).color
+    : argb(s.claddingColor!);
+
 /// Un mur, ses ouvertures et ses moulures.
 Iterable<Face3> wallMesh(Plan plan, Wall w) sync* {
   final dir = (plan.end(w) - plan.start(w)).unit;
   final f = LineFrame(plan.start(w), dir);
   final half = w.thickness.toDouble() / 2, height = w.height.toDouble();
+  final clad = claddings[plan.shell.cladding] ?? claddings[defaultCladding]!;
+  final outside = claddingColor(plan.shell);
+  final outer = plan.roomsOf(w.id).length < 2;
+  bool open(bool left) => outer && _roomSide(plan, w) != left;
   int side(bool left) {
     for (final r in plan.rooms.values) {
       final i = r.nodeIds.indexOf(left ? w.a : w.b);
@@ -185,7 +276,7 @@ Iterable<Face3> wallMesh(Plan plan, Wall w) sync* {
         return argb(r.paint ?? defaultPaint);
       }
     }
-    return _outside;
+    return outside;
   }
 
   final left = side(true), right = side(false);
@@ -206,7 +297,9 @@ Iterable<Face3> wallMesh(Plan plan, Wall w) sync* {
         edgeKind: FaceKind.wallEdge,
         right: right,
         left: left,
-        end: right == _outside ? right : left,
+        end: open(false) ? right : left,
+        rightFinish: open(false) ? clad : null,
+        leftFinish: open(true) ? clad : null,
         ref: w.id,
         host: host,
       );
@@ -410,16 +503,23 @@ Iterable<Face3> itemMesh(Item i) sync* {
   final base = i.color == null ? t.color : argb(i.color!);
   final z = i.elevation.toDouble(), h = i.height.toDouble();
   final host = t.mount == Mount.wall ? i.wallId : null;
-  for (final p in t.parts) {
+  for (final p in partsOf(i)) {
     final color = p.color ?? base;
     final cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2;
     final rx = (p.x1 - p.x0) / 2, ry = (p.y1 - p.y0) / 2;
     final big = math.max(rx * f.w, ry * f.d);
-    final n = p.round ? (big < .06 ? 6 : (big < .2 ? 10 : 16)) : 4;
+    final o = p.outline;
+    final n = o != null
+        ? o.length
+        : p.round
+        ? (big < .06 ? 6 : (big < .2 ? 10 : 16))
+        : 4;
     // Sommets antihoraires de la section, en coordonnées réduites.
     final ring = [
       for (var k = 0; k < n; k++)
-        if (p.round)
+        if (o != null)
+          (o[k].$1 - cx, o[k].$2 - cy)
+        else if (p.round)
           (
             math.cos(2 * math.pi * k / n) * rx,
             math.sin(2 * math.pi * k / n) * ry,
@@ -429,7 +529,10 @@ Iterable<Face3> itemMesh(Item i) sync* {
     ];
     V3 at((double, double) q, double scale, double fz) {
       final (x, y) = f.at(cx + q.$1 * scale, cy + q.$2 * scale);
-      return V3(x, y, z + h * fz);
+      final up =
+          (rx == 0 ? 0 : p.lift.$1 * (q.$1 + rx) / (2 * rx)) +
+          (ry == 0 ? 0 : p.lift.$2 * (q.$2 + ry) / (2 * ry));
+      return V3(x, y, z + h * (fz + up));
     }
 
     final low = [for (final q in ring) at(q, 1, p.z0)];

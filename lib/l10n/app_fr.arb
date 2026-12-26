@@ -153,6 +153,7 @@
   "draftRoom": "Relevé non confirmé : vérifiez chaque cote au ruban ou au laser.",
   "dragRoomHint": "glissez-la ou tirez ses murs",
   "dragWallHint": "glissez le mur ou ses coins",
+  "drawnView": "Dessin",
   "drawRoomHint": "Glissez d’un coin à l’autre. Les murs voisins sont partagés automatiquement.",
   "duplicate": "Dupliquer",
   "duplicatePlan": "Dupliquer",
@@ -245,6 +246,9 @@
   "measurementSource": "Source des mesures",
   "metric": "Métrique",
   "model": "Modèle",
+  "moodDay": "Lumière du jour",
+  "moodEvening": "Fin de journée",
+  "moodNight": "Nuit",
   "netOfGross": "{net} nets sur {gross}",
   "@netOfGross": {
     "placeholders": {
@@ -357,6 +361,10 @@
   "purchasesHint": "Les emballages de chaque calcul sont additionnés, sans supposer le partage des restes.",
   "quantity": "Quantité",
   "quickCalc": "Calcul rapide",
+  "realFine": "Image fine (plus long)",
+  "realLights": "Allumer les lampes",
+  "realRefining": "Affinage de l’image réaliste",
+  "realView": "Réel",
   "redo": "Rétablir",
   "references": "Référentiels à vérifier",
   "referencesNotice": "Aucune règle n’est validée. Aucun calcul ne vérifie la conformité à un code.",

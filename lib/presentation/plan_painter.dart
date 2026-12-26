@@ -470,25 +470,33 @@ class PlanPainter extends CustomPainter {
       );
     } else {
       // Vue de dessus du modèle 3D : le symbole suit toujours l'objet réel.
-      final parts = [...t.parts]..sort((a, b) => a.z1.compareTo(b.z1));
+      final parts = [...partsOf(i)]..sort((a, b) => a.z1.compareTo(b.z1));
       for (final p in parts) {
         final path = Path();
         final cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2;
         final rx = (p.x1 - p.x0) / 2, ry = (p.y1 - p.y0) / 2;
-        final n = p.round ? 24 : 4;
-        path.addPolygon([
-          for (var k = 0; k < n; k++)
-            view.toScreen(
-              _o(
-                p.round
-                    ? f.at(
-                        cx + rx * math.cos(2 * math.pi * k / n),
-                        cy + ry * math.sin(2 * math.pi * k / n),
-                      )
-                    : f.at(k == 0 || k == 3 ? p.x0 : p.x1, k < 2 ? p.y0 : p.y1),
-              ),
-            ),
-        ], true);
+        final n = p.round ? 24 : 4, o = p.outline;
+        path.addPolygon(
+          o != null
+              ? [for (final (x, y) in o) view.toScreen(_o(f.at(x, y)))]
+              : [
+                  for (var k = 0; k < n; k++)
+                    view.toScreen(
+                      _o(
+                        p.round
+                            ? f.at(
+                                cx + rx * math.cos(2 * math.pi * k / n),
+                                cy + ry * math.sin(2 * math.pi * k / n),
+                              )
+                            : f.at(
+                                k == 0 || k == 3 ? p.x0 : p.x1,
+                                k < 2 ? p.y0 : p.y1,
+                              ),
+                      ),
+                    ),
+                ],
+          true,
+        );
         final c = Color(p.color ?? base);
         canvas.drawPath(
           path,
@@ -498,6 +506,7 @@ class PlanPainter extends CustomPainter {
           canvas.drawPath(path, stroke);
         }
       }
+      if (isStairs(i.type)) _climb(canvas, i, f);
     }
     if (selected) {
       canvas
@@ -758,6 +767,26 @@ class PlanPainter extends CustomPainter {
       );
       canvas.restore();
     }
+  }
+
+  /// Flèche dans le sens de la montée.
+  void _climb(Canvas canvas, Item i, ItemFrame f) {
+    final p = [
+      for (final (x, y) in stairPath(i)) view.toScreen(_o(f.at(x, y))),
+    ];
+    final d = p.last - p[p.length - 2], u = d / math.max(1, d.distance);
+    final n = Offset(-u.dy, u.dx), tip = p.last - u * 4;
+    canvas.drawPath(
+      Path()
+        ..addPolygon([...p.take(p.length - 1), tip], false)
+        ..addPolygon([tip - u * 9 + n * 5, tip, tip - u * 9 - n * 5], false),
+      Paint()
+        ..color = colors.wall
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(p.first, 3.5, Paint()..color = colors.wall);
   }
 
   @override

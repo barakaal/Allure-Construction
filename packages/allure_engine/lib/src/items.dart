@@ -54,6 +54,8 @@ class ItemPart {
     this.color,
     this.round = false,
     this.top = 1,
+    this.outline,
+    this.lift = (0, 0),
   });
   final double x0, x1, y0, y1, z0, z1;
 
@@ -65,6 +67,12 @@ class ItemPart {
 
   /// Échelle de la face supérieure (cônes, abat-jour, coussins).
   final double top;
+
+  /// Section convexe antihoraire, en fractions de la boîte de l'objet.
+  final List<(double, double)>? outline;
+
+  /// Dénivelé d'un bord à l'autre selon x et y, en fractions de la hauteur.
+  final (double, double) lift;
 }
 
 /// Modèle générique du catalogue. Les dimensions sont des valeurs de départ
@@ -1280,15 +1288,37 @@ final List<ItemType> itemCatalog = List.unmodifiable([
   ),
   ItemType(
     'stairs',
-    const Bi('Escalier droit (volume)', 'Straight stairs (volume)'),
+    const Bi('Escalier droit', 'Straight stairs'),
     ItemCategory.storage,
-    (36, 120, 98),
-    [
-      for (var i = 0; i < 13; i++)
-        _b(0, 1, i / 13, (i + 1) / 13, i == 0 ? 0 : (i - 1) / 13, (i + 1) / 13),
-    ],
+    (36, 130, 108),
+    [_b(0, 1, 0, 1, 0, 1)],
     mount: Mount.free,
     color: _oak,
+  ),
+  ItemType(
+    'stairs_l',
+    const Bi('Escalier à quart tournant', 'L-shaped stairs'),
+    ItemCategory.storage,
+    (84, 84, 108),
+    [_b(0, 1, 0, 1, 0, 1)],
+    color: _oak,
+  ),
+  ItemType(
+    'stairs_u',
+    const Bi('Escalier en U', 'U-shaped stairs'),
+    ItemCategory.storage,
+    (78, 96, 108),
+    [_b(0, 1, 0, 1, 0, 1)],
+    color: _oak,
+  ),
+  ItemType(
+    'stairs_spiral',
+    const Bi('Escalier en colimaçon', 'Spiral stairs'),
+    ItemCategory.storage,
+    (66, 66, 108),
+    [_o(0, 1, 0, 1, 0, 1)],
+    mount: Mount.free,
+    color: _dark,
   ),
   ItemType(
     'column',

@@ -517,7 +517,7 @@ class ElevationPainter extends CustomPainter {
     final t = itemType(i.type), f = ItemFrame(i);
     final base = Color(i.color == null ? t.color : argb(i.color!));
     final z = i.elevation.toDouble(), h = i.height.toDouble();
-    final parts = [...t.parts]..sort((a, b) => b.y0.compareTo(a.y0));
+    final parts = [...partsOf(i)]..sort((a, b) => b.y0.compareTo(a.y0));
     Rect? whole;
     for (final p in parts) {
       final (ax, ay) = f.at(p.x0, .5);

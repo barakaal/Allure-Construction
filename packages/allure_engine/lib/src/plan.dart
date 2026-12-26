@@ -6,6 +6,8 @@ import 'package:rational/rational.dart';
 import 'geometry.dart';
 import 'numeric.dart';
 import 'quantity.dart';
+import 'shell.dart';
+import 'stairs.dart';
 import 'text.dart';
 
 enum OpeningKind { door, window, passage }
@@ -126,6 +128,7 @@ class Item {
     required this.elevation,
     this.wallId,
     this.color,
+    this.steps,
   });
   final String id, type;
   final Pt at;
@@ -137,6 +140,9 @@ class Item {
   /// Couleur RRGGBB choisie par l'utilisateur.
   final String? color;
 
+  /// Escalier : nombre de contremarches choisi, sinon calculé.
+  final int? steps;
+
   Item copyWith({
     String? id,
     Pt? at,
@@ -147,6 +153,7 @@ class Item {
     Rational? elevation,
     String? Function()? wallId,
     String? Function()? color,
+    int? Function()? steps,
   }) => Item(
     id: id ?? this.id,
     type: type,
@@ -158,6 +165,7 @@ class Item {
     elevation: elevation ?? this.elevation,
     wallId: wallId == null ? this.wallId : wallId(),
     color: color == null ? this.color : color(),
+    steps: steps == null ? this.steps : steps(),
   );
 }
 
@@ -236,8 +244,9 @@ class Plan {
     this.openings,
     this.rooms,
     this.items,
-    this._next,
-  );
+    this._next, [
+    this._shell,
+  ]);
 
   static const empty = Plan._({}, {}, {}, {}, {}, 1);
 
@@ -247,11 +256,24 @@ class Plan {
   final Map<String, Room> rooms;
   final Map<String, Item> items;
   final int _next;
+  final Shell? _shell;
+
+  /// Enveloppe du niveau; valeurs de départ si rien n'a été choisi.
+  Shell get shell => _shell ?? Shell.initial;
+
+  /// Plafond le plus haut : le plancher suivant repose dessus.
+  Rational get ceiling => rooms.isEmpty
+      ? rat('24384/10000')
+      : rooms.values.map((r) => r.ceilingHeight).reduce(maxR);
+
+  /// De plancher fini à plancher fini.
+  Rational get storeyHeight => ceiling + shell.floorAbove;
 
   static const schema = 'allure.plan';
 
-  /// v2 : objets, finitions et modèles d'ouvertures. La v1 reste lisible.
-  static const schemaVersion = 2;
+  /// v2 : objets, finitions et modèles d'ouvertures. v3 : enveloppe du niveau
+  /// et escaliers. Les versions précédentes restent lisibles.
+  static const schemaVersion = 3;
 
   // ------------------------------------------------------------- Consultation
 
@@ -392,7 +414,16 @@ class Plan {
   Plan _edit(void Function(_Draft d) f) {
     final d = _Draft(this);
     f(d);
-    final next = d.build();
+    var next = d.build();
+    // Un escalier d'étage à étage suit la hauteur du niveau.
+    if (next.storeyHeight != storeyHeight) {
+      for (final i in d.items.values.toList()) {
+        if (isStairs(i.type) && i.height == storeyHeight) {
+          d.items[i.id] = i.copyWith(height: next.storeyHeight);
+        }
+      }
+      next = d.build();
+    }
     next._checkLocks(this);
     next.validate();
     return next;
@@ -798,6 +829,19 @@ class Plan {
     });
   }
 
+  Plan updateShell(Shell shell) {
+    final roof = shell.roof;
+    if (shell.floorAbove.signum < 0 ||
+        (roof != null && (roof.rise.signum < 0 || roof.overhang.signum < 0))) {
+      throw planError(
+        'invalid_dimension',
+        'La dimension ne peut pas être négative.',
+        'The dimension cannot be negative.',
+      );
+    }
+    return _edit((d) => d.shell = shell);
+  }
+
   Plan addOpening({
     required String wallId,
     required OpeningKind kind,
@@ -956,6 +1000,13 @@ class Plan {
           'Invalid object dimensions.',
         );
       }
+      if (i.steps != null && (i.steps! < 2 || i.steps! > 40)) {
+        throw planError(
+          'invalid_item',
+          'Un escalier compte de 2 à 40 contremarches.',
+          'Stairs have 2 to 40 risers.',
+        );
+      }
       if (i.wallId != null && !walls.containsKey(i.wallId)) {
         throw _unknown('wall', i.wallId!);
       }
@@ -1068,8 +1119,10 @@ class Plan {
           'elevation': encodeRational(i.elevation),
           if (i.wallId != null) 'wallId': i.wallId,
           if (i.color != null) 'color': i.color,
+          if (i.steps != null) 'steps': i.steps,
         },
     ],
+    if (_shell != null) 'shell': _shell.toJson(),
   };
 
   static String? _color(Object? v) {
@@ -1155,9 +1208,13 @@ class Plan {
                 elevation: n(m, 'elevation'),
                 wallId: m['wallId'] as String?,
                 color: _color(m['color']),
+                steps: m['steps'] as int?,
               ),
         },
         j['next']! as int,
+        j['shell'] == null
+            ? null
+            : Shell.fromJson((j['shell']! as Map).cast(), _color),
       );
       for (final w in p.walls.values) {
         if (!p.nodes.containsKey(w.a) || !p.nodes.containsKey(w.b)) {
@@ -1221,6 +1278,7 @@ class _Draft {
       openings = {...p.openings},
       rooms = {...p.rooms},
       items = {...p.items},
+      shell = p._shell,
       _next = p._next;
 
   final Map<String, Pt> nodes;
@@ -1228,6 +1286,7 @@ class _Draft {
   final Map<String, Opening> openings;
   final Map<String, Room> rooms;
   final Map<String, Item> items;
+  Shell? shell;
   int _next;
 
   String id(String prefix) => '$prefix${_next++}';
@@ -1241,6 +1300,7 @@ class _Draft {
       Map.unmodifiable(rooms),
       Map.unmodifiable(items),
       _next,
+      shell,
     );
   }
 

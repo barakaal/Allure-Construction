@@ -8,9 +8,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/plan_editor.dart';
 import '../application/plan_tools.dart';
+import '../application/real_render.dart';
 import 'format.dart';
 import 'plan_canvas.dart';
 import 'plan_painter.dart';
+import 'real_view.dart';
 import 'scene3d.dart';
 import 'widgets.dart';
 
@@ -23,7 +25,11 @@ class Plan3dView extends ConsumerStatefulWidget {
     required this.structure,
     this.padding = EdgeInsets.zero,
     this.shot,
+    this.holes = const [],
   });
+
+  /// Trémies des escaliers du niveau inférieur.
+  final List<List<(double, double)>> holes;
   final PlanEditor editor;
   final PlanTools tools;
   final bool structure;
@@ -45,6 +51,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
     StructureLayer.connections,
   };
   bool _cut = true;
+  bool _real = false, _touching = false;
   String? _part;
   Size _size = Size.zero;
 
@@ -69,7 +76,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
       return _framing!;
     }
     if (_finish?.plan != editor.plan) {
-      _finish = Scene3.finish(editor.plan, _finish);
+      _finish = Scene3.finish(editor.plan, _finish, widget.holes);
     }
     return _finish!;
   }
@@ -282,7 +289,26 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
 
   final _touch = TouchPoint();
 
+  RealSubject? _subject;
+
+  /// Scène réaliste de la vue actuelle; la même tant que rien ne change.
+  RealSubject get _realSubject {
+    final c = _camera!, inside = c.walking;
+    final next = RealSubject(
+      editor.plan,
+      closed: inside,
+      hidden: inside || !_cut ? const {} : _scene.cutWalls(c.eye),
+      holes: widget.holes,
+      mood: realSettings.mood,
+      lights: realSettings.lights,
+    );
+    return _subject != null && _subject!.same(next)
+        ? _subject!
+        : _subject = next;
+  }
+
   void _start(ScaleStartDetails d) {
+    if (_real) setState(() => _touching = true);
     _flight.stop();
     _zoom = 1;
     _moved = false;
@@ -322,6 +348,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   }
 
   void _end(ScaleEndDetails d) {
+    if (_touching) setState(() => _touching = false);
     // Un second doigt posé en cours de route annule le tracé.
     final keep = d.pointerCount == 0;
     if (tools.dragging) {
@@ -376,6 +403,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   ) {
     Offset? at(V3 p) => _camera!.project(p, size);
     if (!widget.structure &&
+        !_real &&
         !_camera!.walking &&
         editor.selection.isEmpty &&
         !tools.draws) {
@@ -435,6 +463,13 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
         _camera ??= Camera3.fit(editor.plan, aspect: _aspect);
         final scene = _scene, plan = editor.plan;
         final part = widget.structure ? scene.structure!.parts[_part] : null;
+        void overlay(Canvas c, Size s) => _overlay(
+          c,
+          s,
+          colors,
+          DefaultTextStyle.of(context).style,
+          MediaQuery.textScalerOf(context),
+        );
         return Stack(
           children: [
             Positioned.fill(
@@ -463,25 +498,41 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
                     onScaleEnd: _end,
                     child: RepaintBoundary(
                       key: widget.shot,
-                      child: CustomPaint(
-                        size: Size.infinite,
-                        painter: Scene3Painter(
-                          scene: scene,
-                          camera: _camera!,
-                          selected: {
-                            ?(widget.structure ? _part : editor.selection.id),
-                          },
-                          accent: colors.accent,
-                          dark: theme.brightness == Brightness.dark,
-                          cut: _cut && !widget.structure,
-                          overlay: (c, s) => _overlay(
-                            c,
-                            s,
-                            colors,
-                            DefaultTextStyle.of(context).style,
-                            MediaQuery.textScalerOf(context),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CustomPaint(
+                            size: Size.infinite,
+                            painter: Scene3Painter(
+                              scene: scene,
+                              camera: _camera!,
+                              selected: {
+                                ?(widget.structure
+                                    ? _part
+                                    : editor.selection.id),
+                              },
+                              accent: colors.accent,
+                              dark: theme.brightness == Brightness.dark,
+                              cut: _cut && !widget.structure,
+                              overlay: _real ? null : overlay,
+                            ),
                           ),
-                        ),
+                          if (_real && !widget.structure) ...[
+                            ListenableBuilder(
+                              listenable: realSettings,
+                              builder: (_, _) => RealLayer(
+                                camera: _camera!,
+                                subject: _realSubject,
+                                size: _size,
+                                busy:
+                                    _touching ||
+                                    editor.previewing ||
+                                    _flight.isAnimating,
+                              ),
+                            ),
+                            CustomPaint(painter: _OverlayPainter(overlay)),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -493,6 +544,34 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
               top: widget.padding.top + 4,
               child: _controls(context),
             ),
+            if (!widget.structure && !tools.draws)
+              Positioned(
+                left: 8,
+                top: widget.padding.top + 4,
+                right: 64,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ToolSurface(
+                      child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(value: false, label: Text(l.drawnView)),
+                          ButtonSegment(
+                            value: true,
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            label: Text(l.realView),
+                          ),
+                        ],
+                        selected: {_real},
+                        onSelectionChanged: (v) =>
+                            setState(() => _real = v.single),
+                      ),
+                    ),
+                    if (_real) ...[const SizedBox(height: 6), const RealBar()],
+                  ],
+                ),
+              ),
             if (_camera!.walking)
               Positioned(
                 left: 12,
@@ -585,6 +664,15 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
       ),
     );
   }
+}
+
+class _OverlayPainter extends CustomPainter {
+  const _OverlayPainter(this.draw);
+  final void Function(Canvas canvas, Size size) draw;
+  @override
+  void paint(Canvas canvas, Size size) => draw(canvas, size);
+  @override
+  bool shouldRepaint(_OverlayPainter old) => true;
 }
 
 /// Centre d'une pièce, à l'intérieur même pour un contour en L.

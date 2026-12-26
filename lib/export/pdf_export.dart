@@ -305,7 +305,7 @@ List<pw.Widget> _plan(
                     ..fillAndStrokePath();
                   continue;
                 }
-                for (final p in t.parts) {
+                for (final p in partsOf(i)) {
                   final n = p.round ? 24 : 4;
                   for (var j = 0; j < n; j++) {
                     final a = 2 * math.pi * j / n;

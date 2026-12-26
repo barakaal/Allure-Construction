@@ -222,7 +222,7 @@ class PlanTools {
   }
 
   Plan _item(Plan p, Pt at) =>
-      p.addItem(placeItem(p, newItem(editor.itemModel!), at, step: step));
+      p.addItem(placeItem(p, newItem(editor.itemModel!, p), at, step: step));
 
   /// Termine le tracé. Renvoie l'erreur à afficher si rien n'a été ajouté.
   Bi? finish({required bool keep}) {
