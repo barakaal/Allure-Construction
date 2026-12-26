@@ -12,6 +12,7 @@ import 'plan.dart';
 import 'quantity.dart';
 import 'roof.dart';
 import 'shell.dart';
+import 'stair_framing.dart';
 import 'structure.dart';
 import 'text.dart';
 
@@ -92,6 +93,36 @@ final Map<String, Calculator> structureCalculators = {
       const Bi('Chevrons et charpente du toit', 'Rafters and roof framing'),
       [_section(_rafters, '2x6'), _spacing(), _stock, wasteParam(5)],
     ),
+    _calc(
+      'stair_framing',
+      const Bi('Escaliers de charpente', 'Framed stairs'),
+      [
+        _stock,
+        lengthParam(
+          'boards',
+          'Longueur des planches de marche et des poteaux',
+          'Tread board and post length',
+          fallback: const ('8', Unit.foot),
+          source: ParamSource.manufacturer,
+        ),
+        const ParamSpec.count(
+          'perTread',
+          Bi(
+            'Clous par marche et par contremarche, à chaque limon',
+            'Nails per tread and per riser, at each stringer',
+          ),
+          fallback: 2,
+          source: ParamSource.hypothesis,
+        ),
+        const ParamSpec.count(
+          'perEnd',
+          Bi('Clous au haut de chaque limon', 'Nails at each stringer top'),
+          fallback: 4,
+          source: ParamSource.hypothesis,
+        ),
+        wasteParam(10),
+      ],
+    ),
     _calc('nails', const Bi('Clous de charpente', 'Framing nails'), [
       _spacing(),
       _nailStep(
@@ -170,6 +201,7 @@ Computed structureTakeoff(
   Storeys? within,
 }) => switch (id) {
   'floor_framing' => _floor(plan, rooms, p, within),
+  'stair_framing' => _stairs(plan, rooms, p, within),
   'roof_framing' => _roofing(plan, rooms, p, within),
   _ => _nails(plan, rooms, p, within),
 };
@@ -261,6 +293,165 @@ Computed _floor(Plan plan, List<Room> rooms, Params p, Storeys? within) {
       const Bi(
         'Poutres, colonnes et ancrages au mur de fondation non comptés.',
         'Beams, posts and foundation anchors not counted.',
+      ),
+    ],
+  );
+}
+
+Computed _stairs(Plan plan, List<Room> rooms, Params p, Storeys? within) {
+  final built = [
+    for (final i in plan.itemsOf(rooms))
+      if (isFramedStairs(i) && stringerThroat(i) > 0) i,
+  ];
+  final m = _model(
+    plan,
+    Quantity.of('16', Unit.inch),
+    {StructureLayer.stairs},
+    rooms,
+    within,
+  );
+  if (built.isEmpty) {
+    if (m.warnings.isEmpty) throw _nothing;
+    throw EngineException('stairs_too_steep', m.warnings.first);
+  }
+  var long = false;
+  int n(MemberKind k) => m.count(k);
+  EstimateLine? line(
+    String id,
+    Bi label,
+    MemberKind kind,
+    String stock,
+    Bi formula,
+  ) {
+    final pieces = _pieces(m, {kind}, p.q(stock), () => long = true);
+    return pieces.isEmpty
+        ? null
+        : EstimateLine.fromCuts(
+            materialId: id,
+            label: label,
+            pieces: pieces,
+            stock: p.q(stock),
+            kerf: defaultKerf,
+            extra: p.pct('waste'),
+            formula: formula,
+            assumptions: const [_asDrawn],
+          );
+  }
+
+  // Croisements d'une marche et d'un limon.
+  final crossings = built.fold(
+    0,
+    (s, i) =>
+        s + i.stringers! * stairFlights(i).$1.fold(0, (s, f) => s + f.treads),
+  );
+  final each = p.count('perTread'), end = p.count('perEnd');
+  return Computed(
+    [
+      ?line(
+        'framing.stringer.2x12',
+        const Bi(
+          'Limons 2x12 (réel 1 1/2 × 11 1/4 po)',
+          '2x12 stringers (actual 1 1/2 × 11 1/4 in)',
+        ),
+        MemberKind.stringer,
+        'stock',
+        Bi(
+          '${n(MemberKind.stringer)} limons, mesurés le long de la pente',
+          '${n(MemberKind.stringer)} stringers, measured along the slope',
+        ),
+      ),
+      ?line(
+        'framing.stair.tread',
+        const Bi(
+          'Planches de marche de 1 po (réel)',
+          '1 in tread boards (actual)',
+        ),
+        MemberKind.tread,
+        'boards',
+        Bi('${n(MemberKind.tread)} marches', '${n(MemberKind.tread)} treads'),
+      ),
+      ?line(
+        'framing.stair.riser',
+        const Bi(
+          'Planches de contremarche de 3/4 po (réel)',
+          '3/4 in riser boards (actual)',
+        ),
+        MemberKind.riser,
+        'boards',
+        Bi(
+          '${n(MemberKind.riser)} contremarches; la dernière de chaque volée est la planche de suspension',
+          '${n(MemberKind.riser)} risers; the last of each flight is the hanger board',
+        ),
+      ),
+      ?line(
+        'framing.joist.2x10',
+        const Bi(
+          'Cadre de palier 2x10 (réel 1 1/2 × 9 1/4 po)',
+          '2x10 landing framing (actual 1 1/2 × 9 1/4 in)',
+        ),
+        MemberKind.landingJoist,
+        'stock',
+        Bi(
+          '${n(MemberKind.landingJoist)} rives et solives de palier',
+          '${n(MemberKind.landingJoist)} landing rims and joists',
+        ),
+      ),
+      ?line(
+        'framing.post.4x4',
+        const Bi(
+          'Poteaux de palier 4x4 (réel 3 1/2 × 3 1/2 po)',
+          '4x4 landing posts (actual 3 1/2 × 3 1/2 in)',
+        ),
+        MemberKind.landingPost,
+        'boards',
+        Bi(
+          '${n(MemberKind.landingPost)} poteaux',
+          '${n(MemberKind.landingPost)} posts',
+        ),
+      ),
+      EstimateLine.compute(
+        materialId: 'framing.stair.panel',
+        label: const Bi(
+          'Panneaux de 3/4 po : suspension et paliers',
+          '3/4 in panels: hanger boards and landings',
+        ),
+        net: built.fold(
+          Quantity.zero(Dimension.area),
+          (s, i) => s + stairPanels(i),
+        ),
+        waste: p.pct('waste'),
+        packageSize: _panel,
+        packageLabel: const Bi('panneau', 'panel'),
+        formula: const Bi(
+          'planches de suspension + dessus de palier, + pertes, en panneaux de 4 × 8 pi',
+          'hanger boards + landing tops, + waste, in 4 × 8 ft panels',
+        ),
+      ),
+      EstimateLine.compute(
+        materialId: 'nail.stairs',
+        label: const Bi('Clous d’escalier', 'Stair nails'),
+        net: Quantity.count(
+          crossings * each * 2 + n(MemberKind.stringer) * end,
+        ),
+        waste: p.pct('waste'),
+        formula: Bi(
+          '$crossings appuis de marche × $each × 2 (marche et contremarche) + ${n(MemberKind.stringer)} limons × $end',
+          '$crossings tread bearings × $each × 2 (tread and riser) + ${n(MemberKind.stringer)} stringers × $end',
+        ),
+        assumptions: const [
+          Bi(
+            'Nombre et longueur des clous : hypothèses modifiables, à vérifier selon le code en vigueur.',
+            'Nail count and length: editable assumptions, to check against the code in force.',
+          ),
+        ],
+      ),
+    ],
+    warnings: [
+      ...m.warnings,
+      if (long) _tooLong,
+      const Bi(
+        'Garde-corps, mains courantes, finition, clous du palier et renfort du plancher sous l’escalier non comptés. La trémie renforcée est comptée avec le plancher de l’étage du dessus.',
+        'Guards, handrails, finishing, landing nails and floor reinforcement below the stair not counted. The reinforced opening is counted with the floor of the storey above.',
       ),
     ],
   );

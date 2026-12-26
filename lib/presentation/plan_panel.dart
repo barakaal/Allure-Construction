@@ -606,6 +606,8 @@ class PlanPanel extends ConsumerWidget {
     final l = context.l, s = stairLayout(i);
     void set(int n) =>
         _try(context, (p) => p.updateItem(i.copyWith(steps: () => n)));
+    void build(int? n) =>
+        _try(context, (p) => p.updateItem(i.copyWith(stringers: () => n)));
     return [
       Row(
         children: [
@@ -624,6 +626,46 @@ class PlanPanel extends ConsumerWidget {
       ),
       _value(l.riserHeight, fmt.length(_q(s.riser))),
       if (s.run != null) _value(l.treadRun, fmt.length(_q(s.run!))),
+      if (canFrameStairs(i.type)) ...[
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l.structuralStairs),
+          subtitle: Text(l.structuralStairsHint),
+          value: i.stringers != null,
+          onChanged: (on) => build(on ? defaultStringers(i) : null),
+        ),
+        if (i.stringers case final n?) ...[
+          Row(
+            children: [
+              Expanded(child: Text(l.stringers(n))),
+              IconButton(
+                tooltip: l.fewerStringers,
+                icon: const Icon(Icons.remove),
+                onPressed: n > 2 ? () => build(n - 1) : null,
+              ),
+              IconButton(
+                tooltip: l.moreStringers,
+                icon: const Icon(Icons.add),
+                onPressed: n < 6 ? () => build(n + 1) : null,
+              ),
+            ],
+          ),
+          if (stringerThroat(i) case final t)
+            t > 0
+                ? _value(l.stringerThroat, fmt.length(_q(fromDouble(t))))
+                : Text(
+                    l.stairsTooSteep,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+          Text(
+            l.structuralStairsNotice,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ] else
+        Text(l.spiralPrefab, style: Theme.of(context).textTheme.bodySmall),
       Text(l.stairsNotice, style: Theme.of(context).textTheme.bodySmall),
     ];
   }

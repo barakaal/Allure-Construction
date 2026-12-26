@@ -298,3 +298,27 @@ Demande du propriétaire : se servir des skills ajoutés pour améliorer l'appli
 
 ### Prochaine action
 Réduire la mémoire graphique du mode réel et viser 60 images par seconde; essayer l'application sur iPhone.
+
+## Session du 2026-12-26 (soir) — étages sur un même plan, escaliers de charpente
+Demandes du propriétaire : corriger les marbrures, dépasser 60 images par seconde, voir tous les étages sur un même plan, objets plus réalistes; pouvoir intégrer un escalier à la structure.
+
+### Changements
+- Mode réel : lumière du soleil adoucie sans grain, reflets de la pièce, bois et literie refaits, 28 meubles et appareils sculptés de plus (`real_cabinets.dart`), cadence de l'écran demandée au téléphone (`MainActivity.kt`).
+- Maison : vue « Tous sur un plan »; toucher une pièce y fait entrer (`house_page.dart`, `building.dart`).
+- Escalier « Structurel » (`stair_framing.dart`, nouveau) : limons entaillés, marches, contremarches, planche de suspension, palier sur poteaux. Une couleur par pièce dans la vue Structure, une étape de montage, une liste « Escaliers de charpente » liée au coût.
+
+### Décisions
+- L'option est par escalier et désactivée au départ. Champ facultatif `stringers` dans le plan : les anciens plans se lisent sans changement, aucune migration. Une version antérieure de l'application ignore l'option.
+- Un escalier structurel n'est plus compté comme objet acheté. Le colimaçon reste un objet préfabriqué.
+- Aucun connecteur de métal dessiné. Aucune règle citée : l'article du code sur les limons n'a pas pu être lu. Sections (2x12, 2x10, 4x4), entraxe de départ des limons (600 mm) et clous sont des hypothèses, résultat non certifié.
+- Un escalier trop raide pour un limon entaillé est refusé avec une explication.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. `dart test` (moteur) : 242 réussis. `flutter test` : 71 réussis dans `test/app`, 1 ignoré faute de puce graphique; 9 réussis dans `test/data` et `test/drift`.
+- Images regardées : `docs/renders/escalier_structurel.jpg`, `docs/renders/application_mode_reel.jpg`.
+
+### Erreurs rencontrées
+- **Installation refusée sur le Z Fold** : signature différente. La clé d'essai était dans un cache de la CI réservé à la PR n° 1; après la fusion, une nouvelle clé a été créée. L'ancienne n'est plus accessible. Rien n'a été désinstallé.
+
+### Prochaine action
+Avec l'accord du propriétaire : sauvegarder ses projets, réinstaller une fois avec une clé stable gardée hors de Git, restaurer, puis mesurer la fluidité. La cadence de 60 images par seconde n'est pas encore mesurée sur cette version.

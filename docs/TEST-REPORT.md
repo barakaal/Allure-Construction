@@ -60,3 +60,6 @@ Défauts restants : taches de lumière sur les formes courbes (abat-jour, globe,
 | Quatre murs peints ensemble par erreur | noms de matières conservés à la compression |
 
 Défaut restant : pelouse trop bleutée dans les vues de jour.
+
+## Escalier de charpente
+Trois formes dessinées sous trois angles (`renders/escalier_structurel.jpg`, regardées) : droit, quart tournant, demi-tour. `packages/allure_engine/test/stair_framing_test.dart` vérifie que chaque pièce est un volume fermé, qu'elle reste dans l'emprise de l'escalier (nez de marche à part), une longueur de limon calculée à la main et les quantités de la liste. Résistance, portée et conformité : **non calculées**.

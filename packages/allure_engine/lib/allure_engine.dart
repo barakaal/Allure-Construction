@@ -37,6 +37,7 @@ export 'src/roof.dart';
 export 'src/building.dart';
 export 'src/sculpt.dart';
 export 'src/shell.dart';
+export 'src/stair_framing.dart';
 export 'src/stairs.dart';
 export 'src/structure.dart';
 export 'src/structure_takeoff.dart';

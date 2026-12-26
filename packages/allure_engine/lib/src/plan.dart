@@ -129,6 +129,7 @@ class Item {
     this.wallId,
     this.color,
     this.steps,
+    this.stringers,
   });
   final String id, type;
   final Pt at;
@@ -143,6 +144,10 @@ class Item {
   /// Escalier : nombre de contremarches choisi, sinon calculé.
   final int? steps;
 
+  /// Escalier bâti dans la charpente : nombre de limons. `null` : simple objet
+  /// posé.
+  final int? stringers;
+
   Item copyWith({
     String? id,
     Pt? at,
@@ -154,6 +159,7 @@ class Item {
     String? Function()? wallId,
     String? Function()? color,
     int? Function()? steps,
+    int? Function()? stringers,
   }) => Item(
     id: id ?? this.id,
     type: type,
@@ -166,6 +172,7 @@ class Item {
     wallId: wallId == null ? this.wallId : wallId(),
     color: color == null ? this.color : color(),
     steps: steps == null ? this.steps : steps(),
+    stringers: stringers == null ? this.stringers : stringers(),
   );
 }
 
@@ -1189,10 +1196,17 @@ class Plan {
           if (i.wallId != null) 'wallId': i.wallId,
           if (i.color != null) 'color': i.color,
           if (i.steps != null) 'steps': i.steps,
+          if (i.stringers != null) 'stringers': i.stringers,
         },
     ],
     if (_shell != null) 'shell': _shell.toJson(),
   };
+
+  static int? _stringers(Object? v) {
+    if (v == null) return null;
+    if (v is int && v >= 2 && v <= 6) return v;
+    throw const FormatException('Nombre de limons invalide');
+  }
 
   static String? _color(Object? v) {
     if (v == null) return null;
@@ -1278,6 +1292,7 @@ class Plan {
                 wallId: m['wallId'] as String?,
                 color: _color(m['color']),
                 steps: m['steps'] as int?,
+                stringers: _stringers(m['stringers']),
               ),
         },
         j['next']! as int,

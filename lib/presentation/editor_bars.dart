@@ -405,6 +405,20 @@ class ContextBar extends ConsumerWidget {
                 (p) => p.updateItem(rotateItem(p.items[i.id]!, rat(-90))),
               ),
             ),
+          if (canFrameStairs(i.type))
+            FilterChip(
+              avatar: const Icon(Icons.stairs_outlined, size: 18),
+              showCheckmark: false,
+              label: Text(l.structural),
+              tooltip: l.structuralStairs,
+              selected: i.stringers != null,
+              onSelected: (on) => _try(
+                context,
+                (p) => p.updateItem(
+                  i.copyWith(stringers: () => on ? defaultStringers(i) : null),
+                ),
+              ),
+            ),
           _action(
             Icons.palette_outlined,
             l.color,
