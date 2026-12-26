@@ -260,7 +260,7 @@ class RealScene {
       final mount = itemType(i.type).mount;
       // Sans plafond, un luminaire flotterait dans le vide.
       if (!closed && mount == Mount.ceiling && dz == 0) continue;
-      _soup.attach(cut && mount == Mount.wall ? i.wallId : null);
+      _soup.attach(cut ? hangsOn(i) : null);
       _soup.shell = false;
       if (closed || dz == 0) _boxes.add(_boxOf(i, dz));
       final r = plan.roomAt(i.at);

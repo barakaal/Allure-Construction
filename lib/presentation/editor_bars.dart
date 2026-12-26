@@ -445,7 +445,7 @@ class ContextBar extends ConsumerWidget {
               l.turn,
               () => _try(
                 context,
-                (p) => p.updateItem(rotateItem(p.items[i.id]!, rat(-90))),
+                (p) => carryItem(p, rotateItem(p.items[i.id]!, rat(-90))),
               ),
             ),
           if (canFrameStairs(i.type))

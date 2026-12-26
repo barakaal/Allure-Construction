@@ -287,7 +287,8 @@ class PlanForms {
       onSubmit: (v) {
         Rational q(String k) => (v[k]! as Quantity).si;
         editor.apply(
-          (p) => p.updateItem(
+          (p) => carryItem(
+            p,
             // Adossé, le dos reste contre le mur; sinon le centre est gardé.
             (i.wallId == null
                     ? i.copyWith(depth: q('depth'))

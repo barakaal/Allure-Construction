@@ -361,3 +361,34 @@ Demande du propriétaire : dessiner à la main des murs et des pièces, ouvrir p
 
 ### Prochaine action
 Installer cette version sur le téléphone par-dessus la précédente, puis mesurer la fluidité et la mémoire dans une pièce meublée (objectif : 60 images par seconde ou plus).
+
+## Session du 2026-12-26 (nuit, suite) — hauteur des objets déplacés
+Constat du propriétaire : des décorations déplacées tombaient au niveau 0 du plancher.
+
+### Causes et corrections
+| Cause | Correction |
+|---|---|
+| Seul le centre de l'objet comptait : au bord d'une table, il tombait | Il reste dessus jusqu'à 15 cm au-delà du bord, ramené sur le meuble |
+| Tablette murale, comptoir seul, bibliothèque et réfrigérateur ne portaient rien | Toute surface plane assez large porte; hauteur prise sur la forme du meuble (matelas et assise compris, et non le dossier) |
+| En 3D, toucher une table visait le plancher derrière | Le dessus touché est utilisé |
+| Objet mural : le doigt hors du mur le descendait au sol | Il garde sa hauteur hors du mur et quand on glisse de côté; un geste vertical la change |
+| Hauteur réglée à la main effacée par un déplacement | Conservée, au plafond comme sur une surface |
+| Meuble déplacé, tourné ou agrandi : ce qu'il portait restait en l'air | Les objets posés suivent; ceux d'une tablette murale suivent aussi son mur |
+
+Loin de tout meuble, un objet de surface dont la hauteur n'a pas été réglée à la main va toujours au sol. Les objets déjà tombés dans un plan existant ne sont pas relevés d'office : les glisser sur leur meuble suffit.
+
+### Fichiers
+`packages/allure_engine/lib/src/placement.dart` (`supportFor`, `carryItem`, `hangsOn`), `mesh.dart`, `real_scene.dart`, `lib/application/plan_tools.dart`, `lib/presentation/plan_3d_view.dart`, `editor_bars.dart`, `plan_panel.dart`; essais `support_test.dart` et `test/app/heights_test.dart`.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 293 réussis |
+| `flutter test` (application, données, migrations) | 86 réussis, 1 ignoré (lancé à part) |
+| `gpu_test.dart` sur puce graphique simulée | 1 réussi |
+| Contrôle visuel | Coussins, lampe, cadre, vase, bougies, portable et livres regardés en 3D dessin; bougies, lampe, vase et coussins en mode réel |
+| Téléphone | **Non testé** |
+
+### Prochaine action
+Installer cette version sur le téléphone avec l'accord du propriétaire, puis mesurer la fluidité.

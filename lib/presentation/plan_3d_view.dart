@@ -212,7 +212,12 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
           editor.tool == EditorTool.opening ||
           (editor.tool == EditorTool.item &&
               editor.itemModel!.mount == Mount.wall);
-      final p = onWall ? hit?.$2 ?? _ground(at) : _ground(at);
+      // Le dessus d'un meuble, et non le plancher caché derrière.
+      final onTop =
+          editor.tool == EditorTool.item &&
+          editor.itemModel!.mount == Mount.surface &&
+          editor.plan.items.containsKey(hit?.$1.ref);
+      final p = onWall || onTop ? hit?.$2 ?? _ground(at) : _ground(at);
       if (p != null) reportProblem(context, tools.tap(p.x, p.y, .25));
       return;
     }
@@ -331,11 +336,11 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
         if (mural) {
           // Le centre de l'objet vient sous le doigt.
           final from = editor.committed.items[i.id]!;
-          final mid = from.elevation + from.height / rat(2);
           final centre = V3(
             from.at.x.toDouble(),
             from.at.y.toDouble(),
-            mid.toDouble(),
+            // À la même hauteur, d'un mur à l'autre.
+            tools.grabbed.z,
           );
           tools.drag(hit.$2 - (centre - tools.grabbed));
           return;

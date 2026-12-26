@@ -683,7 +683,7 @@ Iterable<Face3> itemMesh(Item i) sync* {
   final t = itemType(i.type), f = ItemFrame(i);
   final base = i.color == null ? t.color : argb(i.color!);
   final z = i.elevation.toDouble(), h = i.height.toDouble();
-  final host = t.mount == Mount.wall ? i.wallId : null;
+  final host = hangsOn(i);
   for (final p in partsOf(i)) {
     final color = p.color ?? base;
     final cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2;

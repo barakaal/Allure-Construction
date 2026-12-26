@@ -535,20 +535,21 @@ class PlanTools {
 
     switch (k) {
       case HandleKind.itemRight:
-        return p.updateItem(stretch(ItemEdge.right, f.c, f.s));
+        return carryItem(p, stretch(ItemEdge.right, f.c, f.s));
       case HandleKind.itemLeft:
-        return p.updateItem(stretch(ItemEdge.left, -f.c, -f.s));
+        return carryItem(p, stretch(ItemEdge.left, -f.c, -f.s));
       case HandleKind.itemBack:
-        return p.updateItem(stretch(ItemEdge.back, -f.s, f.c));
+        return carryItem(p, stretch(ItemEdge.back, -f.s, f.c));
       case HandleKind.itemFront:
-        return p.updateItem(stretch(ItemEdge.front, f.s, -f.c));
+        return carryItem(p, stretch(ItemEdge.front, f.s, -f.c));
       case HandleKind.itemTop:
         final h = maxR(step, _snap(i.height.toDouble() + d.z));
-        return p.updateItem(i.copyWith(height: h));
+        return carryItem(p, i.copyWith(height: h));
       case HandleKind.itemTurn:
         // La poignée est devant l'objet : son angle est celui de la façade.
         final a = math.atan2(to.y - f.y, to.x - f.x) * 180 / math.pi + 90;
-        return p.updateItem(
+        return carryItem(
+          p,
           rotateItem(i, rat((a / 15).round() * 15) - i.angle),
         );
       default:
@@ -556,13 +557,23 @@ class PlanTools {
         var n = placeItem(p, i, target, step: step);
         if (itemType(i.type).mount == Mount.wall && d.z != 0) {
           final room = p.roomAt(n.at);
-          final top = (room?.ceilingHeight ?? height.si) - i.height;
-          final z = _snap(i.elevation.toDouble() + d.z);
-          n = n.copyWith(
-            elevation: maxR(Rational.zero, minR(maxR(Rational.zero, top), z)),
-          );
+          final ceiling = room?.ceilingHeight ?? height.si;
+          final top = maxR(Rational.zero, ceiling - i.height);
+          final mid = (i.elevation + i.height / rat(2)).toDouble() + d.z;
+          final aside = math.sqrt(d.x * d.x + d.y * d.y);
+          // Le doigt a quitté le mur (plancher, coin de pièce), ou glisse de
+          // côté : l'objet garde sa hauteur.
+          final off =
+              mid < 0 ||
+              mid > ceiling.toDouble() ||
+              (nearestFace(p, target)?.$2 ?? 0) > .4;
+          final level = d.z.abs() < .25 && d.z.abs() < aside * .35;
+          if (!off && !level) {
+            final z = _snap(i.elevation.toDouble() + d.z);
+            n = n.copyWith(elevation: maxR(Rational.zero, minR(top, z)));
+          }
         }
-        return p.updateItem(n);
+        return carryItem(p, n);
     }
   }
 
