@@ -33,15 +33,56 @@ Camera3 enterRoom(Plan plan, Room room, [double base = 0]) {
   }
   final along = box.width >= box.height;
   final end = along ? Offset(box.left + .3, c.dy) : Offset(c.dx, box.top + .3);
-  bool stairs(Offset p) => plan.items.values.any(
-    (i) => isStairs(i.type) && ItemFrame(i).contains(p.dx, p.dy, .1),
-  );
-  final inside =
-      plan.roomAt(Pt(fromDouble(end.dx), fromDouble(end.dy)))?.id == room.id;
-  final at = inside && !stairs(end) ? end : c;
+  final frames = [
+    for (final i in plan.items.values)
+      if (isStairs(i.type) || atEyes(i)) (isStairs(i.type), ItemFrame(i)),
+  ];
+  bool inside(Offset p) =>
+      plan.roomAt(Pt(fromDouble(p.dx), fromDouble(p.dy)))?.id == room.id;
+  // Ni dans un escalier, ni la tête dans une armoire.
+  bool clear(Offset p) =>
+      inside(p) &&
+      !frames.any((f) => f.$2.contains(p.dx, p.dy, f.$1 ? .1 : .25));
+
+  /// Distance libre devant les yeux, en mètres.
+  double view(Offset p, Offset d) {
+    var l = 0.0;
+    while (l < 12) {
+      final q = p + d * (l + .1);
+      if (!inside(q) || frames.any((f) => !f.$1 && f.$2.contains(q.dx, q.dy))) {
+        break;
+      }
+      l += .1;
+    }
+    return l;
+  }
+
+  final ahead = along ? const Offset(1, 0) : const Offset(0, 1);
+  var at = end, look = ahead;
+  if (!clear(end) || view(end, ahead) < 1.5) {
+    // La place libre d'où l'on voit le plus loin, plutôt près d'un axe.
+    at = c;
+    var best = clear(c) ? view(c, ahead) : -1.0;
+    for (var x = box.left + .3; x <= box.right - .29; x += .3) {
+      for (var y = box.top + .3; y <= box.bottom - .29; y += .3) {
+        final p = Offset(x, y);
+        if (!clear(p)) continue;
+        for (final d in const [
+          Offset(1, 0),
+          Offset(0, 1),
+          Offset(-1, 0),
+          Offset(0, -1),
+        ]) {
+          final off = d.dx != 0 ? (y - c.dy).abs() : (x - c.dx).abs();
+          final l = view(p, d) - off;
+          if (l > best + 1e-6) (best, at, look) = (l, p, d);
+        }
+      }
+    }
+  }
   return Camera3(
     target: V3(at.dx, at.dy, base + Camera3.eyeHeight),
-    yaw: along ? -math.pi / 2 : 0,
+    yaw: math.atan2(-look.dx, look.dy),
     pitch: .15,
     walking: true,
   );

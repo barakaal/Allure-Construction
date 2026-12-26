@@ -239,7 +239,7 @@ Demande du propriétaire : solives, chevrons et clous dans la liste de matériau
 |---|---|
 | `flutter analyze` | Aucun problème |
 | `dart test` (moteur) | 225 réussis |
-| `flutter test` | 77 réussis, 1 ignoré (il exige la puce graphique) |
+| `flutter test` | 78 réussis, 1 ignoré (il exige la puce graphique) |
 | Ce même essai, puce graphique simulée | Réussi |
 | Captures de rendu, format téléphone (liste, étages, visite, mode réel) | Contrôlées |
 | Fluidité et chaleur du mode réel sur téléphone; iPhone; précision AR | **Non testé** |
@@ -280,6 +280,7 @@ Demande du propriétaire : se servir des skills ajoutés pour améliorer l'appli
 - `mesh.dart` (`wallSkin`), `real_scene.dart` : chaque mur est d'un seul tenant, sans fissure.
 - `shaders/` : abat-jour allumés, feuilles à contre-jour, nervures, duvet des tissus, ciel et pelouse plus justes.
 - `packages/allure_engine/test/real_models_test.dart` (nouveau).
+- `lib/presentation/walk.dart`, `scene3d.dart` : la visite commence à une place libre et les meubles à hauteur d'yeux arrêtent la marche. Avant, elle pouvait commencer dans une armoire.
 
 ### Décisions
 - Les objets sculptés gardent les dimensions du catalogue; un essai le vérifie, à 6 cm près pour drap, feuilles et poignées.
@@ -287,12 +288,13 @@ Demande du propriétaire : se servir des skills ajoutés pour améliorer l'appli
 
 ### Tests réellement exécutés
 - `flutter analyze` : aucune erreur ni avertissement.
-- `dart test` (moteur) : 228 réussis. `flutter test` : 77 réussis, 1 ignoré faute de puce graphique, puis réussi à part avec une puce simulée.
+- `dart test` (moteur) : 228 réussis. `flutter test` : 78 réussis, 1 ignoré faute de puce graphique, puis réussi à part avec une puce simulée.
 - Plan de démonstration : 298 377 triangles (194 070 avant). Images regardées : `docs/renders/application_mode_reel.jpg`.
 
 ### Reste connu
 - Quelques points d'un pixel aux arêtes, légères marbrures derrière un canapé.
-- Vitesse sur le Z Fold avec ces objets plus détaillés : à mesurer.
+- Z Fold : 45 à 48 images par seconde en rotation, aucune perdue; 625 Mo de mémoire graphique, au-dessus de l'objectif de 512 Mo.
+- Visionneuse web : taches de lumière sur les formes courbes.
 
 ### Prochaine action
-Installer et mesurer sur le Z Fold; finir la lumière de la visionneuse web.
+Réduire la mémoire graphique du mode réel et viser 60 images par seconde; essayer l'application sur iPhone.

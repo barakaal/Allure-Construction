@@ -1,4 +1,4 @@
-# Rapport d'essais 3D — 2026-12-26 (en cours)
+# Rapport d'essais 3D — 2026-12-26
 
 ## Outils
 | Essai | Résultat |
@@ -37,8 +37,13 @@ Essais : `packages/allure_engine/test/real_models_test.dart` vérifie les dimens
 
 Défauts restants : quelques points isolés d'un pixel aux arêtes; légères marbrures derrière un canapé.
 
+### Sur le Z Fold
+Application installée et ouverte; captures regardées (visite et vue d'en haut). Fluidité : `PERFORMANCE-BUDGET.md`. Défaut trouvé ainsi : la visite commençait à l'intérieur d'une armoire murale. Elle part maintenant d'une place libre, et les meubles à hauteur d'yeux arrêtent la marche (`test/app/walk_test.dart`).
+
 ## Visionneuse
-12 contrôles automatiques sur 12 réussis dans Chromium, **avec une lumière d'essai de basse qualité** (`tool/studio/web/check.mjs`). La lumière finale est en cuisson. Safari, iPhone et téléphone réel : **Non testé**.
+Lumière finale cuite en 3298 s (2048 px, 128 échantillons). 12 contrôles automatiques sur 12 réussis dans Chromium, en 1000 × 640 et en 400 × 860 (`tool/studio/web/check.mjs`). Captures regardées. Safari, iPhone et téléphone réel : **Non testé**.
+
+Défauts restants : taches de lumière sur les formes courbes (abat-jour, globe, accoudoirs, pieds de table) et sur le cadre de la porte, dues au découpage de la carte de lumière.
 
 ## Anomalies corrigées
 | Anomalie | Correction |
@@ -51,7 +56,7 @@ Défauts restants : quelques points isolés d'un pixel aux arêtes; légères ma
 | Vert sauge trop foncé | contraste de base |
 | Lames de plancher très courtes | longueur minimale d'environ 0,9 m |
 | Passepoils repliés, livres qui se touchent, fil dans la patère, pieds de table enfoncés * | géométrie corrigée |
-| Lumière cuite bruitée, liserés noirs, rideaux tachetés, abat-jour verdâtres | débruitage, remplissage des vides, dépliage d'un tenant, écrêtage sans changement de teinte; à confirmer avec la lumière finale |
+| Lumière cuite bruitée, liserés noirs, rideaux tachetés, abat-jour verdâtres | débruitage, remplissage des vides, dépliage d'un tenant, écrêtage sans changement de teinte; en partie seulement, voir Visionneuse |
 | Quatre murs peints ensemble par erreur | noms de matières conservés à la compression |
 
 Défaut restant : pelouse trop bleutée dans les vues de jour.

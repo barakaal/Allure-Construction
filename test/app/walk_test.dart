@@ -30,6 +30,40 @@ Building _house(String type) {
 }
 
 void main() {
+  test('visite : on n’entre jamais la tête dans une armoire', () {
+    final empty = Plan.empty.addRectangle(
+      name: 'Cuisine',
+      length: ft(16),
+      width: ft(13),
+      height: ft(8),
+      thickness: inch(6),
+    );
+    final free = enterRoom(empty, empty.rooms.values.first);
+    final tall = itemType('bookcase');
+    // Une bibliothèque posée là où la visite commençait.
+    final p = empty.addItem(
+      newItem(
+        tall,
+        empty,
+      ).copyWith(at: Pt(fromDouble(free.target.x), fromDouble(free.target.y))),
+    );
+    final f = ItemFrame(p.items.values.single);
+    final start = enterRoom(p, p.rooms.values.first);
+    expect(f.contains(start.target.x, start.target.y, .2), isFalse);
+    expect(
+      p.roomAt(Pt(fromDouble(start.target.x), fromDouble(start.target.y))),
+      isNotNull,
+    );
+    // En marchant droit dessus, on s'arrête devant.
+    final dx = f.x - start.target.x, dy = f.y - start.target.y;
+    var c = start.copyWith(yaw: math.atan2(-dx, dy));
+    for (var k = 0; k < 80; k++) {
+      c = walkStep(p, c, .1);
+    }
+    expect(f.contains(c.target.x, c.target.y), isFalse);
+    expect((c.target - start.target).length, greaterThan(.2));
+  });
+
   for (final type in ['stairs', 'stairs_l', 'stairs_u', 'stairs_spiral']) {
     test('visite : $type mène à l’étage et au sous-sol', () {
       final b = _house(type), walk = HouseWalk(b);

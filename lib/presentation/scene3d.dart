@@ -184,6 +184,27 @@ class Camera3 {
 /// Un pas de visite. On traverse un mur seulement par une ouverture au sol; de
 /// biais, on glisse le long. Une pièce sans porte ne retient personne.
 Camera3 walkStep(Plan plan, Camera3 c, double metres) {
+  final n = _wallStep(plan, c, metres), a = c.target, d = n.target - a;
+  final l = d.length;
+  if (l < 1e-9) return n;
+  // Un meuble à hauteur d'yeux arrête aussi, sauf si l'on s'y trouve déjà.
+  final q = a + d * ((l + .15) / l);
+  for (final i in plan.items.values) {
+    if (!atEyes(i)) continue;
+    final f = ItemFrame(i);
+    if (f.contains(q.x, q.y) && !f.contains(a.x, a.y)) return c;
+  }
+  return n;
+}
+
+/// Vrai si [i] occupe la hauteur des yeux d'un visiteur.
+bool atEyes(Item i) {
+  if (isStairs(i.type)) return false;
+  final low = i.elevation.toDouble(), high = low + i.height.toDouble();
+  return low < Camera3.eyeHeight + .15 && high > Camera3.eyeHeight - .25;
+}
+
+Camera3 _wallStep(Plan plan, Camera3 c, double metres) {
   final next = c.step(metres), a = c.target;
   final room = plan.roomAt(Pt(fromDouble(a.x), fromDouble(a.y)));
   bool door(Opening o) => o.sill == Rational.zero;
