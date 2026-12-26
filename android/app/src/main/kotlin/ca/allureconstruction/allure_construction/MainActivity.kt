@@ -1,0 +1,97 @@
+package ca.allureconstruction.allure_construction
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Build
+import com.google.ar.core.ArCoreApk
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+/** Pont Allure Scan : capacités, puis écran de mesure guidée ARCore. */
+class MainActivity : FlutterActivity() {
+    private var pending: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "capabilities" -> capabilities(result)
+                    "capture" -> capture(call, result)
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun capabilities(result: MethodChannel.Result) {
+        ArCoreApk.getInstance().checkAvailabilityAsync(this) { availability ->
+            result.success(
+                mapOf(
+                    "support" to if (availability.isSupported) "guidedPoints" else "manualOnly",
+                    "device" to deviceName(),
+                ),
+            )
+        }
+    }
+
+    private fun capture(call: MethodCall, result: MethodChannel.Result) {
+        if (pending != null) {
+            result.error("busy", null, null)
+            return
+        }
+        if (call.argument<String>("mode") != "guidedPoints") {
+            result.error("unsupported", null, null)
+            return
+        }
+        pending = result
+        val labels = call.argument<Map<String, String>>("labels") ?: emptyMap()
+        @Suppress("DEPRECATION")
+        startActivityForResult(
+            Intent(this, ArMeasureActivity::class.java)
+                .putExtra(ArMeasureActivity.LABELS, HashMap(labels))
+                .putExtra(ArMeasureActivity.IMPERIAL, call.argument<Boolean>("imperial") ?: true),
+            REQUEST,
+        )
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQUEST) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pending ?: return
+        pending = null
+        val error = data?.getStringExtra(ArMeasureActivity.ERROR)
+        val corners = data?.getDoubleArrayExtra(ArMeasureActivity.CORNERS)
+        when {
+            error != null -> result.error(error, null, null)
+            resultCode != Activity.RESULT_OK || corners == null -> result.success(null)
+            else -> result.success(
+                mapOf(
+                    "schema" to "allure.capture",
+                    "version" to 1,
+                    "source" to "ar",
+                    "device" to deviceName(),
+                    "quality" to data.getStringExtra(ArMeasureActivity.QUALITY),
+                    "corners" to corners.toList().chunked(2),
+                    "returnPoint" to
+                        data.getDoubleArrayExtra(ArMeasureActivity.RETURN_POINT)?.toList(),
+                    "height" to
+                        data.getDoubleExtra(ArMeasureActivity.HEIGHT, Double.NaN)
+                            .takeUnless { it.isNaN() },
+                ),
+            )
+        }
+    }
+
+    private fun deviceName() = "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    private companion object {
+        const val CHANNEL = "ca.allureconstruction/scan"
+        const val REQUEST = 4201
+    }
+}

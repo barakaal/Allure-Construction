@@ -1,0 +1,501 @@
+{
+  "@@locale": "en",
+  "about": "About",
+  "aboutText": "Quantities are computed on the device, with no account or Internet. Results are estimates: they certify neither structure, compliance, nor survey accuracy.",
+  "accept": "Accept",
+  "acceptAll": "Accept all",
+  "addAlso": "Add to the list",
+  "addLevel": "Add a level",
+  "addPrice": "Add price",
+  "addRoom": "Add room",
+  "addSide": "Add side",
+  "adjacentRoom": "Adjacent room",
+  "adjust": "Adjust",
+  "affects": "Affected rooms: {rooms}",
+  "allLevels": "All storeys in plan",
+  "anchorNone": "None (spread the difference)",
+  "anchorSide": "Unchanged reference wall",
+  "apart": "Pull the storeys apart",
+  "applyAccepted": "Apply accepted changes",
+  "appTitle": "Allure Construction",
+  "assembly": "Step-by-step assembly",
+  "assemblyStep": "Step {n} of {total} · {name}",
+  "@assemblyStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "assumptions": "Assumptions",
+  "back": "Back",
+  "backToAuto": "Back to automatic",
+  "backToAutoHint": "Your settings for “{name}” will be cleared; the list will be computed from the plan again.",
+  "@backToAutoHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backward": "Backward",
+  "basementBelow": "Basement",
+  "beforeTaxes": "Price before taxes",
+  "bought": "Bought",
+  "budget": "Budget",
+  "calculator": "Calculation",
+  "calibrated": "Reference length",
+  "calibrateHint": "Tap a side you measured with a tape to rescale the survey.",
+  "calibrateSide": "Calibrate on side {n}",
+  "cancel": "Cancel",
+  "cannotUndo": "This cannot be undone.",
+  "ceiling": "Ceiling",
+  "ceilingHeight": "Ceiling height",
+  "changeLevel": "Change level",
+  "city": "City (optional)",
+  "cityHint": "Only added to searches you start.",
+  "cladding": "Cladding",
+  "claddingColor": "Cladding colour",
+  "close": "Close",
+  "closeElevation": "Leave front view",
+  "closeOutline": "Close outline",
+  "closure": "Closure error: {value}",
+  "color": "Colour",
+  "compareWithRoom": "Compare with an existing room",
+  "complete": "Complete",
+  "completeFields": "Fill in the required fields to see the result.",
+  "confirmed": "Confirmed",
+  "confirmRoom": "Confirm dimensions",
+  "conflict": "Conflict: {reason}",
+  "continueAction": "Continue",
+  "copyOf": "{name} (copy)",
+  "@copyOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cornerNumber": "Corner {n}",
+  "cost": "Cost",
+  "createDraftRoom": "Create a draft room",
+  "decor": "Decor",
+  "decorNotice": "Appearance only: quantities come from the material calculations.",
+  "decrease": "Decrease: {label}",
+  "delete": "Delete",
+  "deleteEstimate": "Delete “{name}”?",
+  "deletePlan": "Delete plan “{name}”?",
+  "deletePlanWarning": "The plan and its revisions will be deleted. Calculations based on it will remain, marked as outdated.",
+  "deleteProject": "Delete “{name}”?",
+  "deleteProjectWarning": "Plans, calculations, prices and surveys will be permanently deleted. Export a backup first if needed.",
+  "delivery": "Delivery",
+  "deliveryEdit": "Delivery (tap to edit)",
+  "depth": "Depth",
+  "details": "Details",
+  "deviceLanguage": "Device",
+  "dimensions": "Interior dimensions",
+  "discardCapture": "Discard camera survey",
+  "distributeClosure": "Spread the closure error",
+  "distributeClosureHint": "Adjusts corners in proportion to distance. Raw measurements stay visible here.",
+  "door": "Door",
+  "draft": "Draft",
+  "draftNotice": "DRAFT: unconfirmed dimensions or outdated calculation. Do not use for ordering or cutting.",
+  "draftRoom": "Unconfirmed survey: check every dimension with a tape or laser.",
+  "dragRoomHint": "drag it or pull its walls",
+  "dragWallHint": "drag the wall or its corners",
+  "drawnView": "Drawing",
+  "drawRoomHint": "Drag from corner to corner. Neighbouring walls are shared automatically.",
+  "duplicate": "Duplicate",
+  "duplicatePlan": "Duplicate",
+  "eavesLength": "Eaves",
+  "edit": "Edit",
+  "editLevel": "Edit {name}",
+  "@editLevel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "editorHint": "Tap an element to edit it, then drag it or pull its handles. Two fingers pan and zoom the view.",
+  "elevation": "Height above floor",
+  "elevationLabel": "Front view of a wall in {room}, with its openings and objects",
+  "@elevationLabel": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "emptyLevel": "Blank sheet",
+  "enterSizes": "Enter sizes",
+  "envelope": "Surfaces",
+  "envelopeNotice": "Measured on the current model, at finished exterior faces. An estimate created from here keeps these values: redo it if the plan changes.",
+  "estimateName": "Calculation name",
+  "exportBackup": "Project backup",
+  "exportCsv": "Export as CSV",
+  "exportPdf": "Export as PDF",
+  "exterior": "Exterior",
+  "fewerSteps": "Fewer steps",
+  "fitView": "Fit to screen",
+  "flip": "Flip",
+  "floorAbove": "Thickness of the floor above",
+  "floorArea": "Floor area",
+  "flooring": "Flooring",
+  "formula": "Formula",
+  "formulaVersion": "Calculation {id}, version {version}",
+  "forward": "Forward",
+  "fromDimensions": "From dimensions",
+  "fromPlan": "Plan: {name}",
+  "frontView": "Front view",
+  "furnish": "Furnish",
+  "gables": "Gables",
+  "genericSizes": "Generic starting sizes, to be replaced by those of the chosen product.",
+  "goDown": "Go down · {level}",
+  "@goDown": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "goUp": "Go up · {level}",
+  "@goUp": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "grossFacade": "Gross façades",
+  "grossQuantity": "With waste",
+  "groundFloor": "Ground floor",
+  "height": "Height",
+  "hideWalls": "Hide near walls",
+  "house": "House",
+  "houseEmpty": "Draw a first level to see the house take shape.",
+  "houseLabel": "{levels, plural, =1{3D house, 1 level} other{3D house, {levels} levels}}",
+  "@houseLabel": {
+    "placeholders": {
+      "levels": {
+        "type": "int"
+      }
+    }
+  },
+  "imperial": "Feet and inches",
+  "importFailed": "File rejected: not a valid Allure backup. Nothing was changed.",
+  "importProject": "Restore",
+  "includeList": "Count “{name}”",
+  "@includeList": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "increase": "Increase: {label}",
+  "installed": "Installed",
+  "interiorLength": "Interior length ({room})",
+  "itemHint": "Tap where you want it, or drag to adjust.",
+  "kitNotice": "Starting layout to adapt. No compliance is guaranteed.",
+  "language": "Language",
+  "leaveVisit": "Leave the walkthrough",
+  "length": "Length",
+  "lessSlope": "Less slope",
+  "levelName": "Level name",
+  "levelPlace": "Place in the house",
+  "levelsHint": "Tap a storey to open it. Same scale everywhere.",
+  "licenses": "Licences",
+  "linkFailed": "Could not open the browser.",
+  "loadBearing": "Load-bearing wall",
+  "loadBearingHint": "Note only; validate against an approved plan.",
+  "loadError": "Could not read the data.",
+  "loadFixture": "Simulated data (debug)",
+  "lockDimension": "Lock confirmed dimension",
+  "manualEntry": "Manual entry",
+  "matchingCorner": "Plan corner matching survey corner 1",
+  "material": "Material",
+  "materials": "Materials",
+  "materialsFromPlan": "Materials from the plan",
+  "materialsFromPlanHint": "This list follows the drawing: whatever you add, move or remove is reflected here. Starting settings (waste, coats, spacing…) are assumptions you can change with “Adjust”.",
+  "measurementSource": "Measurement source",
+  "metric": "Metric",
+  "model": "Style",
+  "moodDay": "Daylight",
+  "moodEvening": "Evening light",
+  "moodNight": "Night",
+  "moreSlope": "More slope",
+  "moreSteps": "More steps",
+  "netOfGross": "{net} net of {gross}",
+  "netQuantity": "Net quantity",
+  "newEstimate": "New calculation",
+  "newLevel": "New level",
+  "newPlan": "New plan",
+  "newProject": "New project",
+  "nextAngle": "Next angle: {angle}°",
+  "nextStep": "Next step",
+  "nextWall": "Wall to the right",
+  "noDifference": "No difference beyond the ignored threshold.",
+  "noPackage": "No package size given: purchase count not computed.",
+  "noPlans": "No plans yet. Create a level to draw rooms.",
+  "noPlanYet": "Draw a room first: the list is calculated from the plan.",
+  "noProjects": "No projects yet.",
+  "noPurchases": "The shopping list is built from the project’s calculations.",
+  "noResult": "No calculation found.",
+  "noRevisions": "No saved revisions.",
+  "noRoof": "None",
+  "noRooms": "The plan is empty. Add a first room.",
+  "notes": "Notes",
+  "objects": "Objects",
+  "offset": "Distance from start of wall",
+  "ok": "OK",
+  "onlinePrices": "Prices found online",
+  "onlinePricesNotice": "Prices shown by retailers, collected on {date} through a search engine. They may be outdated and vary by store: confirm before buying.",
+  "@onlinePricesNotice": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "onlinePricesUse": "Use them where a price is missing",
+  "openingCount": "{n, plural, =1{1 opening} other{{n} openings}}",
+  "openingHint": "Tap a wall. You can then slide and stretch it.",
+  "openings": "Openings",
+  "openingsToDeduct": "Openings to deduct",
+  "openPage": "Open the retailer page",
+  "optional": "optional",
+  "originalColor": "Original colour",
+  "otherEstimates": "Saved estimates",
+  "otherObject": "Other object",
+  "outlineHint": "Tap each corner, then the first one to close.",
+  "outlinePoints": "{n} corners placed. Tap the first one to close.",
+  "overhang": "Roof overhang",
+  "packageCount": "Packages",
+  "packageSize": "Package size",
+  "partitionHint": "Draw a stroke across a room: it extends to the walls.",
+  "passage": "Passage",
+  "pdfDisclaimer": "Quantity estimate, with no structural, regulatory or accuracy certification. Check measurements before ordering or cutting.",
+  "perimeter": "Perimeter",
+  "pieceCount": "{n, plural, =1{1 piece} other{{n} pieces}}",
+  "@pieceCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "placeCentre": "Place in the centre",
+  "plan": "Plan",
+  "planCanvas": "Plan drawing",
+  "planCanvasHint": "The same edits are available as lists and fields under Details.",
+  "planMissing": "Plan not found.",
+  "plans": "Plans",
+  "planSummary": "{n, plural, =0{No rooms} =1{1 room · {area}} other{{n} rooms · {area}}}",
+  "preview": "Preview",
+  "previousStep": "Previous step",
+  "previousWall": "Wall to the left",
+  "pricePerPackage": "Price per item or package",
+  "pricePerUnit": "Price per {unit}",
+  "priceSource": "{store} · indicative",
+  "@priceSource": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "projectMissing": "Project not found.",
+  "projectName": "Project name",
+  "projects": "Projects",
+  "proposedChanges": "Proposed changes",
+  "proposedChangesHint": "Nothing changes without your approval. Decide on each change; the current plan will be archived.",
+  "purchased": "To buy",
+  "purchases": "Shopping",
+  "purchasesHint": "Packages from each calculation are added up, without assuming leftovers are shared.",
+  "quantity": "Quantity",
+  "quickCalc": "Quick calc",
+  "rakesLength": "Rakes",
+  "realFine": "Fine image (slower)",
+  "realLights": "Turn lamps on",
+  "realRefining": "Refining the realistic image",
+  "realView": "Real",
+  "redo": "Redo",
+  "references": "References to verify",
+  "referencesNotice": "No rule is validated. No calculation checks code compliance.",
+  "region": "Region",
+  "regionPick": "Price region",
+  "reject": "Reject",
+  "rejectAll": "Reject all",
+  "remaining": "Left to buy: {n}",
+  "removePoint": "Remove point",
+  "removePrice": "Remove",
+  "rename": "Rename",
+  "restore": "Restore",
+  "results": "Results",
+  "revisionBeforeEdit": "Before editing",
+  "revisionBeforeScan": "Before merging a survey",
+  "revisions": "Revisions",
+  "revisionsHint": "Plan state before each editing session or survey.",
+  "riserHeight": "Riser height",
+  "risers": "{n, plural, other{{n} risers}}",
+  "@risers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "roof": "Roof",
+  "roofArea": "Roof, actual area",
+  "roofColor": "Roof colour",
+  "roofCovering": "Roof covering",
+  "roofProjected": "Roof, plan projection",
+  "room": "Room",
+  "roomName": "Room name",
+  "roomNumber": "Room {n}",
+  "rooms": "Rooms",
+  "roomTemplates": "Room templates",
+  "rotateRight": "Rotate right",
+  "ruleSuperseded": "Superseded",
+  "ruleUnverified": "Unverified",
+  "ruleVerified": "Verified",
+  "sameOnAllStoreys": "Same cladding on all storeys",
+  "sameOutline": "Same outline, no partitions",
+  "sameRooms": "Same rooms as the adjacent level",
+  "save": "Save",
+  "saved": "Calculation saved.",
+  "saveToProject": "Save to a project",
+  "scan": "Allure Scan (survey)",
+  "scanAddCorner": "Add corner",
+  "scanAimCeiling": "Aim at the ceiling straight above the last corner, then tap Height",
+  "scanAimFloor": "Aim at a room corner at floor level",
+  "scanAimNext": "Follow the walls and aim at the next floor corner",
+  "scanCeiling": "Height",
+  "scanCloseLoop": "Close at corner 1",
+  "scanClosure": "Aim at corner 1 again to check closure",
+  "scanCorners": "Mark corners with the camera",
+  "scanDone": "Done",
+  "scanFailed": "Camera measurement failed. Try again, or use a tape.",
+  "scanHeight": "Height: ",
+  "scanIndicative": "Camera measurements are indicative: check with a tape before ordering or cutting.",
+  "scanManualOnly": "Camera measurement is not available on this device. Survey the room with a tape or laser.",
+  "scanMeasured": "Sides measured by camera",
+  "scanPermissionDenied": "Camera access denied. Allow it in the device settings, or use a tape.",
+  "scanRoom": "Scan the room (LiDAR)",
+  "scanSearching": "Limited tracking: move slowly and light the room",
+  "search": "Search calculations",
+  "searchObject": "Search {n} objects",
+  "searchOnline": "Search a price online",
+  "seeHouse": "See the house in 3D",
+  "separatePlan": "Separate plan",
+  "settings": "Settings",
+  "shared": "shared",
+  "shareFailed": "The image could not be created.",
+  "shareImage": "Share image",
+  "shellNotice": "Thickness, slope and overhang are drawing assumptions to confirm. Framing, snow, ventilation and waterproofing are not checked.",
+  "showBelow": "Level below",
+  "showGround": "Show ground",
+  "showNetworks": "Cables, pipes and ducts",
+  "showOnly": "Show only: {name}",
+  "@showOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "showRoof": "Show roof",
+  "showStuds": "Show framing",
+  "sideBySide": "Side by side",
+  "sideNumber": "Side {n}",
+  "sill": "Sill",
+  "simulatedCost": "Simulated cost, before taxes",
+  "sizes": "Sizes",
+  "slogan": "Plan. Calculate. Build.",
+  "slopeIn12": "Slope: {rise} in 12",
+  "@slopeIn12": {
+    "placeholders": {
+      "rise": {
+        "type": "String"
+      }
+    }
+  },
+  "soffitArea": "Soffits",
+  "sourceApprovedPlan": "From an approved plan",
+  "sourceHypothesis": "Editable assumption",
+  "sourceManufacturer": "From the manufacturer’s data sheet",
+  "splitRoom": "Split",
+  "stacked": "Stacked",
+  "stackedHint": "Each storey has its own colour; staircases should line up.",
+  "stairsNotice": "Geometry only: check dimensions, guards and headroom against your local code.",
+  "staleResult": "Outdated result, could not recalculate: {reason}",
+  "staleShort": "Outdated result",
+  "startDraw": "Draw with a finger",
+  "startDrawHint": "Drag to sketch a room to scale.",
+  "startFrom": "Start from",
+  "startKitHint": "Living room, kitchen, bathroom… already furnished.",
+  "startPlan": "Start the plan",
+  "startScanHint": "Tape, laser or camera.",
+  "startSizesHint": "Known length, width and height.",
+  "status": "Status",
+  "statusEstimate": "Estimate",
+  "statusNonCertified": "Uncertified estimate",
+  "storeyAbove": "Storey above",
+  "storeyNumber": "Storey {n}",
+  "@storeyNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "structureNotice": "Illustrative guide, not certified: sizes, headers and nailing per an approved plan.",
+  "structureView": "Structure",
+  "studsNotice": "Indicative framing, not certified.",
+  "subtotal": "Subtotal",
+  "supplier": "Supplier",
+  "taxable": "Taxable",
+  "taxes": "Taxes",
+  "taxesNotice": "Suggested rates, to be verified; edit them if needed.",
+  "taxesRegionNotice": "Rates suggested for the chosen region, from the Canada Revenue Agency. Please verify.",
+  "thickness": "Thickness",
+  "toolOutline": "Outline",
+  "toolPartition": "Partition",
+  "toolRoom": "Room",
+  "toolSelect": "Select",
+  "topView": "Top view",
+  "total": "Total",
+  "traverseHint": "Start at a corner and follow the walls, keeping the room on your left. For each side, enter its length and the next corner’s angle: 90° for an inside corner, 270° for an outside corner.",
+  "treadRun": "Tread run",
+  "turn": "Rotate",
+  "turnLeft": "Turn left",
+  "turnRight": "Turn right",
+  "turnRoof": "Turn the roof",
+  "undo": "Undo",
+  "unit": "Unit",
+  "units": "Units",
+  "unpriced": "{n, plural, =1{1 item without a price: partial total.} other{{n} items without a price: partial total.}}",
+  "updatedAt": "Updated {date}",
+  "useValue": "Use {value}",
+  "view2d": "2D",
+  "view3d": "3D",
+  "view3dLabel": "3D view of the plan: {rooms} rooms, {walls} walls",
+  "visitHint": "Tap the floor to walk there, drag to look around.",
+  "visitHouse": "Walk through the house",
+  "walkMode": "Walk through",
+  "wallArea": "Walls",
+  "wallColor": "Wall colour",
+  "wallNumber": "Wall {n}",
+  "walls": "Walls",
+  "waste": "Waste",
+  "wholeHouse": "Whole house",
+  "width": "Width",
+  "window": "Window"
+}

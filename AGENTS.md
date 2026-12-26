@@ -4,3 +4,5 @@ Lire SPEC.md, ROADMAP.md et STATUS.md avant toute modification. Inspecter le dé
 Lire ALLURE_SCAN.md. Ne jamais garantir la précision AR sans essais physiques; préserver les plans existants et exiger confirmation des modifications.
 
 Lire BRANDING.md et CLOUD.md. Allure Scan est obligatoire en V1 (phases 3A–3D). Préserver le logo original carré. Ne pas publier ni engager de frais sans accord.
+
+Travail 3D : lire SKILLS.md et docs/WORKFLOW-3D.md, puis ouvrir seulement les skills utiles. L'application reste en Flutter; Blender et Three.js vivent dans tool/studio. Aucun rendu livré sans avoir été ouvert et inspecté. Toute ressource externe : licence vérifiée et inscrite dans docs/ASSET-PIPELINE.md. Le serveur MCP de Blender reste sur localhost, en mode sécurisé. Résultats et anomalies dans docs/TEST-REPORT.md.

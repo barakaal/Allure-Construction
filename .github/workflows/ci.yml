@@ -1,0 +1,73 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  FLUTTER_VERSION: 3.50.4
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - &flutter
+        name: Installer Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test packages
+      - run: flutter analyze
+      - run: dart test
+        working-directory: packages/allure_engine
+      - run: flutter test
+      - name: Mode réel sur puce graphique simulée
+        run: flutter test --enable-impeller --enable-flutter-gpu test/app/gpu_test.dart
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - *flutter
+      # Clé de débogage conservée d'une exécution à l'autre : une mise à jour
+      # s'installe par-dessus la précédente sans perdre les projets.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+      - name: Créer la clé de débogage au besoin
+        run: |
+          mkdir -p ~/.android
+          test -f ~/.android/debug.keystore || keytool -genkeypair \
+            -keystore ~/.android/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA \
+            -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - run: flutter build apk --release --target-platform android-arm64
+      - run: ./gradlew :app:testDebugUnitTest
+        working-directory: android
+      # APK d'essai optimisé, signé avec une clé de débogage : pas une
+      # publication.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: allure-construction-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+  ios:
+    # Gratuit tant que le dépôt est public; à revoir s'il devient privé.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - *flutter
+      - run: flutter build ios --debug --no-codesign

@@ -1,12 +1,300 @@
 # État du projet
-Phase actuelle : 0, non commencée.
-Ce kit est une spécification, pas une application développée. Aucun test Flutter exécuté. Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
+Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit; éditeur visuel, maison à plusieurs niveaux, réseaux schématiques et mode réel ajoutés; 3D « dessin » confirmée fluide sur le téléphone du propriétaire, mode réel jamais essayé sur téléphone; essais de mesure AR non commencés (3D et 9).
+Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
-- Prochaine action : inspecter environnement et dépôt, proposer architecture, commencer phase 0.
 ## À chaque session
 Date | phase | changements | tests et résultats | blocages | décisions | prochaine action.
 
 - v1.1 : spécification Allure Scan ajoutée; aucune implémentation ni test physique effectué. Phase 0 inchangée.
 
 - v1.2 : identité et slogan confirmés, logo original ajouté, Allure Scan obligatoire en V1, guide cloud ajouté. Aucun code applicatif ni test Flutter exécuté.
+
+## Session du 2026-12-24 — application V1
+
+### État par phase
+| Phase | État | Reste à faire |
+|---|---|---|
+| 0 Squelette, CI, ADR | Fait | — |
+| 1 Moteur | Fait | — |
+| 2 Calcul rapide, projets, CSV | Fait | Essai sur téléphone |
+| 3 Plan 2D | Fait | Essai tactile sur téléphone |
+| 3A Relevé, fusion | Fait | — |
+| 3B Coins guidés (ARCore, ARKit) | Code écrit | **Aucun essai physique** |
+| 3C RoomPlan | Code écrit | **Aucun essai physique** |
+| 3D Corrections, recalcul, essais | Parcours fait | Protocole d'essais de ALLURE_SCAN.md |
+| 4 Calculateurs étendus | 24 calculateurs | Revue des hypothèses par un professionnel |
+| 5 Règles, prix, taxes, PDF | Prix manuels, taxes paramétrables, PDF | Aucune règle réglementaire saisie ni activée |
+| 6 Vue 3D | Fait | Vérifier l'affichage sur appareils |
+| 7, 8 | Reportées hors V1 | Le suivi « acheté / installé » de base existe |
+| 9 QA | Commencée (accessibilité, tests de parcours) | Appareils, sécurité, publication après accord |
+
+### Fichiers
+- `packages/allure_engine/` : moteur Dart pur et ses tests.
+- `lib/` : données (Drift), application (Riverpod), interface, exports, pont natif.
+- `android/.../ArMeasureActivity.kt`, `ArMath.kt`, `CameraBackground.kt` : mesure ARCore.
+- `ios/Runner/ArMeasureController.swift`, `RoomScanController.swift`, `ScanPlugin.swift` : ARKit et RoomPlan.
+- `drift_schemas/` : schéma v1 exporté, base des futures migrations.
+- `.github/workflows/ci.yml`, `docs/adr/0001-architecture.md`.
+
+### Décisions
+- Calculs en fractions exactes SI; arrondi seulement à l'achat ou à l'affichage.
+- Un rendement de produit est à saisir par l'utilisateur, sauf 350 pi²/gal US, donné par ROADMAP.md et signalé comme valeur à remplacer.
+- Un relevé crée toujours une pièce **brouillon**; la comparaison avec un plan exige une décision par changement et archive la révision précédente.
+- Relevé par caméra : seules des coordonnées sortent de l'écran natif, aucune image. Un mur non vu fait échouer le contour au lieu d'être inventé.
+- Les relevés guidés ne mesurent pas les portes et fenêtres; elles s'ajoutent dans le plan. RoomPlan les fournit.
+- Taxes par défaut 5 % et 9,975 % : modifiables, **à vérifier** par l'utilisateur.
+- Icônes générées par redimensionnement du logo original, inchangé. À 228 px, l'icône iOS de 1024 px est un agrandissement un peu flou : une source plus grande est souhaitable avant publication.
+- Identifiant `ca.allureconstruction.allure_construction` provisoire. Il devient définitif à la première publication.
+- APK de débogage téléchargeable depuis la CI pendant 14 jours, avec l'accord du propriétaire, pour les essais sur appareils (`.github/workflows/ci.yml`). La clé de débogage change à chaque compilation : il faut désinstaller avant d'installer une autre version, donc sauvegarder ses projets d'abord.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 143 réussis |
+| `flutter test` (base et parcours) | 21 réussis |
+| Contrôle visuel des écrans (captures de rendu, téléphone et tablette) et du PDF | Fait |
+| Compilations CI | APK Android de débogage et application iOS non signée : réussies. Tests Kotlin de visée : réussis |
+| Précision AR, caméra, LiDAR | **Non testé** : exige des appareils |
+
+### Erreurs rencontrées et corrigées
+- Dernier entraxe d'ossature trop grand : montant ajouté.
+- Écran de projet non rafraîchi après certaines écritures : requête observée réécrite.
+- Faces 3D mal superposées : tri remplacé par un arbre BSP, vérifié par lancer de rayons.
+
+### Blocages
+- `dl.google.com` est inaccessible depuis l'environnement cloud : Android n'est compilé que par la CI.
+- iOS ne se compile que sur macOS, donc par la CI. Ce job est gratuit tant que le dépôt est public.
+
+### Prochaine action
+Installer l'application sur un Android ARCore et un iPhone LiDAR, puis suivre le protocole d'essais de ALLURE_SCAN.md : comparer au ruban, noter erreur absolue, erreur relative, dérive et taux d'échec. Aucun seuil de précision avant ces résultats.
+
+## Session du 2026-12-25 — édition directe, aménagement et ossature assemblée
+Demande du propriétaire : dessiner au lieu de remplir des champs, déplacer et étirer les éléments en 2D et en 3D, compléter la vue structure, ajouter la décoration.
+
+### Changements
+- **Dessin** : pièce au doigt, contour libre, cloison; murs, coins, plafond, portes et fenêtres se glissent et s'étirent par poignées, en 2D comme en 3D (`plan_editor.dart`, `plan_tools.dart`, `plan_canvas.dart`, `plan_painter.dart`).
+- **3D** : perspective, murs de devant escamotés, visite à hauteur d'yeux, sélection au toucher (`scene3d.dart`, `plan_3d_view.dart`, qui remplacent `view3d_page.dart`).
+- **Structure** : linteaux, poteaux, jambages, coins, sablière double croisée, clouage, attaches, ancrages, solives, boîtes, câbles et tuyaux; toucher une pièce donne son rôle et sa longueur (`structure.dart`, `framing.dart`).
+- **Aménagement** : 93 objets, 7 pièces modèles, sols, couleurs, styles de portes et fenêtres (`items.dart`, `placement.dart`, `furnish.dart`, `item_library.dart`, `decor_sheets.dart`), inventaire dans les matériaux et dessin dans le PDF.
+- **CI** : APK d'essai optimisé arm64 au lieu du débogage, clé de débogage conservée en cache.
+
+### Décisions
+- Les champs restent offerts dans « Détails » : précision au clavier et accessibilité.
+- Plans au format JSON v2; les plans v1 restent lisibles. Aucune migration de base de données.
+- L'ossature 3D (sections, linteaux, clouage, connecteurs, réseaux) est **illustrative et non certifiée**, affichée comme telle. Elle ne modifie aucun calcul de matériaux.
+- Dimensions des objets : valeurs génériques de départ, pas celles d'un produit. Aucun prix ajouté.
+- Pas de réduction de code (R8) dans l'APK tant qu'ARCore n'a pas été essayé avec elle.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 165 réussis |
+| `flutter test` (base, outils, parcours, accessibilité) | 37 réussis |
+| Captures de rendu : téléphone, tablette, sombre, PDF | Contrôlées |
+| Fluidité et gestes sur un vrai téléphone, précision AR | **Non testé** |
+
+### Limites connues
+- Un seul étage par plan; pas d'escalier reliant deux plans, de toit ni d'éclairage simulé.
+
+### Prochaine action
+Essai tactile sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.
+
+## Session du 2026-12-25 (suite) — finition
+Retour du propriétaire après installation : la 3D est fluide sur son téléphone; il reste à peaufiner.
+
+### Changements
+- **Pièces emboîtées** : une pièce se déplace en bloc avec ses meubles et ouvertures, s'accole à sa voisine et partage le mur (`plan.dart`, `placement.dart`). Les pièces modèles s'accolent seules, porte vers la voisine, sans gêner un meuble ni enfermer une fenêtre (`furnish.dart`).
+- **Vue de face d'un mur** : cotes, ouvertures et objets à glisser en hauteur, ossature en option (`elevation_view.dart`).
+- **Listes de matériaux depuis le plan** : tout ce qui est calculable se coche d'un coup; une valeur de produit manquante ouvre le formulaire, elle n'est jamais supposée (`materials_sheet.dart`).
+- **Cartes** : maquette 3D des projets et des plans, plan dupliqué (`plan_thumb.dart`).
+- **3D** : transitions de caméra, noms des pièces, marche continue en maintenant le bouton, murs infranchissables sauf par une porte ou un passage.
+- **Divers** : image de la vue partagée en PNG, retour tactile à la saisie et à l'accolage.
+
+### Erreurs corrigées
+- La saisie partait d'un point situé une vingtaine de pixels après le toucher : mauvaise cible possible et élément en retard sur le doigt, en 2D et en 3D. Elle part maintenant du point touché.
+- Après un geste à deux doigts, le doigt restant pouvait saisir un élément par accident.
+- Glisser une fenêtre en hauteur pouvait la décaler de côté d'une fraction de pouce.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 169 réussis |
+| `flutter test` | 41 réussis |
+| Captures de rendu, format téléphone, thème clair | Contrôlées |
+| Fluidité de la 3D sur téléphone (version précédente) | Confirmée par le propriétaire |
+| Nouveaux gestes, retour tactile, partage d'image sur téléphone; précision AR | **Non testé** |
+
+### Limites connues
+- Un seul étage par plan; pas d'escalier reliant deux plans, de toit ni d'éclairage simulé. Les ajouter serait un changement de périmètre à valider.
+- Un mur diagonal ne s'aimante pas à une voisine; un déplacement qui ferait tomber un mur sur une ouverture est refusé avec sa raison.
+
+### Prochaine action
+Essai des nouveaux gestes sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.
+
+## Session du 2026-12-26 — maison complète, réseaux et mode réel
+Demande du propriétaire : étages, escaliers, toits, revêtements extérieurs, plus d'objets, électricité, plomberie, chauffage, climatisation, et un mode photoréaliste à côté de la vue dessinée. Cette demande valide l'élargissement de périmètre noté aux sessions précédentes; les limites « un seul étage » et « pas de toit ni d'éclairage simulé » sont levées.
+
+### Changements
+- **Étages** : chaque plan d'un projet est un niveau (sous-sol, rez-de-chaussée, étage ou plan à part); un nouveau niveau reprend celui du dessous, visible en filigrane (`building.dart`, `house_page.dart`, `house_sheets.dart`).
+- **Escaliers** : droit, en L, en U, colimaçon; hauteur liée au niveau, trémie percée au niveau du dessus (`stairs.dart`).
+- **Toits et façades** : plat, un, deux ou quatre versants, pente et débord; neuf revêtements; surfaces de façades, toit, rives et soffites qui préremplissent les calculateurs.
+- **Mode réel** : lancer de rayons sur l'appareil, hors ligne, jour, soir ou nuit, lampes, qualité HD (`tracer.dart`, `real_scene.dart`, `real_render.dart`, `real_view.dart`). L'image s'affine quand la caméra est immobile. La vue dessinée est inchangée.
+- **Réseaux** : câbles, eau froide et chaude, évacuation, conduits, sorties d'air, réfrigérant et chauffage à eau tracés à angles droits entre les objets posés, en calque 2D, dans la vue structure et en trois métrés (`networks.dart`).
+- **Objets** : 210 au lieu de 93, dont plomberie, chauffage et climatisation, décoration et extérieur (`items_more.dart`).
+
+### Décisions
+- Plans au format JSON v3; les versions précédentes restent lisibles. Aucune migration de base de données.
+- Un réseau n'est tracé jusqu'à une source que si l'utilisateur l'a posée (panneau, entrée d'eau, chauffe-eau, colonne, fournaise…). Sinon un avis dit quoi poser; aucune position n'est supposée.
+- Calibres, circuits, protections, diamètres, pentes, évents, charges et débits **ne sont pas calculés**; toit et escaliers ne sont pas une conception structurale ni un contrôle de conformité. Les métrés sont affichés « non certifiés ».
+- Un métré sur toutes les pièces compte aussi les objets posés dehors; sur une partie des pièces, non.
+
+### Erreurs corrigées
+- Toits dessinés un étage trop bas; intérieurs trop sombres et façades du soir surexposées en mode réel.
+- Contraste mesuré insuffisant du bouton « Réel » : graisse alignée sur les autres boutons de vue.
+- Objets posés dehors absents de l'inventaire.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 200 réussis |
+| `flutter test` | 50 réussis |
+| Captures de rendu, format téléphone, thème clair (maison, réseaux, mode réel, objets) | Contrôlées |
+| Vitesse, chaleur, batterie et réalisme du mode réel sur téléphone | **Non testé** |
+| Nouveaux gestes sur téléphone; précision AR | **Non testé** |
+
+### Limites connues
+- Les plaques de sol extérieures (patio, entrée) sont des objets : pas de métré de matériaux.
+- Les objets sont des modèles simplifiés; le mode réel soigne la lumière et les matières, pas la forme fine d'un produit réel.
+
+### Prochaine action
+Essai du mode réel et de la maison sur téléphone, puis protocole d'essais de ALLURE_SCAN.md.
+
+## Session du 2026-12-26 (suite) — structure bois, réseaux entre étages, liste vivante et prix
+Demande du propriétaire : câbles et tuyaux entre les étages, mode réel stable pendant les gestes, rotation 3D dans le bon sens, liste de matériaux automatique par plan avec coût, prix d'Internet par région; puis une structure plus détaillée, sans connecteurs métalliques partout, avec les couleurs des images fournies.
+
+### Changements
+- **Structure** (`structure.dart`, `carpentry.dart`, `framing.dart`) : plaques et étriers métalliques retirés; assemblages bois cloués (têtes de clous aux joints, sablières chevauchées). Boulons seulement au niveau posé sur la fondation. Ajouts : petits montants aux deux bouts des ouvertures, fourrures de linteau, trémie d'escalier à solives doublées, entretoises, sous-plancher, chevrons, faîte et bordures.
+- **Couleurs** : linteau vert, poteau d'appui jaune, montant pleine hauteur rouge, petit montant violet. La légende isole un rôle (nombre, longueur, clouage); montage étape par étape.
+- **Réseaux** : colonnes verticales d'un étage à l'autre, chaque niveau comptant sa part; vue de toute la maison (`networks.dart`, `house_page.dart`).
+- **Matériaux** : liste recalculée à chaque modification; listes et articles à cocher, réglages ajustables, retour à l'automatique (`materials.dart`, `material_lists.dart`, `materials_sheet.dart`). Exports PDF et CSV alignés.
+- **Prix** : prix de détaillants relevés par recherche web le 2026-12-26, 13 provinces et territoires, taxes proposées, recherche en ligne à la demande (`prices.dart`, `pricing.dart`, `price_sheet.dart`).
+- **Vue 3D** : le mode réel reste affiché pendant les gestes; la rotation suit le doigt.
+
+### Décisions
+- Le clouage affiché cite sa source : Colombie-Britannique 2012, div. B, 9.23. Texte lu par **extraits de recherche**, statut « non validé »; le texte officiel n'a pas pu être ouvert. Aucune règle d'une autre province n'est affirmée.
+- Un étrier reste une option admise par ce code pour les solives d'enchevêtrure; il n'est plus dessiné.
+- Les petits montants de bout s'ajoutent aussi au métré d'ossature : les quantités de montants augmentent un peu.
+- Un prix en ligne est toujours marqué « indicatif », avec date et détaillant, et ne remplace jamais un prix saisi. Aucun site n'est interrogé automatiquement.
+- Aucune migration : les choix de liste utilisent la table de réglages; champ facultatif dans les sauvegardes.
+
+### Erreurs corrigées
+- Rotation 3D inversée; mode réel qui disparaissait pendant un geste; vue 3D cadrée trop serrée.
+- Un prix à l'unité multiplié par le besoin plutôt que par les emballages entiers achetés.
+- Plan de coupe accéléré, à résultat identique.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 215 réussis |
+| `flutter test` | 70 réussis |
+| Captures de rendu, format téléphone (structure, réseaux, liste) | Contrôlées |
+| Structure, liste et prix sur téléphone; précision AR | **Non testé** |
+
+### Limites connues
+- Sections, portées, contreventement et ancrage ne sont pas calculés.
+- Plusieurs articles n'ont pas de prix relevé : le total est alors marqué partiel.
+
+### Prochaine action
+Essai sur téléphone; faire valider le clouage avec l'édition du code de la province visée.
+
+## Session du 2026-12-26 (suite) — charpente chiffrée, tous les étages, visite et mode réel sur puce graphique
+Demande du propriétaire : solives, chevrons et clous dans la liste de matériaux; voir tous les étages ensemble; se déplacer dans les pièces; un mode réel moins lourd, plus net et plus fluide.
+
+### Changements
+- **Matériaux** (`structure_takeoff.dart`, `materials.dart`, `prices.dart`) : trois listes automatiques. « Solives et sous-plancher » (solives, rives, trémies, entretoises, panneaux); « Chevrons et charpente du toit » (chevrons, faîte, arêtiers, noues, bordures, solives de plafond, panneaux de toit); « Clous de charpente » par longueur. Les pièces comptées sont celles de la vue structure.
+- **Étages** (`levels_page.dart`, `house_page.dart`) : tous les plans côte à côte ou superposés; maison 3D éclatée.
+- **Visite** (`walk.dart`) : pièce par pièce, escaliers montés et descendus, toucher le sol pour s'y rendre, manette analogique. En esquisse et en mode réel.
+- **Mode réel** (`real_gpu.dart`, `real_bake.dart`, `real_mesh.dart`, `shaders/`) : la lumière est calculée une fois sur les surfaces, puis la puce graphique dessine chaque image à la définition de l'écran. L'ancien rendu sert encore à l'image fixe HD et aux appareils sans accès direct à la puce.
+
+### Décisions
+- Ni solives sur une dalle de béton ou au sous-sol, ni charpente de toit sur un étage couvert.
+- Les solives de plafond sont dessinées en 2x6 (et non 2x10), comme les chevrons et comme la liste. Aucune section n'est calculée : elle reste à choisir selon un plan approuvé.
+- Trois clous de 82 mm au bas de chaque chevron : même source que le reste du clouage (C.-B. 2012, lu par extraits, **non validé**). Le nombre au faîte et le clouage du sous-plancher sont des **hypothèses modifiables**, sans source validée.
+- Un prix de boîte de clous est ramené au clou : le coût réel sera celui de boîtes entières.
+- `flutter_gpu` (fourni avec Flutter, encore expérimental) est ajouté; les shaders compilés sont dans le dépôt et se régénèrent avec `tool/shaders.sh`.
+- Aucune migration.
+
+### Erreurs corrigées
+- Le haut des petits montants sous une fenêtre était compté cloué deux fois.
+- Lumière tachetée ou qui fuyait par les surfaces enfouies dans le nouveau rendu.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 225 réussis |
+| `flutter test` | 78 réussis, 1 ignoré (il exige la puce graphique) |
+| Ce même essai, puce graphique simulée | Réussi |
+| Captures de rendu, format téléphone (liste, étages, visite, mode réel) | Contrôlées |
+| Fluidité et chaleur du mode réel sur téléphone; iPhone; précision AR | **Non testé** |
+
+### Limites connues
+- Poutres, colonnes, entraits, pignons, contreventement et ancrages ne sont pas comptés; ni les clous des rives, des trémies, des plis de linteau, du revêtement mural et des panneaux de toit.
+- Une pièce plus longue que la longueur commerciale est comptée en morceaux, avec un avis.
+- Les clous de 51, 63 et 76 mm n'ont pas de prix relevé.
+
+### Prochaine action
+Mesurer la fluidité du mode réel sur le Z Fold; faire valider le clouage avec l'édition du code de la province visée.
+
+## Session du 2026-12-26 (suite) — studio 3D photoréaliste (en cours)
+Demande du propriétaire : environnement 3D complet, skills, scène de validation, documents.
+
+### Changements
+- `tool/studio/` : salon de validation (Blender, Cycles), textures générées, cuisson de lumière, visionneuse Three.js.
+- `skills/` : 7 skills maison. `.agents/skills/` : 31 skills tiers inspectés et copiés; `.claude/skills/` : liens.
+- `SKILLS.md`, `docs/*.md` (8 documents), `docs/renders/`; un paragraphe ajouté à `AGENTS.md` et `CLAUDE.md`.
+
+### Décisions
+- L'application reste en Flutter; aucun fichier de l'application n'est modifié. Raisons dans `docs/3D-ARCHITECTURE.md`. (Modifiés ensuite : voir la section suivante.)
+- Aucune ressource externe : textures et objets générés par programme.
+- Aucune migration.
+
+### Tests réellement exécutés
+`flutter analyze` : aucun problème. `flutter test` : non relancé, aucun code Dart modifié. Essais 3D, temps et ce qui n'est pas testé : `docs/TEST-REPORT.md`.
+
+### Prochaine action
+Finir les rendus et la lumière de la visionneuse, les inspecter, compléter `docs/TEST-REPORT.md`; mesurer le mode réel sur téléphone avec un geste contrôlé.
+
+## Session du 2026-12-26 (suite) — skills 3D appliqués au mode réel
+Demande du propriétaire : se servir des skills ajoutés pour améliorer l'application elle-même, puis l'installer sur le Z Fold. Les documents ne parlent plus de matériel étranger au projet.
+
+### Changements
+- `packages/allure_engine/lib/src/sculpt.dart`, `real_models.dart` (nouveaux) : 43 objets sculptés en mode réel (canapés, lits, tables, chaises, luminaires, plantes, vases, livres, salle de bain, éviers). Les croquis 2D et 3D, les quantités et le catalogue ne changent pas.
+- `light_cache.dart` (nouveau), `real_mesh.dart`, `tracer.dart`, `lib/application/real_bake.dart` : lumière plus lisse, maillage plus fin près des objets, fuites aux coins corrigées.
+- `mesh.dart` (`wallSkin`), `real_scene.dart` : chaque mur est d'un seul tenant, sans fissure.
+- `shaders/` : abat-jour allumés, feuilles à contre-jour, nervures, duvet des tissus, ciel et pelouse plus justes.
+- `packages/allure_engine/test/real_models_test.dart` (nouveau).
+- `lib/presentation/walk.dart`, `scene3d.dart` : la visite commence à une place libre et les meubles à hauteur d'yeux arrêtent la marche. Avant, elle pouvait commencer dans une armoire.
+
+### Décisions
+- Les objets sculptés gardent les dimensions du catalogue; un essai le vérifie, à 6 cm près pour drap, feuilles et poignées.
+- Aucune ressource externe, aucune migration.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucune erreur ni avertissement.
+- `dart test` (moteur) : 228 réussis. `flutter test` : 78 réussis, 1 ignoré faute de puce graphique, puis réussi à part avec une puce simulée.
+- Plan de démonstration : 298 377 triangles (194 070 avant). Images regardées : `docs/renders/application_mode_reel.jpg`.
+
+### Reste connu
+- Quelques points d'un pixel aux arêtes, légères marbrures derrière un canapé.
+- Z Fold : 45 à 48 images par seconde en rotation, aucune perdue; 625 Mo de mémoire graphique, au-dessus de l'objectif de 512 Mo.
+- Visionneuse web : taches de lumière sur les formes courbes.
+
+### Prochaine action
+Réduire la mémoire graphique du mode réel et viser 60 images par seconde; essayer l'application sur iPhone.

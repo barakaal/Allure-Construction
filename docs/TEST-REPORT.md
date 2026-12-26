@@ -1,0 +1,62 @@
+# Rapport d'essais 3D — 2026-12-26
+
+## Outils
+| Essai | Résultat |
+|---|---|
+| Module `bpy` 5.2.6, Cycles sur processeur | fonctionne |
+| MCP for Blender avec Blender 4.5.17 | connexion, création d'objet, matière, lumière, caméra et rendu acceptés; écoute sur `127.0.0.1` seulement; script système refusé par le mode sécurisé |
+| Même essai, aspect de la matière | **Non prouvé** : l'objet était caché par le cube de départ dans l'image; l'essai n'a pas été refait |
+| Contrôles des skills Blender (`qa_check`, `scene_audit`) | fonctionnent; restent signalés des contacts sans effet visible (coins de coussins, tapis et filets) |
+
+## Rendus (1280 × 800, 96 échantillons, processeur à 4 cœurs)
+| Image | Temps | Inspection |
+|---|---|---|
+| `renders/jour_blanc_chene_salon.jpg` | 248 s | regardée |
+| `renders/nuit_blanc_chene_salon.jpg` | 417 s | regardée |
+| `renders/jour_sauge_chene_salon.jpg` | 355 s | regardée |
+| `renders/jour_nuit_chene_salon.jpg` | 374 s | regardée |
+| `renders/jour_blanc_noyer_salon.jpg` | 598 s | regardée |
+| `renders/jour_blanc_gres_salon.jpg` | 639 s | regardée |
+| `renders/jour_nuit_gres_detail.jpg` | 454 s | regardée |
+
+D'autres calculs tournaient en même temps : ces temps sont des maximums. Les deux derniers sont déduits de l’heure des fichiers, à quelques secondes près. Ces images précèdent les corrections marquées * plus bas, de quelques millimètres.
+
+## Mode réel de l'application
+Pièces du plan de démonstration, dessinées par `flutter_gpu` sur une puce simulée (`renders/application_mode_reel.jpg`, regardée). Une puce simulée montre l'image, pas la vitesse.
+
+| Anomalie | Cause | Correction |
+|---|---|---|
+| Objets en blocs | volumes simples du catalogue | 43 objets sculptés : coussins, pièces tournées, tubes, feuilles |
+| Bandes bleues et taches claires dans les coins | un point caché dans le mur et un point visible partageaient la même mesure de lumière | mesures séparées par pièce et ramenées du bon côté du mur |
+| Taches au ras du plafond | triangles sans épaisseur là où deux murs s'alignent | écartés |
+| Pointillés clairs sur les murs | jonctions de triangles mal raccordées | un seul découpage par mur |
+| Grain et marbrures | tirages au hasard rebond par rebond | relecture d'une lumière déjà lissée |
+| Abat-jour ternes le soir | tissu opaque | matière qui laisse passer la lumière de la lampe |
+
+Essais : `packages/allure_engine/test/real_models_test.dart` vérifie les dimensions de chaque objet sculpté et qu'aucune mesure visible du haut des murs ou du plafond ne tombe dans un mur.
+
+Défauts restants : quelques points isolés d'un pixel aux arêtes; légères marbrures derrière un canapé.
+
+### Sur le Z Fold
+Application installée et ouverte; captures regardées (visite et vue d'en haut). Fluidité : `PERFORMANCE-BUDGET.md`. Défaut trouvé ainsi : la visite commençait à l'intérieur d'une armoire murale. Elle part maintenant d'une place libre, et les meubles à hauteur d'yeux arrêtent la marche (`test/app/walk_test.dart`).
+
+## Visionneuse
+Lumière finale cuite en 3298 s (2048 px, 128 échantillons). 12 contrôles automatiques sur 12 réussis dans Chromium, en 1000 × 640 et en 400 × 860 (`tool/studio/web/check.mjs`). Captures regardées. Safari, iPhone et téléphone réel : **Non testé**.
+
+Défauts restants : taches de lumière sur les formes courbes (abat-jour, globe, accoudoirs, pieds de table) et sur le cadre de la porte, dues au découpage de la carte de lumière.
+
+## Anomalies corrigées
+| Anomalie | Correction |
+|---|---|
+| Scène trop sombre | exposition, ciel et soleil |
+| Trait de lumière autour de la porte | palier fermé derrière |
+| Arbres à facettes | houppiers en petites feuilles |
+| Plantes dégarnies | les feuilles se tournent vers la pièce |
+| Nuit orange, puis rose | ampoules à 2700 K, blancs réglés par mesure du mur |
+| Vert sauge trop foncé | contraste de base |
+| Lames de plancher très courtes | longueur minimale d'environ 0,9 m |
+| Passepoils repliés, livres qui se touchent, fil dans la patère, pieds de table enfoncés * | géométrie corrigée |
+| Lumière cuite bruitée, liserés noirs, rideaux tachetés, abat-jour verdâtres | débruitage, remplissage des vides, dépliage d'un tenant, écrêtage sans changement de teinte; en partie seulement, voir Visionneuse |
+| Quatre murs peints ensemble par erreur | noms de matières conservés à la compression |
+
+Défaut restant : pelouse trop bleutée dans les vues de jour.

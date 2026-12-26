@@ -1,0 +1,238 @@
+import 'package:allure_construction/data/repository.dart';
+import 'package:allure_construction/presentation/house_page.dart';
+import 'package:allure_construction/presentation/plan_editor_page.dart';
+import 'package:allure_engine/allure_engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'harness.dart';
+
+void main() {
+  late String project, ground;
+  Future<void> seed(ProjectRepository r) async {
+    (project, ground) = await seedHouse(r);
+  }
+
+  /// Même maison, avec un escalier et un étage.
+  Future<void> tall(ProjectRepository r) async {
+    await seed(r);
+    var p = (await r.loadPlan(ground))!.plan;
+    p = p.addItem(
+      newItem(itemType('stairs_u'), p).copyWith(at: Pt(rat(2), rat(2))),
+    );
+    await r.savePlan(ground, p);
+    await r.createPlan(project, 'Étage', plan: levelFrom(p, LevelCopy.rooms));
+  }
+
+  Future<List<(String, Plan)>> plans(Harness h) => h.run(() async {
+    final b = await h.repo.watchProject(project).first;
+    return [for (final p in b!.plans) (p.name, p.plan)];
+  });
+
+  testWidgets('ajouter un étage reprend le niveau du dessous', (t) async {
+    final h = await Harness.start(t, seed: seed);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Nouveau plan');
+    await h.tapText('Étage au-dessus');
+    await h.tapText('Continuer');
+    await h.tapText('OK');
+    expect(find.byType(PlanEditorPage), findsOneWidget);
+    expect(find.text('Étage 1'), findsOneWidget);
+    final all = await plans(h);
+    expect(all.last.$1, 'Étage 1');
+    expect(all.last.$2.rooms.length, all.first.$2.rooms.length);
+    expect(all.last.$2.shell.role, LevelRole.storey);
+    // Le niveau du dessous est en filigrane; on peut le masquer.
+    await h.tap(find.byTooltip('Niveau du dessous'));
+    // Changer de niveau depuis le titre.
+    await h.tapText('Étage 1');
+    await h.tapText('Rez-de-chaussée');
+    expect(find.text('Rez-de-chaussée'), findsOneWidget);
+    expect(find.byTooltip('Niveau du dessous'), findsNothing);
+    await h.stop();
+  });
+
+  testWidgets('maison : toit, revêtement, surfaces et calcul prérempli', (
+    t,
+  ) async {
+    final h = await Harness.start(t, seed: seed);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Voir la maison en 3D');
+    expect(find.byType(HousePage), findsOneWidget);
+    await h.tapText('Extérieur');
+    await h.tap(find.text('Brique').first);
+    await h.tapText('Deux versants');
+    await h.tap(find.byTooltip('Plus de pente'));
+    var plan = (await plans(h)).single.$2;
+    expect(plan.shell.cladding, 'brick');
+    expect(plan.shell.roof!.type, RoofType.gable);
+    expect(plan.shell.roof!.rise, rat(7));
+    // L'état d'avant est archivé une seule fois.
+    final revisions = await h.run(() => h.repo.watchRevisions(ground).first);
+    expect(revisions, hasLength(1));
+    await t.tapAt(const Offset(200, 120));
+    await h.settle();
+    await h.tapText('Surfaces');
+    final roof = Building([('a', 'a', plan)]).roof(0)!;
+    expect(find.text('Toit, surface réelle'), findsOneWidget);
+    await h.tapText('Toiture');
+    // Les mesures relevées arrivent dans le formulaire.
+    final field = t.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const ValueKey('param-area')),
+        matching: find.byType(TextField),
+        matchRoot: true,
+      ),
+    );
+    final shown = double.parse(field.controller!.text.replaceAll(',', '.'));
+    expect(
+      shown,
+      closeTo(
+        Quantity(
+          roof.projected,
+          Dimension.area,
+        ).inUnit(Unit.squareFoot).toDouble(),
+        .01,
+      ),
+    );
+    await h.stop();
+  });
+
+  testWidgets('visiter : monter à l’étage par l’escalier, puis sortir', (
+    t,
+  ) async {
+    final h = await Harness.start(t, seed: tall);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Voir la maison en 3D');
+    // Les étages s'écartent, puis se referment.
+    await h.tap(find.byTooltip('Écarter les étages'));
+    expect(t.takeException(), isNull);
+    await h.tapText('Visiter la maison');
+    final up = find.text('Monter · Étage');
+    expect(up, findsOneWidget);
+    await t.tap(up);
+    for (var i = 0; i < 200 && up.evaluate().isNotEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await h.settle();
+    expect(find.text('Descendre · Rez-de-chaussée'), findsOneWidget);
+    await h.tapText('Quitter la visite');
+    expect(find.text('Visiter la maison'), findsOneWidget);
+    await h.stop();
+  });
+
+  testWidgets('une copie de plan ne s’empile pas', (t) async {
+    final h = await Harness.start(t, seed: seed);
+    await h.tapText('Maison Tremblay');
+    await t.tap(find.byIcon(Icons.more_vert).first);
+    await h.settle();
+    await h.tapText('Dupliquer');
+    final all = await plans(h);
+    expect(all.last.$2.shell.role, LevelRole.separate);
+    expect(
+      Building([for (final (n, p) in all) (n, n, p)]).levels,
+      hasLength(1),
+    );
+    await h.stop();
+  });
+
+  testWidgets('réseaux : calque 2D, vue structure et métré', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await seed(r);
+        var p = (await r.loadPlan(ground))!.plan;
+        for (final (type, x, y) in [
+          ('panel', 1, 1),
+          ('outlet', 3, 2),
+          ('water_main', 1, 2),
+          ('sink_cabinet', 3, 1),
+        ]) {
+          p = p.addItem(
+            placeItem(
+              p,
+              newItem(itemType(type), p),
+              Pt(rat(x), rat(y)),
+              step: rat('1/100'),
+            ),
+          );
+        }
+        await r.savePlan(ground, p);
+      },
+    );
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    await h.tap(find.byTooltip('Câbles, tuyaux et conduits'));
+    expect(t.takeException(), isNull);
+    await h.tapText('Structure');
+    for (final x in [
+      'Électricité',
+      'Plomberie',
+      'Chauffage et climatisation',
+    ]) {
+      await h.tap(find.widgetWithText(FilterChip, x));
+    }
+    expect(find.text('Câble électrique'), findsOneWidget);
+    // Colonne d'évacuation absente : dit, jamais inventé.
+    expect(find.textContaining('colonne d’évacuation'), findsWidgets);
+    await h.stop();
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('maison accessible (${dark ? 'sombre' : 'clair'})', (t) async {
+      final handle = t.ensureSemantics();
+      t.platformDispatcher.platformBrightnessTestValue = dark
+          ? Brightness.dark
+          : Brightness.light;
+      final h = await Harness.start(t, seed: tall);
+      Future<void> check(String where) async {
+        for (final g in [
+          androidTapTargetGuideline,
+          labeledTapTargetGuideline,
+        ]) {
+          await expectLater(t, meetsGuideline(g), reason: where);
+        }
+      }
+
+      await h.tapText('Maison Tremblay');
+      await h.tapText('Voir la maison en 3D');
+      await check('maison');
+      await h.tapText('Visiter la maison');
+      await check('visite');
+      await h.tapText('Quitter la visite');
+      await h.tapText('Extérieur');
+      await check('extérieur');
+      await t.tapAt(const Offset(200, 120));
+      await h.settle();
+      await h.tap(find.byTooltip('Retour'));
+      await h.tapText('Tous les étages en plan');
+      await check('étages');
+      handle.dispose();
+      await h.stop();
+    });
+  }
+
+  testWidgets('maison : texte à 200 % sans débordement', (t) async {
+    final h = await Harness.start(
+      t,
+      size: const Size(360, 740),
+      textScale: 2,
+      seed: tall,
+    );
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Tous les étages en plan');
+    expect(t.takeException(), isNull);
+    await h.tapText('Superposés');
+    expect(t.takeException(), isNull);
+    await h.tap(find.byTooltip('Retour'));
+    await h.tapText('Voir la maison en 3D');
+    expect(t.takeException(), isNull);
+    await h.tapText('Visiter la maison');
+    expect(t.takeException(), isNull);
+    await h.tapText('Quitter la visite');
+    await h.tapText('Extérieur');
+    await h.tapText('Deux versants');
+    expect(t.takeException(), isNull);
+    await h.stop();
+  });
+}

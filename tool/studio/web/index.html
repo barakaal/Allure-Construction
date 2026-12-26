@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Salon Allure en 3D</title>
+<meta name="claude:search" content="Salon résidentiel photoréaliste en 3D, plein écran. On regarde autour de soi, on peint un mur ou tous, on choisit le fini de la peinture et le revêtement de sol, et on règle le jour et les lampes. Un curseur compare avant et après. Configurateur de décoration, simulateur de peinture, visite virtuelle.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#f6f1e8;--soft:#c9c0b2;--panel:rgb(27 23 19/.86);--line:rgb(246 241 232/.16);--hot:#e0a45c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#1b1713;color:var(--ink);font:15px/1.4 "Instrument Sans",system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}
+canvas:active{cursor:grabbing}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:none;border-radius:10px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--hot);background:rgb(224 164 92/.18)}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+#wait{position:fixed;inset:0;display:grid;place-content:center;gap:14px;background:#1b1713;text-align:center;padding:24px;z-index:3}
+#wait h1{font-size:34px;line-height:1.05;margin:0;font-weight:600}
+#wait progress{width:min(320px,80vw);accent-color:var(--hot);margin:auto}
+#views{position:fixed;top:14px;left:14px;right:14px;display:flex;gap:8px;flex-wrap:wrap}
+#views button{background:var(--panel)}
+#panel{position:fixed;left:14px;bottom:14px;width:min(372px,calc(100vw - 28px));background:var(--panel);border-radius:18px;padding:8px;backdrop-filter:blur(14px)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+nav button{border-color:transparent;padding:0}
+section{display:grid;gap:10px;padding:12px 6px 6px}section[hidden]{display:none}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;padding:0 10px 0 7px;font-size:14px}
+.chip i{width:22px;height:22px;border-radius:50%;border:1px solid var(--line)}
+label{display:block;color:var(--soft)}
+label b{color:var(--ink);font-weight:500;float:right}
+input[type=range]{display:block;width:100%;height:30px;accent-color:var(--hot);margin:0}
+input[type=color]{width:44px;height:44px;border:0;background:none;padding:2px}
+.pick{display:flex;align-items:center;gap:8px}
+p{margin:0;color:var(--soft)}
+#split{position:fixed;top:0;bottom:0;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;border:0;background:none;padding:0;border-radius:0}
+#split::before{content:"";position:absolute;inset:0 21px;background:var(--ink)}
+#split::after{content:"Avant   Après";white-space:pre;position:absolute;top:38%;left:50%;transform:translateX(-50%);background:var(--panel);padding:8px 12px;border-radius:20px}
+#split[hidden]{display:none}
+#stats{position:fixed;right:14px;bottom:14px;background:var(--panel);padding:8px 12px;border-radius:10px;white-space:pre;font-size:13px;font-variant-numeric:tabular-nums}
+#stats[hidden]{display:none}
+@media(max-width:700px){#stats{bottom:auto;top:124px}}
+@media(max-height:560px){#panel{max-height:calc(100vh - 90px);overflow:auto}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Salon en 3D. Glisser pour regarder, pincer pour zoomer, toucher le sol pour avancer, toucher un mur pour le choisir."></canvas>
+<div id="views" role="group" aria-label="Points de vue"></div>
+<button id="split" hidden role="slider" aria-label="Séparation avant et après" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></button>
+<div id="panel">
+  <nav role="group" aria-label="Réglages">
+    <button data-tab="t-paint" aria-pressed="true">Peinture</button>
+    <button data-tab="t-floor" aria-pressed="false">Sol</button>
+    <button data-tab="t-light" aria-pressed="false">Lumière</button>
+  </nav>
+  <section id="t-paint">
+    <div class="row"><p id="wall" aria-live="polite">Tous les murs</p><button id="all" hidden>Tous les murs</button></div>
+    <div class="row" id="paints"></div>
+    <label>Fini <b id="sheen-name">Velours</b><input id="sheen" type="range" min="0" max="4" step="1" value="1"></label>
+    <div class="row"><button id="compare" aria-pressed="false">Avant / après</button><button id="undo" disabled>Annuler</button></div>
+  </section>
+  <section id="t-floor" hidden><div class="row" id="floors"></div></section>
+  <section id="t-light" hidden>
+    <div class="row"><button id="day">Jour</button><button id="dusk">Fin du jour</button><button id="night">Nuit</button></div>
+    <label>Lumière du jour <b id="sun-v"></b><input id="sun" type="range" min="0" max="100" value="100"></label>
+    <label>Lampes, 2700 K <b id="lamp-v"></b><input id="lamp" type="range" min="0" max="100" value="0"></label>
+    <div class="row"><button id="meter" aria-pressed="false">Afficher les mesures</button></div>
+  </section>
+</div>
+<output id="stats" hidden></output>
+<div id="wait"><h1>Salon Allure</h1><p id="step">Ouverture des rideaux</p><progress id="bar"></progress></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
