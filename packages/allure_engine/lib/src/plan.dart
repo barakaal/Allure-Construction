@@ -258,6 +258,65 @@ class Plan {
   final int _next;
   final Shell? _shell;
 
+  /// Plans posés sur une même feuille, chacun décalé. Les identifiants du
+  /// plan d'ordre i deviennent « i:identifiant ». Pour l'affichage seulement.
+  static Plan sheet(List<(Plan plan, Pt shift)> parts) {
+    final nodes = <String, Pt>{}, walls = <String, Wall>{};
+    final openings = <String, Opening>{}, rooms = <String, Room>{};
+    final items = <String, Item>{};
+    for (final (i, (plan, shift)) in parts.indexed) {
+      String own(String id) => '$i:$id';
+      for (final e in plan.nodes.entries) {
+        nodes[own(e.key)] = e.value + shift;
+      }
+      for (final w in plan.walls.values) {
+        walls[own(w.id)] = Wall(
+          id: own(w.id),
+          a: own(w.a),
+          b: own(w.b),
+          thickness: w.thickness,
+          height: w.height,
+          loadBearing: w.loadBearing,
+          locked: w.locked,
+        );
+      }
+      for (final o in plan.openings.values) {
+        openings[own(o.id)] = Opening(
+          id: own(o.id),
+          wallId: own(o.wallId),
+          kind: o.kind,
+          offset: o.offset,
+          width: o.width,
+          height: o.height,
+          sill: o.sill,
+          style: o.style,
+          hingeAtEnd: o.hingeAtEnd,
+          swingLeft: o.swingLeft,
+        );
+      }
+      for (final r in plan.rooms.values) {
+        rooms[own(r.id)] = Room(
+          id: own(r.id),
+          name: r.name,
+          nodeIds: [for (final n in r.nodeIds) own(n)],
+          ceilingHeight: r.ceilingHeight,
+          status: r.status,
+          provenance: r.provenance,
+          floor: r.floor,
+          paint: r.paint,
+        );
+      }
+      for (final x in plan.items.values) {
+        items[own(x.id)] = x.copyWith(
+          id: own(x.id),
+          at: x.at + shift,
+          wallId: () => x.wallId == null ? null : own(x.wallId!),
+        );
+      }
+    }
+    return Plan._(nodes, walls, openings, rooms, items, 1);
+  }
+
   /// Enveloppe du niveau; valeurs de départ si rien n'a été choisi.
   Shell get shell => _shell ?? Shell.initial;
 

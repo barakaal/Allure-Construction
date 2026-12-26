@@ -55,7 +55,11 @@ void main() {
       expect(b[2], greaterThan(-.01), reason: '$id : bas');
       // Le robinet dépasse du meuble qui le porte.
       final tap = const {
-        'bathtub', 'pedestal_sink', 'vanity', 'sink_cabinet', //
+        'bathtub',
+        'pedestal_sink',
+        'vanity',
+        'vanity_double',
+        'sink_cabinet', //
       }.contains(id);
       expect(b[5], lessThan(h + (tap ? .4 : slack)), reason: '$id : haut');
       expect(b[3] - b[0], greaterThan(w * .55), reason: '$id : largeur');

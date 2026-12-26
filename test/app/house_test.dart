@@ -1,6 +1,7 @@
 import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/presentation/house_page.dart';
 import 'package:allure_construction/presentation/plan_editor_page.dart';
+import 'package:allure_construction/presentation/walk.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -118,6 +119,57 @@ void main() {
     expect(find.text('Descendre · Rez-de-chaussée'), findsOneWidget);
     await h.tapText('Quitter la visite');
     expect(find.text('Visiter la maison'), findsOneWidget);
+    await h.stop();
+  });
+
+  testWidgets('tous les étages sur un plan : toucher une pièce y fait entrer', (
+    t,
+  ) async {
+    final h = await Harness.start(t, seed: tall);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Voir la maison en 3D');
+    ChoiceChip chip(String s) =>
+        t.widget(find.widgetWithText(ChoiceChip, s).first);
+    // Une maison à étages s'ouvre avec ses niveaux réunis.
+    expect(chip('Tous sur un plan').selected, isTrue);
+    final all = await plans(h);
+    final house = Building([for (final (n, p) in all) (n, n, p)]);
+    final painter = t
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((c) => c.painter)
+        .whereType<HousePainter>()
+        .single;
+    final flat = painter.house.flat!,
+        box = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is HousePainter,
+        );
+    expect(
+      flat.plan.rooms.length,
+      all.fold(0, (n, p) => n + p.$2.rooms.length),
+    );
+    // Une pièce de l'étage, dans le plan réuni.
+    final (room, _) = flat.rooms.last;
+    final (level, own) = flat.origin(room.id);
+    expect(level, 1);
+    final c = RoomCenter.of(flat.plan, room);
+    final at = painter.camera.project(V3(c.dx, c.dy, 0), t.getSize(box))!;
+    await t.tapAt(t.getTopLeft(box) + at);
+    await h.settle();
+    expect(find.text('Quitter la visite'), findsOneWidget);
+    expect(chip(house.levels[1].name).selected, isTrue);
+    expect(chip(own.name).selected, isTrue);
+    // Le petit plan ramène au rez-de-chaussée, première case en bas à gauche.
+    final mini = find.bySemanticsLabel(
+      'Plan de la maison : touchez une pièce pour y aller',
+    );
+    final r = t.getRect(mini);
+    await t.tapAt(r.bottomLeft + const Offset(14, -14));
+    await h.settle();
+    expect(chip('Rez-de-chaussée').selected, isTrue);
+    await h.tapText('Quitter la visite');
+    expect(chip('Tous sur un plan').selected, isTrue);
+    await h.tapText('Toute la maison');
+    expect(t.takeException(), isNull);
     await h.stop();
   });
 

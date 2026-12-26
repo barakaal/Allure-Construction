@@ -71,7 +71,9 @@ void main() {
     mesh.chart(light, trust);
     var far = 0.0;
     for (var c = mesh.first; c < n; c++) {
-      if (mesh.rooms[c] < 0 || mesh.grain[c] < .2) continue;
+      // Les faces de la pièce; l'ébrasement d'une fenêtre en touche deux.
+      final chart = map.charts[map.owner[mesh.spot[c - mesh.first]]];
+      if (mesh.rooms[c] < 0 || mesh.grain[c] < .2 || chart.room < 0) continue;
       far = math.max(far, (light[c * 3] - 1).abs());
     }
     expect(far, lessThan(.05));

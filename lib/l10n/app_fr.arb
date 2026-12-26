@@ -710,6 +710,9 @@
   },
   "walls": "Murs",
   "waste": "Pertes",
+  "flatHouse": "Tous sur un plan",
+  "flatHint": "Touchez une pièce pour y entrer en caméra.",
+  "miniPlan": "Plan de la maison : touchez une pièce pour y aller",
   "wholeHouse": "Toute la maison",
   "width": "Largeur",
   "window": "Fenêtre"

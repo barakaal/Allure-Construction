@@ -273,6 +273,7 @@ int _mix(int a, int b, double t) {
 
 /// Objets sculptés du mode réel; les autres gardent leurs volumes simples.
 final Map<String, void Function(_Make m)> _models = {
+  ..._cabinets,
   'sofa': (m) => _couch(m, 3),
   'loveseat': (m) => _couch(m, 2),
   'armchair': (m) => _couch(m, 1),
@@ -1234,7 +1235,7 @@ void _pendant(_Make m) {
     )
     ..turn(
       [(0, h - .022), (.055, h - .022), (.06, h - .016), (.06, h)],
-      m.mat(Matter.metal, _brassTone),
+      skin,
       sides: 24,
     )
     ..ball(
@@ -1270,7 +1271,7 @@ void _ceilingLight(_Make m) {
   m.shape
     ..turn(
       [(r * .95, h * .72), (r, h * .74), (r, h * .98), (r * .95, h)],
-      m.mat(Matter.metal, _brassTone),
+      m.mat(Matter.lacquer, 0xFFE9E4DA),
       sides: 40,
     )
     ..turn(
@@ -1910,39 +1911,16 @@ void _pedestalSink(_Make m) {
 }
 
 void _vanity(_Make m) {
-  m.keep((i, p) => p.z1 < .97);
+  _base(m, 2, top: false);
   final w = m.w / 2, d = m.d / 2, h = m.h;
   final stone = m.mat(Matter.stone, 0xFFDAD6CE), rx = math.min(.21, w * .62);
   m.box(-w - .006, w + .006, -d, d, h * .96, h, stone, r: .004);
-  final white = m.mat(Matter.ceramic, 0xFFFDFDFD),
-      c = -d * .1,
-      ry = math.min(.16, d * .62);
-  // Vasque posée, creuse.
-  m.shape.loft(
-    [
-      (h, c, rx * .62, ry * .62, 2.3),
-      (h + .012, c, rx * .72, ry * .72, 2.3), //
-      (h + .06, c, rx * .92, ry * .92, 2.3), (h + .118, c, rx, ry, 2.3),
-      (h + .122, c, rx - .004, ry - .004, 2.3),
-      (h + .118, c, rx - .009, ry - .009, 2.3),
-      (h + .06, c, rx * .86, ry * .84, 2.3),
-      (h + .022, c, rx * .6, ry * .58, 2.2),
-      (h + .016, c, 0, 0, 2),
-    ],
-    white,
-    sides: 44,
-  );
-  m.shape.turn(
-    [(.02, h + .019), (0, h + .021)],
-    m.mat(Matter.metal, _steelTone),
-    cy: c,
-    sides: 14,
-  );
+  _vessel(m, 0, -d * .1, rx, math.min(.16, d * .62));
   m.tap(0, d * .74, h, .27, d * .62);
 }
 
 void _kitchenSink(_Make m) {
-  m.keep((i, p) => p.z1 < .97);
+  _base(m, 2, top: false);
   final w = m.w / 2,
       d = m.d / 2,
       h = m.h,

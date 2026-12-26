@@ -44,6 +44,9 @@ class LightMap {
             Matter.leaf ||
             Matter.mirror:
           continue;
+        // Un tissu n'est plat que par endroits : tout par sommet, sans pièce.
+        case Matter.fabric when !shell:
+          continue;
         default:
       }
       final o = i * 9;

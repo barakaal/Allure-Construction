@@ -12,6 +12,7 @@ import 'shell.dart';
 import 'stairs.dart';
 import 'tracer.dart';
 
+part 'real_cabinets.dart';
 part 'real_models.dart';
 
 V3 _unit(V3 v) => v * (1 / math.max(1e-12, v.length));
@@ -185,6 +186,7 @@ class RealScene {
         [for (final p in f.points) V3(p.x, p.y, dz)],
         m,
         const V3(0, 0, 1),
+        grow: .0008,
       );
     }
     // Seuils : le plancher passe sous les portes et les passages.
@@ -336,11 +338,33 @@ class RealScene {
         _ => _mat(Matter.paint, color),
       };
     }
-    _polygon([for (final p in f.points) V3(p.x, p.y, p.z + dz)], m, n);
+    _polygon(
+      [for (final p in f.points) V3(p.x, p.y, p.z + dz)],
+      m,
+      n,
+      grow: f.kind == FaceKind.wall ? .0008 : 0,
+    );
+  }
+
+  /// Contour de [p] repoussé de [by] vers l'extérieur, dans son plan.
+  static List<V3> _grown(List<V3> p, V3 n, double by) {
+    final k = p.length, out = <V3>[];
+    for (var i = 0; i < k; i++) {
+      final a = _unit(p[i] - p[(i + k - 1) % k]);
+      final b = _unit(p[(i + 1) % k] - p[i]);
+      final u = a.cross(n), v = b.cross(n), c = 1 + u.dot(v);
+      // Pointe très aiguë : on s'en tient à un débord droit.
+      out.add(p[i] + (u + v) * (c < .3 ? by : by / c));
+    }
+    return out;
   }
 
   /// Polygone plan, concave au besoin; trame en mètres dans son plan.
-  void _polygon(List<V3> p, int mat, V3 n) {
+  ///
+  /// [grow] : débord en mètres, pour qu'aucun jour ne perce entre deux faces
+  /// voisines dont les sommets ne coïncident pas.
+  void _polygon(List<V3> p, int mat, V3 n, {double grow = 0}) {
+    if (grow > 0) p = _grown(p, n, grow);
     // u horizontal, v vers le haut de la face.
     final flat = n.z.abs() > .999;
     final u = flat ? const V3(1, 0, 0) : _unit(const V3(0, 0, 1).cross(n));
