@@ -266,3 +266,94 @@ Plan levelFrom(
   }
   return p.updateShell(shell);
 }
+
+/// Tranche horizontale de la maison, dans le repère de son niveau. Les
+/// tranches ne se chevauchent pas en hauteur : on peut les peindre une à une.
+class HouseSlice {
+  HouseSlice(this.level, this.wells) : base = level.base.toDouble();
+  final Level level;
+  final double base;
+
+  /// Trémies de son plancher.
+  final List<List<(double, double)>> wells;
+
+  /// Bandeaux, toits et joues de trémies qui tombent dans cette tranche.
+  final List<Face3> shell = [];
+}
+
+/// Découpe la maison jusqu'au niveau [top] compris. Sans [basements], on part
+/// du premier étage hors sol.
+List<HouseSlice> houseSlices(
+  Building b, {
+  int? top,
+  bool roofs = true,
+  bool basements = true,
+}) {
+  final last = top ?? b.levels.length - 1;
+  final out = <HouseSlice>[
+    for (var i = 0; i <= last; i++)
+      if (basements || !b.levels[i].basement)
+        HouseSlice(b.levels[i], b.wells(i)),
+  ];
+  // Pose des faces données dans le repère d'un niveau, coupées à chaque
+  // plancher pour que chaque morceau aille dans sa tranche.
+  void put(List<Face3> faces, double base) {
+    for (var k = 0; k < out.length; k++) {
+      final s = out[k];
+      final from = k == 0 ? double.negativeInfinity : s.base;
+      final to = k + 1 == out.length ? double.infinity : out[k + 1].base;
+      for (final f in faces) {
+        final p = _between(
+          [for (final v in f.points) V3(v.x, v.y, v.z + base)],
+          from,
+          to,
+        );
+        if (p.length < 3) continue;
+        s.shell.add(
+          f.withPoints([for (final v in p) V3(v.x, v.y, v.z - s.base)]),
+        );
+      }
+    }
+  }
+
+  for (var k = 0; k < out.length; k++) {
+    final s = out[k], i = b.levels.indexOf(s.level);
+    if (k + 1 < out.length || roofs) put(bandFaces(s.level.plan), s.base);
+    if (k > 0) {
+      final under = out[k - 1].level.plan;
+      put(floorBand(s.level.plan, under.shell.floorAbove), s.base);
+      put(wellFaces(s.wells, under.shell.floorAbove.toDouble()), s.base);
+    }
+    if (roofs) {
+      put(
+        b.roof(i)?.faces ?? const [],
+        s.base + s.level.plan.ceiling.toDouble(),
+      );
+    }
+  }
+  return out;
+}
+
+/// Partie d'un polygone convexe entre deux hauteurs.
+List<V3> _between(List<V3> p, double from, double to) {
+  const e = 1e-7;
+  List<V3> clip(List<V3> p, double Function(V3) d) {
+    if (p.every((v) => d(v) >= -e)) return p;
+    final out = <V3>[];
+    for (var i = 0; i < p.length; i++) {
+      final a = p[i], b = p[(i + 1) % p.length], da = d(a), db = d(b);
+      if (da >= 0) out.add(a);
+      if ((da > e && db < -e) || (da < -e && db > e)) {
+        out.add(a + (b - a) * (da / (da - db)));
+      }
+    }
+    return out;
+  }
+
+  var q = p;
+  if (from.isFinite) q = clip(q, (v) => v.z - from);
+  if (q.length >= 3 && to.isFinite) q = clip(q, (v) => to - v.z);
+  // Une face couchée exactement sur un plancher va au-dessus seulement.
+  if (to.isFinite && q.every((v) => (v.z - to).abs() < e)) return const [];
+  return q;
+}

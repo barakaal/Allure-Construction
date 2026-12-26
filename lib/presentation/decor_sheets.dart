@@ -1,5 +1,5 @@
 import 'package:allure_engine/allure_engine.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Texture;
 
 import '../application/plan_editor.dart';
 import '../application/plan_tools.dart';
@@ -10,7 +10,7 @@ import 'scene3d.dart';
 import 'widgets.dart';
 
 /// Feuille basse sans voile : le plan reste visible pendant l'essai.
-Future<T?> _sheet<T>(BuildContext context, WidgetBuilder builder) =>
+Future<T?> lowSheet<T>(BuildContext context, WidgetBuilder builder) =>
     showModalBottomSheet<T>(
       context: context,
       showDragHandle: true,
@@ -24,19 +24,24 @@ Future<T?> _sheet<T>(BuildContext context, WidgetBuilder builder) =>
       builder: (c) => SafeArea(child: builder(c)),
     );
 
-class _Swatch extends StatelessWidget {
-  const _Swatch({
+class Swatch extends StatelessWidget {
+  const Swatch({
+    super.key,
     required this.color,
     required this.label,
     required this.selected,
     required this.onTap,
     this.pattern,
+    this.finish,
   });
   final Color color;
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final FloorPattern? pattern;
+
+  /// Revêtement extérieur, dessiné avec ses joints.
+  final SurfaceFinish? finish;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +72,12 @@ class _Swatch extends StatelessWidget {
                       width: selected ? 3 : 1,
                     ),
                   ),
-                  child: pattern == null
+                  child: finish != null
+                      ? CustomPaint(
+                          size: Size.infinite,
+                          painter: _FinishPainter(finish!),
+                        )
+                      : pattern == null
                       ? null
                       : CustomPaint(
                           size: Size.infinite,
@@ -116,6 +126,41 @@ class _PatternPainter extends CustomPainter {
   bool shouldRepaint(_PatternPainter o) => o.pattern != pattern;
 }
 
+class _FinishPainter extends CustomPainter {
+  _FinishPainter(this.finish);
+  final SurfaceFinish finish;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    final paint = Paint()
+      ..color = const Color(0x55000000)
+      ..strokeWidth = 1;
+    final step = (finish.pitch * 60).clamp(7.0, 22.0);
+    if (finish.texture case Texture.boards || Texture.seams) {
+      for (var x = step; x < size.width; x += step) {
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      }
+      return;
+    }
+    if (finish.texture == Texture.plain) return;
+    var row = 0;
+    for (var y = 0.0; y < size.height; y += step, row++) {
+      if (row > 0) canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      if (finish.texture == Texture.laps) continue;
+      for (
+        var x = row.isEven ? step * 2.4 : step * 1.2;
+        x < size.width;
+        x += step * 2.4
+      ) {
+        canvas.drawLine(Offset(x, y), Offset(x, y + step), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FinishPainter o) => o.finish != finish;
+}
+
 /// Sol et murs d'une pièce, appliqués à chaque toucher.
 Future<void> showDecor(BuildContext context, PlanEditor editor) {
   if (editor.tool != EditorTool.select) editor.use(EditorTool.select);
@@ -126,7 +171,7 @@ Future<void> showDecor(BuildContext context, PlanEditor editor) {
       Selection(room: editor.selection.room ?? plan.rooms.keys.first),
     );
   }
-  return _sheet<void>(
+  return lowSheet<void>(
     context,
     (context) => ListenableBuilder(
       listenable: editor,
@@ -161,7 +206,7 @@ Future<void> showDecor(BuildContext context, PlanEditor editor) {
             Wrap(
               children: [
                 for (final e in paintColors.entries)
-                  _Swatch(
+                  Swatch(
                     color: Color(argb(e.key)),
                     label: context.bi(e.value),
                     selected: (r.paint ?? defaultPaint) == e.key,
@@ -173,7 +218,7 @@ Future<void> showDecor(BuildContext context, PlanEditor editor) {
             Wrap(
               children: [
                 for (final e in floorFinishes.entries)
-                  _Swatch(
+                  Swatch(
                     color: Color(e.value.color),
                     pattern: e.value.pattern,
                     label: context.bi(e.value.name),
@@ -202,7 +247,7 @@ const _itemColors = {
 };
 
 Future<void> pickColor(BuildContext context, PlanEditor editor, Item item) =>
-    _sheet<void>(
+    lowSheet<void>(
       context,
       (context) => ListenableBuilder(
         listenable: editor,
@@ -221,14 +266,14 @@ Future<void> pickColor(BuildContext context, PlanEditor editor, Item item) =>
             children: [
               Wrap(
                 children: [
-                  _Swatch(
+                  Swatch(
                     color: Color(itemType(i.type).color),
                     label: context.l.originalColor,
                     selected: i.color == null,
                     onTap: () => set(null),
                   ),
                   for (final e in _itemColors.entries)
-                    _Swatch(
+                    Swatch(
                       color: Color(argb(e.key)),
                       label: context.bi(e.value),
                       selected: i.color == e.key,
@@ -247,7 +292,7 @@ Future<void> pickStyle(
   BuildContext context,
   PlanEditor editor,
   Opening o,
-) => _sheet<void>(
+) => lowSheet<void>(
   context,
   (context) => ListView(
     shrinkWrap: true,

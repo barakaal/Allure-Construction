@@ -266,4 +266,48 @@ void main() {
       );
     });
   });
+
+  test('tranches : chaque morceau reste entre ses planchers', () {
+    var p = Plan.empty.addRectangle(
+      name: 'A',
+      length: Quantity.of(20, Unit.foot),
+      width: Quantity.of(14, Unit.foot),
+      height: Quantity.of(8, Unit.foot),
+      thickness: Quantity.of(6, Unit.inch),
+    );
+    p = p.addAdjacent(
+      wallId: p.walls.keys.elementAt(1),
+      name: 'B',
+      depth: Quantity.of(10, Unit.foot),
+      thickness: Quantity.of(6, Unit.inch),
+    );
+    p = p.updateShell(
+      p.shell.copyWith(roof: () => RoofSpec.standard(RoofType.hip)),
+    );
+    final up = levelFrom(p, LevelCopy.rooms).removeRoom(p.rooms.keys.last);
+    final cave = levelFrom(p, LevelCopy.outline, role: LevelRole.basement);
+    final b = Building([('g', 'G', p), ('u', 'U', up), ('c', 'C', cave)]);
+    final all = houseSlices(b);
+    expect([for (final s in all) s.level.id], ['c', 'g', 'u']);
+    for (var i = 0; i < all.length; i++) {
+      final z = [
+        for (final f in all[i].shell)
+          for (final v in f.points) v.z,
+      ];
+      if (i > 0) expect(z.every((v) => v > -1e-6), isTrue);
+      if (i + 1 < all.length) {
+        final top = all[i + 1].base - all[i].base;
+        expect(z.every((v) => v < top + 1e-6), isTrue);
+      }
+    }
+    // Le toit bas se pose sur les murs du rez-de-chaussée.
+    final low = all[1].shell
+        .where((f) => f.normal.z > .1)
+        .expand((f) => f.points)
+        .map((v) => v.z);
+    expect(low, isNotEmpty);
+    expect(low.reduce((a, b) => a < b ? a : b), greaterThan(2));
+    expect(houseSlices(b, basements: false).first.level.id, 'g');
+    expect(houseSlices(b, top: 1, roofs: false), hasLength(2));
+  });
 }

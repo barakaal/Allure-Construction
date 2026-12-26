@@ -233,7 +233,11 @@ class PlanPainter extends CustomPainter {
     this.draft = const [],
     this.points = const [],
     this.refused = false,
+    this.under,
   });
+
+  /// Niveau du dessous, en filigrane.
+  final PlanScene? under;
   final PlanScene scene;
   final PlanViewport view;
   final Selection selection;
@@ -254,6 +258,7 @@ class PlanPainter extends CustomPainter {
     for (final r in scene.rooms) {
       _floor(canvas, r);
     }
+    if (under != null) _under(canvas, under!);
     for (final (i, f) in scene.items) {
       if (i.elevation + i.height < rat('1/20')) _item(canvas, i, f);
     }
@@ -766,6 +771,41 @@ class PlanPainter extends CustomPainter {
         chip: true,
       );
       canvas.restore();
+    }
+  }
+
+  /// Murs du dessous en pointillés et ouverture au-dessus de ses escaliers.
+  void _under(Canvas canvas, PlanScene s) {
+    final line = Paint()
+      ..color = colors.accent.withValues(alpha: .8)
+      ..strokeWidth = 1.5;
+    for (final (a, b, _) in s.walls.values) {
+      final p = view.toScreen(a), q = view.toScreen(b), d = q - p;
+      final n = (d.distance / 9).floor();
+      for (var k = 0; k < n; k++) {
+        canvas.drawLine(p + d * (k / n), p + d * ((k + .55) / n), line);
+      }
+    }
+    for (final w in stairWells(s.plan)) {
+      final path = Path()
+        ..addPolygon([
+          for (final (x, y) in w) view.toScreen(Offset(x, y)),
+        ], true);
+      final p = [for (final (x, y) in w) view.toScreen(Offset(x, y))];
+      canvas
+        ..drawPath(path, Paint()..color = colors.accent.withValues(alpha: .14))
+        ..drawPath(
+          path,
+          Paint()
+            ..color = colors.accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
+      if (p.length == 4) {
+        canvas
+          ..drawLine(p[0], p[2], line)
+          ..drawLine(p[1], p[3], line);
+      }
     }
   }
 

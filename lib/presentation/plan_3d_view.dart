@@ -90,6 +90,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   @override
   void didUpdateWidget(Plan3dView old) {
     super.didUpdateWidget(old);
+    if (old.holes != widget.holes) _finish = null;
     if (old.structure != widget.structure) {
       _part = null;
       if (widget.structure && _camera!.walking) _camera = _orbit;
@@ -549,27 +550,9 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
                 left: 8,
                 top: widget.padding.top + 4,
                 right: 64,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ToolSurface(
-                      child: SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: [
-                          ButtonSegment(value: false, label: Text(l.drawnView)),
-                          ButtonSegment(
-                            value: true,
-                            icon: const Icon(Icons.photo_camera_outlined),
-                            label: Text(l.realView),
-                          ),
-                        ],
-                        selected: {_real},
-                        onSelectionChanged: (v) =>
-                            setState(() => _real = v.single),
-                      ),
-                    ),
-                    if (_real) ...[const SizedBox(height: 6), const RealBar()],
-                  ],
+                child: RealSwitch(
+                  real: _real,
+                  onChanged: (v) => setState(() => _real = v),
                 ),
               ),
             if (_camera!.walking)

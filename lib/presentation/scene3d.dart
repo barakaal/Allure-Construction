@@ -26,14 +26,32 @@ class Camera3 {
     double pitch = .85,
     double aspect = 1,
   }) {
-    if (plan.nodes.isEmpty) return Camera3(yaw: yaw, pitch: pitch);
-    final xs = plan.nodes.values.map((n) => n.x.toDouble());
-    final ys = plan.nodes.values.map((n) => n.y.toDouble());
+    return Camera3.around(
+      [(plan, 0, 1.8)],
+      yaw: yaw,
+      pitch: pitch,
+      aspect: aspect,
+    );
+  }
+
+  /// Cadre des plans posés entre deux hauteurs : (plan, bas, haut).
+  factory Camera3.around(
+    List<(Plan, double, double)> pile, {
+    double yaw = -.6,
+    double pitch = .85,
+    double aspect = 1,
+  }) {
+    final nodes = [for (final (p, _, _) in pile) ...p.nodes.values];
+    if (nodes.isEmpty) return Camera3(yaw: yaw, pitch: pitch);
+    final xs = nodes.map((n) => n.x.toDouble());
+    final ys = nodes.map((n) => n.y.toDouble());
     final x0 = xs.reduce(math.min), x1 = xs.reduce(math.max);
     final y0 = ys.reduce(math.min), y1 = ys.reduce(math.max);
-    final radius = V3(x1 - x0, y1 - y0, 2.4).length / 2;
+    final z0 = pile.map((l) => l.$2).reduce(math.min);
+    final z1 = pile.map((l) => l.$3).reduce(math.max);
+    final radius = V3(x1 - x0, y1 - y0, math.max(2.4, z1 - z0)).length / 2;
     return Camera3(
-      target: V3((x0 + x1) / 2, (y0 + y1) / 2, .9),
+      target: V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
       distance:
           radius /
           math.sin(_fov / 2) /
@@ -397,6 +415,7 @@ class Scene3Painter extends CustomPainter {
     required this.cut,
     this.kinds,
     this.overlay,
+    this.backdrop = true,
     super.repaint,
   });
   final Scene3 scene;
@@ -409,6 +428,9 @@ class Scene3Painter extends CustomPainter {
 
   /// Pièces de bois affichées; `null` = toutes.
   final Set<MemberKind>? kinds;
+
+  /// Faux pour une tranche de maison posée sur une autre.
+  final bool backdrop;
 
   /// Poignées et tracés dessinés par-dessus.
   final void Function(Canvas canvas, Size size)? overlay;
@@ -470,7 +492,7 @@ class Scene3Painter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final area = Offset.zero & size;
     canvas.clipRect(area);
-    _backdrop(canvas, size);
+    if (backdrop) _backdrop(canvas, size);
     final eye = camera.eye, back = camera.toEye;
     final visible = visibility(scene, camera, cut: cut, kinds: kinds);
     List<Offset> clip(List<V3> p) => _clip(p, eye, back, size);
@@ -488,6 +510,7 @@ class Scene3Painter extends CustomPainter {
             colors.add(color);
           }
         }
+        if (f.finish != null) _trace(f, eye, size, clip, positions, colors);
       }
       if (positions.isEmpty) return;
       canvas.drawVertices(
@@ -503,7 +526,7 @@ class Scene3Painter extends CustomPainter {
 
     final framing = scene.structure != null;
     solids(scene.below.fromEye(eye, visible: visible));
-    for (final f in scene.floors) {
+    for (final f in eye.z > 0 ? scene.floors : const <Face3>[]) {
       final p = clip(f.points);
       if (p.length < 3) continue;
       final path = Path()..addPolygon(p, true);
@@ -525,6 +548,103 @@ class Scene3Painter extends CustomPainter {
     if (camera.walking && !framing) _ceilings(canvas, clip);
     solids(scene.ordered(eye, visible));
     overlay?.call(canvas, size);
+  }
+
+  /// Joints du revêtement : déclin, planches, briques, bardeaux, nervures. Ils
+  /// suivent la même trame partout, même sur une face découpée par le tri.
+  void _trace(
+    Face3 f,
+    V3 eye,
+    Size size,
+    List<Offset> Function(List<V3>) clip,
+    List<double> positions,
+    List<int> colors,
+  ) {
+    final s = f.finish!;
+    if (s.texture == Texture.plain) return;
+    final raw = f.normal, n = raw * (1 / raw.length);
+    if (n.z.abs() > .999) return;
+    var u = const V3(0, 0, 1).cross(n);
+    u = u * (1 / u.length);
+    final v = n.cross(u);
+    var a0 = double.infinity, a1 = -double.infinity, b0 = a0, b1 = a1;
+    var near = double.infinity;
+    for (final p in f.points) {
+      final a = p.dot(u), b = p.dot(v);
+      a0 = math.min(a0, a);
+      a1 = math.max(a1, a);
+      b0 = math.min(b0, b);
+      b1 = math.max(b1, b);
+      near = math.min(near, (p - eye).length);
+    }
+    // Écartement à l'écran, le même pour toute la maison; trop serrés, les
+    // joints ne feraient que du bruit : on en saute.
+    final far = camera.walking ? near : camera.distance;
+    final facing = camera.walking
+        ? (n.dot(f.points.first - eye) / near).abs()
+        : n.dot(camera.toEye).abs();
+    var step = s.pitch;
+    var gap =
+        step * camera.focal(size) / math.max(.5, far) * math.max(.12, facing);
+    if (gap < .4) return;
+    while (gap < 5) {
+      gap *= 2;
+      step *= 2;
+    }
+    final d = f.points.first.dot(n);
+    final color = const Color(0xFF14181C)
+        .withValues(alpha: (.1 + .012 * gap).clamp(0, .26))
+        .toARGB32();
+    V3 at(double a, double b) => u * a + v * b + n * d;
+    void line(V3 p, V3 q) {
+      // Segment coupé par le polygone convexe de la face.
+      var t0 = 0.0, t1 = 1.0;
+      final e = q - p;
+      for (var i = 0; i < f.points.length; i++) {
+        final a = f.points[i], b = f.points[(i + 1) % f.points.length];
+        final m = n.cross(b - a), k = m.dot(e), h = m.dot(p - a);
+        if (k.abs() < 1e-12) {
+          if (h < 0) return;
+          continue;
+        }
+        final t = -h / k;
+        k > 0 ? t0 = math.max(t0, t) : t1 = math.min(t1, t);
+      }
+      if (t1 - t0 < 1e-6) return;
+      final o = clip([p + e * t0, p + e * t1]);
+      if (o.length < 2) return;
+      final w = o[1] - o[0], l = w.distance;
+      if (l < .5) return;
+      final h = Offset(-w.dy, w.dx) / l * .55;
+      for (final c in [
+        o[0] - h, o[0] + h, o[1] + h, //
+        o[0] - h, o[1] + h, o[1] - h,
+      ]) {
+        positions
+          ..add(c.dx)
+          ..add(c.dy);
+        colors.add(color);
+      }
+    }
+
+    if (s.texture == Texture.boards || s.texture == Texture.seams) {
+      for (var k = (a0 / step).ceil(); k * step < a1; k++) {
+        line(at(k * step, b0), at(k * step, b1));
+      }
+      return;
+    }
+    final staggered = s.texture != Texture.laps && gap > 7;
+    final wide = step * (s.texture == Texture.shingles ? 2 : 2.6);
+    for (var k = (b0 / step).floor(); k * step < b1; k++) {
+      final b = k * step;
+      if (b > b0) line(at(a0, b), at(a1, b));
+      if (!staggered) continue;
+      final shift = k.isEven ? 0.0 : wide / 2;
+      for (var j = ((a0 - shift) / wide).ceil(); j * wide + shift < a1; j++) {
+        final a = j * wide + shift;
+        line(at(a, math.max(b, b0)), at(a, math.min(b + step, b1)));
+      }
+    }
   }
 
   void _backdrop(Canvas canvas, Size size) {

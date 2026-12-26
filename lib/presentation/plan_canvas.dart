@@ -81,7 +81,11 @@ class PlanCanvas extends ConsumerStatefulWidget {
     this.padding = EdgeInsets.zero,
     this.onEditSide,
     this.shot,
+    this.under,
   });
+
+  /// Niveau du dessous, à montrer en filigrane.
+  final Plan? under;
 
   /// Zone à capturer pour partager l'image.
   final Key? shot;
@@ -103,7 +107,14 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
   Size _size = Size.zero;
   EdgeInsets _padding = EdgeInsets.zero;
   double _zoom = 1;
-  bool _drawing = false;
+  bool _drawing = false, _ghost = true;
+  PlanScene? _under;
+
+  PlanScene? get under => widget.under == null || !_ghost
+      ? null
+      : _under?.plan == widget.under
+      ? _under
+      : _under = PlanScene(widget.under!);
 
   PlanEditor get editor => widget.editor;
   PlanTools get tools => widget.tools;
@@ -112,7 +123,7 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
       _scene?.plan == editor.plan ? _scene! : _scene = PlanScene(editor.plan);
 
   PlanViewport _fit() => PlanViewport.fit(
-    scene.bounds,
+    editor.plan.rooms.isEmpty && under != null ? under!.bounds : scene.bounds,
     _size,
     padding: widget.padding + const EdgeInsets.all(40),
   );
@@ -256,6 +267,7 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
                         size: Size.infinite,
                         painter: PlanPainter(
                           scene: scene,
+                          under: under,
                           view: _view!,
                           selection: editor.selection,
                           fmt: fmt,
@@ -277,10 +289,22 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
               right: 8,
               top: widget.padding.top + 4,
               child: ToolSurface(
-                child: IconButton(
-                  tooltip: l.fitView,
-                  icon: const Icon(Icons.center_focus_strong),
-                  onPressed: () => setState(() => _view = _fit()),
+                child: Column(
+                  children: [
+                    IconButton(
+                      tooltip: l.fitView,
+                      icon: const Icon(Icons.center_focus_strong),
+                      onPressed: () => setState(() => _view = _fit()),
+                    ),
+                    if (widget.under != null)
+                      IconButton(
+                        tooltip: l.showBelow,
+                        isSelected: _ghost,
+                        icon: const Icon(Icons.layers_outlined),
+                        selectedIcon: const Icon(Icons.layers),
+                        onPressed: () => setState(() => _ghost = !_ghost),
+                      ),
+                  ],
                 ),
               ),
             ),

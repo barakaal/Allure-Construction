@@ -1,7 +1,4 @@
-import 'dart:ui' as ui;
-
 import 'package:allure_engine/allure_engine.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../application/plan_editor.dart';
 import '../application/plan_tools.dart';
 import '../application/providers.dart';
+import '../data/database.dart';
 import '../data/repository.dart';
-import '../export/project_export.dart';
 import 'decor_sheets.dart';
 import 'editor_bars.dart';
 import 'elevation_view.dart';
@@ -20,6 +17,7 @@ import 'plan_3d_view.dart';
 import 'plan_canvas.dart';
 import 'plan_panel.dart';
 import 'theme.dart';
+import 'share_shot.dart';
 import 'widgets.dart';
 
 enum _View { plan, finish, structure }
@@ -96,27 +94,48 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
 
   /// Image de la vue affichée, sans les barres d'outils.
   Future<void> _shareImage() async {
-    final l = context.l, messenger = ScaffoldMessenger.of(context);
-    final gateway = ref.read(fileGatewayProvider);
     _editor!.select(Selection.none);
-    await WidgetsBinding.instance.endOfFrame;
-    final box = _shot.currentContext?.findRenderObject();
-    ByteData? png;
-    if (box is RenderRepaintBoundary) {
-      final image = await box.toImage(pixelRatio: 3);
-      png = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
+    await shareShot(context, ref, _shot, _name);
+  }
+
+  /// Niveau du dessous et ses trémies, tant que ce plan reste le même.
+  (Plan, List<List<(double, double)>>)? _under;
+  String _underKey = '';
+
+  (Plan, List<List<(double, double)>>)? _below() {
+    final b = ref.watch(projectProvider(widget.projectId)).value;
+    if (b == null) return null;
+    final role = _editor!.plan.shell.role;
+    if (role == LevelRole.separate) return null;
+    PlanRow? row;
+    if (role == LevelRole.storey) {
+      // Dernier étage non vide avant celui-ci, sinon le premier sous-sol.
+      for (final p in b.plans.takeWhile((p) => p.id != widget.planId)) {
+        final q = p.plan;
+        if (q.shell.role == LevelRole.storey && q.rooms.isNotEmpty) row = p;
+      }
     }
-    if (png == null || !mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(l.shareFailed)));
-      return;
+    row ??= b.plans
+        .skipWhile((p) => role == LevelRole.basement && p.id != widget.planId)
+        .where(
+          (p) =>
+              p.id != widget.planId &&
+              p.plan.shell.role == LevelRole.basement &&
+              p.plan.rooms.isNotEmpty,
+        )
+        .firstOrNull;
+    if (row == null) return null;
+    final key = '${row.id}|${row.document}';
+    if (key != _underKey) {
+      _underKey = key;
+      _under = (row.plan, stairWells(row.plan));
     }
-    await gateway.share(
-      context,
-      '${safeFileName(_name)}.png',
-      'image/png',
-      png.buffer.asUint8List(),
-    );
+    return _under;
+  }
+
+  Future<void> _leave(String path) async {
+    await _writes;
+    if (mounted) context.go('/project/${widget.projectId}/$path');
   }
 
   /// Mur vu de face, s'il existe encore (annulation, suppression).
@@ -162,8 +181,19 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
       listenable: editor,
       builder: (context, _) => Scaffold(
         appBar: AppBar(
-          title: Text(_name),
+          title: _LevelTitle(
+            name: _name,
+            planId: widget.planId,
+            projectId: widget.projectId,
+            onPick: (id) => _leave('plan/$id'),
+          ),
           actions: [
+            IconButton(
+              tooltip: l.house,
+              style: barActionStyle,
+              icon: const Icon(Icons.home_work_outlined),
+              onPressed: () => _leave('house'),
+            ),
             IconButton(
               tooltip: l.undo,
               style: barActionStyle,
@@ -226,7 +256,7 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
   Widget _work(BuildContext context, Fmt fmt) {
     final l = context.l, editor = _editor!, tools = _tools!;
     const top = 60.0;
-    final front = _front;
+    final front = _front, under = _below();
     final bar = _view == _View.structure
         ? null
         : ContextBar.of(
@@ -254,6 +284,7 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
               : _view == _View.plan
               ? PlanCanvas(
                   shot: _shot,
+                  under: under?.$1,
                   editor: editor,
                   tools: tools,
                   padding: padding,
@@ -262,6 +293,7 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
                 )
               : Plan3dView(
                   shot: _shot,
+                  holes: under?.$2 ?? const [],
                   editor: editor,
                   tools: tools,
                   structure: _view == _View.structure,
@@ -323,6 +355,44 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
           ),
         if (bar != null) Positioned(left: 8, right: 8, bottom: 8, child: bar),
       ],
+    );
+  }
+}
+
+/// Nom du niveau; un toucher permet de passer à un autre.
+class _LevelTitle extends ConsumerWidget {
+  const _LevelTitle({
+    required this.name,
+    required this.planId,
+    required this.projectId,
+    required this.onPick,
+  });
+  final String name, planId, projectId;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plans = ref.watch(projectProvider(projectId)).value?.plans;
+    if (plans == null || plans.length < 2) return Text(name);
+    return PopupMenuButton<String>(
+      tooltip: context.l.changeLevel,
+      onSelected: onPick,
+      itemBuilder: (_) => [
+        for (final p in plans.reversed)
+          CheckedPopupMenuItem(
+            value: p.id,
+            enabled: p.id != planId,
+            checked: p.id == planId,
+            child: Text(p.name),
+          ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(name, overflow: TextOverflow.ellipsis)),
+          const Icon(Icons.arrow_drop_down),
+        ],
+      ),
     );
   }
 }

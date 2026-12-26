@@ -7,6 +7,7 @@ import 'l10n/app_localizations.dart';
 import 'presentation/calculator_page.dart';
 import 'presentation/estimate_page.dart';
 import 'presentation/home_page.dart';
+import 'presentation/house_page.dart';
 import 'presentation/plan_editor_page.dart';
 import 'presentation/project_page.dart';
 import 'presentation/scan_page.dart';
@@ -37,11 +38,18 @@ GoRouter buildRouter() => GoRouter(
                     : s.pathParameters['estimate'],
                 calculatorId: s.uri.queryParameters['calc'],
                 planId: s.uri.queryParameters['plan'],
+                manual: s.extra as Map<String, Object?>?,
               ),
+            ),
+            GoRoute(
+              path: 'house',
+              builder: (_, s) =>
+                  HousePage(projectId: s.pathParameters['project']!),
             ),
             GoRoute(
               path: 'plan/:plan',
               builder: (_, s) => PlanEditorPage(
+                key: ValueKey(s.pathParameters['plan']),
                 projectId: s.pathParameters['project']!,
                 planId: s.pathParameters['plan']!,
               ),

@@ -580,6 +580,7 @@ class PlanPanel extends ConsumerWidget {
       _value(l.depth, fmt.length(_q(i.depth))),
       _value(l.height, fmt.length(_q(i.height))),
       _value(l.elevation, fmt.length(_q(i.elevation))),
+      if (isStairs(i.type)) ..._stairs(context, i, fmt),
       Text(l.genericSizes, style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 8),
       Wrap(
@@ -597,6 +598,33 @@ class PlanPanel extends ConsumerWidget {
           ),
         ],
       ),
+    ];
+  }
+
+  /// Marches réglables; la hauteur à monter suit celle de l'étage.
+  List<Widget> _stairs(BuildContext context, Item i, Fmt fmt) {
+    final l = context.l, s = stairLayout(i);
+    void set(int n) =>
+        _try(context, (p) => p.updateItem(i.copyWith(steps: () => n)));
+    return [
+      Row(
+        children: [
+          Expanded(child: Text(l.risers(s.risers))),
+          IconButton(
+            tooltip: l.fewerSteps,
+            icon: const Icon(Icons.remove),
+            onPressed: s.risers > 2 ? () => set(s.risers - 1) : null,
+          ),
+          IconButton(
+            tooltip: l.moreSteps,
+            icon: const Icon(Icons.add),
+            onPressed: s.risers < 40 ? () => set(s.risers + 1) : null,
+          ),
+        ],
+      ),
+      _value(l.riserHeight, fmt.length(_q(s.riser))),
+      if (s.run != null) _value(l.treadRun, fmt.length(_q(s.run!))),
+      Text(l.stairsNotice, style: Theme.of(context).textTheme.bodySmall),
     ];
   }
 

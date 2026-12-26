@@ -8,6 +8,7 @@ import '../data/database.dart';
 import '../data/repository.dart';
 import '../export/project_export.dart';
 import 'format.dart';
+import 'house_sheets.dart';
 import 'materials_sheet.dart';
 import 'plan_thumb.dart';
 import 'purchases_view.dart';
@@ -130,17 +131,7 @@ class _PlansTab extends ConsumerWidget {
   final ProjectBundle b;
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final router = GoRouter.of(context), l = context.l;
-    final name = await askText(
-      context,
-      title: l.levelName,
-      initial: b.plans.isEmpty ? l.groundFloor : '',
-    );
-    if (name == null) return;
-    final id = await ref
-        .read(repositoryProvider)
-        .createPlan(b.project.id, name);
-    router.go('/project/${b.project.id}/plan/$id');
+    await addLevel(context, ref, b);
   }
 
   @override
@@ -151,6 +142,15 @@ class _PlansTab extends ConsumerWidget {
         if (b.project.notes.isNotEmpty) Text(b.project.notes),
         if (b.plans.isEmpty)
           Padding(padding: const EdgeInsets.all(8), child: Text(l.noPlans)),
+        if (b.plans.any((p) => p.plan.rooms.isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: FilledButton.tonalIcon(
+              onPressed: () => context.go('/project/${b.project.id}/house'),
+              icon: const Icon(Icons.home_work_outlined),
+              label: Text(l.seeHouse),
+            ),
+          ),
         for (final row in b.plans) _tile(context, ref, row, fmt),
         const SizedBox(height: 8),
         FilledButton.icon(
@@ -182,7 +182,14 @@ class _PlansTab extends ConsumerWidget {
             PopupMenuItem(value: true, child: Text(l.rename)),
             PopupMenuItem(
               onTap: () =>
-                  repo.createPlan(b.project.id, l.copyOf(row.name), plan: plan),
+                  // Une variante ne s'empile pas sur la maison.
+                  repo.createPlan(
+                    b.project.id,
+                    l.copyOf(row.name),
+                    plan: plan.updateShell(
+                      plan.shell.copyWith(role: LevelRole.separate),
+                    ),
+                  ),
               child: Text(l.duplicatePlan),
             ),
             PopupMenuItem(value: false, child: Text(l.delete)),

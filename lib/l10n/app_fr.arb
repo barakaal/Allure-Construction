@@ -4,6 +4,7 @@
   "aboutText": "Quantités calculées sur l’appareil, sans compte ni Internet. Les résultats sont des estimations : ils ne certifient ni la structure, ni la conformité, ni la précision d’un relevé.",
   "accept": "Accepter",
   "acceptAll": "Tout accepter",
+  "addLevel": "Ajouter un niveau",
   "addPrice": "Ajouter un prix",
   "addRoom": "Ajouter une pièce",
   "addRooms": "{n, plural, =1{Ajouter 1 pièce manquante} other{Ajouter {n} pièces manquantes}}",
@@ -32,6 +33,7 @@
   "assumptions": "Hypothèses",
   "back": "Retour",
   "backward": "Reculer",
+  "basementBelow": "Sous-sol",
   "beforeTaxes": "Prix avant taxes",
   "bought": "Acheté",
   "budget": "Budget",
@@ -50,6 +52,9 @@
   "cannotUndo": "Cette action est définitive.",
   "ceiling": "Plafond",
   "ceilingHeight": "Hauteur du plafond",
+  "changeLevel": "Changer de niveau",
+  "cladding": "Revêtement extérieur",
+  "claddingColor": "Couleur du revêtement",
   "close": "Fermer",
   "closeElevation": "Quitter la vue de face",
   "closeOutline": "Fermer le contour",
@@ -75,6 +80,7 @@
       }
     }
   },
+  "continueAction": "Continuer",
   "copyOf": "{name} (copie)",
   "@copyOf": {
     "placeholders": {
@@ -157,7 +163,16 @@
   "drawRoomHint": "Glissez d’un coin à l’autre. Les murs voisins sont partagés automatiquement.",
   "duplicate": "Dupliquer",
   "duplicatePlan": "Dupliquer",
+  "eavesLength": "Avant-toits",
   "edit": "Modifier",
+  "editLevel": "Modifier {name}",
+  "@@editLevel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "editorHint": "Touchez un élément pour le modifier, puis glissez-le ou tirez ses poignées. Deux doigts déplacent et zooment la vue.",
   "elevation": "Hauteur au-dessus du plancher",
   "elevationLabel": "Mur de {room} vu de face, avec ses ouvertures et ses objets",
@@ -168,13 +183,19 @@
       }
     }
   },
+  "emptyLevel": "Feuille blanche",
   "enterSizes": "Saisir les dimensions",
+  "envelope": "Surfaces",
+  "envelopeNotice": "Mesures du modèle actuel, aux faces extérieures finies. Une estimation créée d’ici garde ces valeurs : refaites-la si le plan change.",
   "estimateName": "Nom du calcul",
   "exportBackup": "Sauvegarde du projet",
   "exportCsv": "Exporter en CSV",
   "exportPdf": "Exporter en PDF",
+  "exterior": "Extérieur",
+  "fewerSteps": "Moins de marches",
   "fitView": "Ajuster à l’écran",
   "flip": "Inverser",
+  "floorAbove": "Épaisseur du plancher au-dessus",
   "floorArea": "Surface du plancher",
   "flooring": "Plancher",
   "formula": "Formule",
@@ -201,11 +222,23 @@
   },
   "frontView": "Vue de face",
   "furnish": "Meubler",
+  "gables": "Pignons",
   "genericSizes": "Dimensions génériques de départ, à remplacer par celles du produit choisi.",
+  "grossFacade": "Façades brutes",
   "grossQuantity": "Avec pertes",
   "groundFloor": "Rez-de-chaussée",
   "height": "Hauteur",
   "hideWalls": "Escamoter les murs de devant",
+  "house": "Maison",
+  "houseEmpty": "Dessinez un premier niveau pour voir la maison se construire.",
+  "houseLabel": "{levels, plural, =1{Maison en 3D, 1 niveau} other{Maison en 3D, {levels} niveaux}}",
+  "@@houseLabel": {
+    "placeholders": {
+      "levels": {
+        "type": "int"
+      }
+    }
+  },
   "imperial": "Pieds et pouces",
   "importFailed": "Fichier refusé : ce n’est pas une sauvegarde Allure valide. Rien n’a été modifié.",
   "importProject": "Restaurer",
@@ -230,7 +263,9 @@
   "kitNotice": "Disposition de départ, à adapter. Aucune conformité n’est garantie.",
   "language": "Langue",
   "length": "Longueur",
+  "lessSlope": "Moins de pente",
   "levelName": "Nom du niveau",
+  "levelPlace": "Place dans la maison",
   "licenses": "Licences",
   "loadBearing": "Mur porteur",
   "loadBearingHint": "Indication seulement; à valider selon un plan approuvé.",
@@ -249,6 +284,8 @@
   "moodDay": "Lumière du jour",
   "moodEvening": "Fin de journée",
   "moodNight": "Nuit",
+  "moreSlope": "Plus de pente",
+  "moreSteps": "Plus de marches",
   "netOfGross": "{net} nets sur {gross}",
   "@netOfGross": {
     "placeholders": {
@@ -262,6 +299,7 @@
   },
   "netQuantity": "Quantité nette",
   "newEstimate": "Nouveau calcul",
+  "newLevel": "Nouveau niveau",
   "newPlan": "Nouveau plan",
   "newProject": "Nouveau projet",
   "nextAngle": "Angle suivant : {angle}°",
@@ -282,6 +320,7 @@
   "noPurchases": "La liste d’achat se remplit à partir des calculs du projet.",
   "noResult": "Aucun calcul trouvé.",
   "noRevisions": "Aucune révision enregistrée.",
+  "noRoof": "Aucun",
   "noRooms": "Le plan est vide. Ajoutez une première pièce.",
   "notes": "Notes",
   "objects": "Objets",
@@ -297,6 +336,7 @@
   },
   "openingHint": "Touchez un mur. Vous pourrez ensuite la glisser et l’étirer.",
   "openings": "Ouvertures",
+  "openingsToDeduct": "Ouvertures à déduire",
   "optional": "facultatif",
   "originalColor": "Couleur d’origine",
   "otherObject": "Autre objet",
@@ -309,6 +349,7 @@
       }
     }
   },
+  "overhang": "Débord de toit",
   "packageCount": "Emballages",
   "packageSize": "Format",
   "partitionHint": "Tracez un trait à travers une pièce : il se prolonge jusqu’aux murs.",
@@ -361,6 +402,7 @@
   "purchasesHint": "Les emballages de chaque calcul sont additionnés, sans supposer le partage des restes.",
   "quantity": "Quantité",
   "quickCalc": "Calcul rapide",
+  "rakesLength": "Rives en pente",
   "realFine": "Image fine (plus long)",
   "realLights": "Allumer les lampes",
   "realRefining": "Affinage de l’image réaliste",
@@ -387,6 +429,20 @@
   "revisionBeforeScan": "Avant intégration d’un relevé",
   "revisions": "Révisions",
   "revisionsHint": "État du plan avant chaque séance de modification ou relevé.",
+  "riserHeight": "Hauteur de marche",
+  "risers": "{n, plural, other{{n} contremarches}}",
+  "@@risers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "roof": "Toit",
+  "roofArea": "Toit, surface réelle",
+  "roofColor": "Couleur du toit",
+  "roofCovering": "Couverture",
+  "roofProjected": "Toit, projeté au sol",
   "room": "Pièce",
   "roomName": "Nom de la pièce",
   "roomNumber": "Pièce {n}",
@@ -403,6 +459,9 @@
   "ruleSuperseded": "Remplacée",
   "ruleUnverified": "Non vérifiée",
   "ruleVerified": "Vérifiée",
+  "sameOnAllStoreys": "Même revêtement sur tous les étages",
+  "sameOutline": "Même contour, sans cloisons",
+  "sameRooms": "Mêmes pièces que le niveau voisin",
   "save": "Enregistrer",
   "saved": "Calcul enregistré.",
   "saveToProject": "Enregistrer dans un projet",
@@ -433,10 +492,16 @@
       }
     }
   },
+  "seeHouse": "Voir la maison en 3D",
+  "separatePlan": "Plan à part",
   "settings": "Réglages",
   "shared": "mitoyen",
   "shareFailed": "L’image n’a pas pu être créée.",
   "shareImage": "Partager l’image",
+  "shellNotice": "Épaisseur, pente et débord sont des hypothèses de dessin à confirmer. Charpente, neige, ventilation et étanchéité ne sont pas vérifiées.",
+  "showBelow": "Niveau du dessous",
+  "showGround": "Afficher le terrain",
+  "showRoof": "Afficher le toit",
   "showStuds": "Voir l’ossature",
   "sideNumber": "Côté {n}",
   "@sideNumber": {
@@ -449,10 +514,20 @@
   "sill": "Allège",
   "sizes": "Dimensions",
   "slogan": "Planifier. Calculer. Construire.",
+  "slopeIn12": "Pente : {rise} sur 12",
+  "@@slopeIn12": {
+    "placeholders": {
+      "rise": {
+        "type": "String"
+      }
+    }
+  },
+  "soffitArea": "Soffites",
   "sourceApprovedPlan": "À relever sur un plan validé",
   "sourceHypothesis": "Hypothèse modifiable",
   "sourceManufacturer": "Selon la fiche du fabricant",
   "splitRoom": "Diviser",
+  "stairsNotice": "Géométrie seulement : dimensions, garde-corps et échappée à vérifier selon le code local.",
   "staleResult": "Résultat périmé, recalcul impossible : {reason}",
   "@staleResult": {
     "placeholders": {
@@ -464,6 +539,7 @@
   "staleShort": "Résultat périmé",
   "startDraw": "Dessiner au doigt",
   "startDrawHint": "Glissez pour tracer une pièce à l’échelle.",
+  "startFrom": "Partir de",
   "startKitHint": "Salon, cuisine, salle de bain… déjà meublés.",
   "startPlan": "Commencer le plan",
   "startScanHint": "Ruban, laser ou caméra.",
@@ -471,6 +547,15 @@
   "status": "Statut",
   "statusEstimate": "Estimation",
   "statusNonCertified": "Estimation non certifiée",
+  "storeyAbove": "Étage au-dessus",
+  "storeyNumber": "Étage {n}",
+  "@@storeyNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "structureNotice": "Ossature et assemblages illustratifs, non certifiés : sections, linteaux, clouage et connecteurs selon un plan validé.",
   "structureView": "Structure",
   "studsNotice": "Ossature indicative, non certifiée.",
@@ -487,9 +572,11 @@
   "topView": "Vue de dessus",
   "total": "Total",
   "traverseHint": "Partez d’un coin et longez les murs en gardant la pièce à votre gauche. Pour chaque côté, entrez la longueur puis l’angle du coin suivant : 90° pour un coin rentrant, 270° pour un coin saillant.",
+  "treadRun": "Giron",
   "turn": "Tourner",
   "turnLeft": "Tourner à gauche",
   "turnRight": "Tourner à droite",
+  "turnRoof": "Tourner le toit",
   "undo": "Annuler",
   "unit": "Unité",
   "units": "Unités",
@@ -543,6 +630,7 @@
   },
   "walls": "Murs",
   "waste": "Pertes",
+  "wholeHouse": "Toute la maison",
   "width": "Largeur",
   "window": "Fenêtre"
 }

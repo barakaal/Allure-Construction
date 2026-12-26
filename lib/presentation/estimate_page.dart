@@ -19,7 +19,11 @@ class EstimatePage extends ConsumerStatefulWidget {
     this.estimateId,
     this.calculatorId,
     this.planId,
+    this.manual,
   });
+
+  /// Valeurs déjà relevées, pour un calcul sans plan.
+  final Map<String, Object?>? manual;
   final String projectId;
   final String? estimateId;
 
@@ -47,6 +51,10 @@ class _EstimatePageState extends ConsumerState<EstimatePage> {
                   drawn.firstOrNull)
               ?.id;
       _calculator = widget.calculatorId;
+      if (widget.manual case final m?) {
+        _planId = null;
+        _initial = m;
+      }
       if (_planId != null) _rooms = _roomsOf(b, _planId!);
       return;
     }

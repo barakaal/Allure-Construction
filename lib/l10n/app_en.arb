@@ -4,6 +4,7 @@
   "aboutText": "Quantities are computed on the device, with no account or Internet. Results are estimates: they certify neither structure, compliance, nor survey accuracy.",
   "accept": "Accept",
   "acceptAll": "Accept all",
+  "addLevel": "Add a level",
   "addPrice": "Add price",
   "addRoom": "Add room",
   "addRooms": "{n, plural, =1{Add 1 missing room} other{Add {n} missing rooms}}",
@@ -25,6 +26,7 @@
   "assumptions": "Assumptions",
   "back": "Back",
   "backward": "Backward",
+  "basementBelow": "Basement",
   "beforeTaxes": "Price before taxes",
   "bought": "Bought",
   "budget": "Budget",
@@ -36,6 +38,9 @@
   "cannotUndo": "This cannot be undone.",
   "ceiling": "Ceiling",
   "ceilingHeight": "Ceiling height",
+  "changeLevel": "Change level",
+  "cladding": "Cladding",
+  "claddingColor": "Cladding colour",
   "close": "Close",
   "closeElevation": "Leave front view",
   "closeOutline": "Close outline",
@@ -47,6 +52,7 @@
   "confirmed": "Confirmed",
   "confirmRoom": "Confirm dimensions",
   "conflict": "Conflict: {reason}",
+  "continueAction": "Continue",
   "copyOf": "{name} (copy)",
   "@copyOf": {
     "placeholders": {
@@ -94,7 +100,16 @@
   "drawRoomHint": "Drag from corner to corner. Neighbouring walls are shared automatically.",
   "duplicate": "Duplicate",
   "duplicatePlan": "Duplicate",
+  "eavesLength": "Eaves",
   "edit": "Edit",
+  "editLevel": "Edit {name}",
+  "@@editLevel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "editorHint": "Tap an element to edit it, then drag it or pull its handles. Two fingers pan and zoom the view.",
   "elevation": "Height above floor",
   "elevationLabel": "Front view of a wall in {room}, with its openings and objects",
@@ -105,13 +120,19 @@
       }
     }
   },
+  "emptyLevel": "Blank sheet",
   "enterSizes": "Enter sizes",
+  "envelope": "Surfaces",
+  "envelopeNotice": "Measured on the current model, at finished exterior faces. An estimate created from here keeps these values: redo it if the plan changes.",
   "estimateName": "Calculation name",
   "exportBackup": "Project backup",
   "exportCsv": "Export as CSV",
   "exportPdf": "Export as PDF",
+  "exterior": "Exterior",
+  "fewerSteps": "Fewer steps",
   "fitView": "Fit to screen",
   "flip": "Flip",
+  "floorAbove": "Thickness of the floor above",
   "floorArea": "Floor area",
   "flooring": "Flooring",
   "formula": "Formula",
@@ -121,11 +142,23 @@
   "fromPlan": "Plan: {name}",
   "frontView": "Front view",
   "furnish": "Furnish",
+  "gables": "Gables",
   "genericSizes": "Generic starting sizes, to be replaced by those of the chosen product.",
+  "grossFacade": "Gross façades",
   "grossQuantity": "With waste",
   "groundFloor": "Ground floor",
   "height": "Height",
   "hideWalls": "Hide near walls",
+  "house": "House",
+  "houseEmpty": "Draw a first level to see the house take shape.",
+  "houseLabel": "{levels, plural, =1{3D house, 1 level} other{3D house, {levels} levels}}",
+  "@@houseLabel": {
+    "placeholders": {
+      "levels": {
+        "type": "int"
+      }
+    }
+  },
   "imperial": "Feet and inches",
   "importFailed": "File rejected: not a valid Allure backup. Nothing was changed.",
   "importProject": "Restore",
@@ -136,7 +169,9 @@
   "kitNotice": "Starting layout to adapt. No compliance is guaranteed.",
   "language": "Language",
   "length": "Length",
+  "lessSlope": "Less slope",
   "levelName": "Level name",
+  "levelPlace": "Place in the house",
   "licenses": "Licences",
   "loadBearing": "Load-bearing wall",
   "loadBearingHint": "Note only; validate against an approved plan.",
@@ -155,9 +190,12 @@
   "moodDay": "Daylight",
   "moodEvening": "Evening light",
   "moodNight": "Night",
+  "moreSlope": "More slope",
+  "moreSteps": "More steps",
   "netOfGross": "{net} net of {gross}",
   "netQuantity": "Net quantity",
   "newEstimate": "New calculation",
+  "newLevel": "New level",
   "newPlan": "New plan",
   "newProject": "New project",
   "nextAngle": "Next angle: {angle}°",
@@ -171,6 +209,7 @@
   "noPurchases": "The shopping list is built from the project’s calculations.",
   "noResult": "No calculation found.",
   "noRevisions": "No saved revisions.",
+  "noRoof": "None",
   "noRooms": "The plan is empty. Add a first room.",
   "notes": "Notes",
   "objects": "Objects",
@@ -179,11 +218,13 @@
   "openingCount": "{n, plural, =1{1 opening} other{{n} openings}}",
   "openingHint": "Tap a wall. You can then slide and stretch it.",
   "openings": "Openings",
+  "openingsToDeduct": "Openings to deduct",
   "optional": "optional",
   "originalColor": "Original colour",
   "otherObject": "Other object",
   "outlineHint": "Tap each corner, then the first one to close.",
   "outlinePoints": "{n} corners placed. Tap the first one to close.",
+  "overhang": "Roof overhang",
   "packageCount": "Packages",
   "packageSize": "Package size",
   "partitionHint": "Draw a stroke across a room: it extends to the walls.",
@@ -219,6 +260,7 @@
   "purchasesHint": "Packages from each calculation are added up, without assuming leftovers are shared.",
   "quantity": "Quantity",
   "quickCalc": "Quick calc",
+  "rakesLength": "Rakes",
   "realFine": "Fine image (slower)",
   "realLights": "Turn lamps on",
   "realRefining": "Refining the realistic image",
@@ -238,6 +280,20 @@
   "revisionBeforeScan": "Before merging a survey",
   "revisions": "Revisions",
   "revisionsHint": "Plan state before each editing session or survey.",
+  "riserHeight": "Riser height",
+  "risers": "{n, plural, other{{n} risers}}",
+  "@@risers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "roof": "Roof",
+  "roofArea": "Roof, actual area",
+  "roofColor": "Roof colour",
+  "roofCovering": "Roof covering",
+  "roofProjected": "Roof, plan projection",
   "room": "Room",
   "roomName": "Room name",
   "roomNumber": "Room {n}",
@@ -247,6 +303,9 @@
   "ruleSuperseded": "Superseded",
   "ruleUnverified": "Unverified",
   "ruleVerified": "Verified",
+  "sameOnAllStoreys": "Same cladding on all storeys",
+  "sameOutline": "Same outline, no partitions",
+  "sameRooms": "Same rooms as the adjacent level",
   "save": "Save",
   "saved": "Calculation saved.",
   "saveToProject": "Save to a project",
@@ -270,23 +329,40 @@
   "scanSearching": "Limited tracking: move slowly and light the room",
   "search": "Search calculations",
   "searchObject": "Search {n} objects",
+  "seeHouse": "See the house in 3D",
+  "separatePlan": "Separate plan",
   "settings": "Settings",
   "shared": "shared",
   "shareFailed": "The image could not be created.",
   "shareImage": "Share image",
+  "shellNotice": "Thickness, slope and overhang are drawing assumptions to confirm. Framing, snow, ventilation and waterproofing are not checked.",
+  "showBelow": "Level below",
+  "showGround": "Show ground",
+  "showRoof": "Show roof",
   "showStuds": "Show framing",
   "sideNumber": "Side {n}",
   "sill": "Sill",
   "sizes": "Sizes",
   "slogan": "Plan. Calculate. Build.",
+  "slopeIn12": "Slope: {rise} in 12",
+  "@@slopeIn12": {
+    "placeholders": {
+      "rise": {
+        "type": "String"
+      }
+    }
+  },
+  "soffitArea": "Soffits",
   "sourceApprovedPlan": "From an approved plan",
   "sourceHypothesis": "Editable assumption",
   "sourceManufacturer": "From the manufacturer’s data sheet",
   "splitRoom": "Split",
+  "stairsNotice": "Geometry only: check dimensions, guards and headroom against your local code.",
   "staleResult": "Outdated result, could not recalculate: {reason}",
   "staleShort": "Outdated result",
   "startDraw": "Draw with a finger",
   "startDrawHint": "Drag to sketch a room to scale.",
+  "startFrom": "Start from",
   "startKitHint": "Living room, kitchen, bathroom… already furnished.",
   "startPlan": "Start the plan",
   "startScanHint": "Tape, laser or camera.",
@@ -294,6 +370,15 @@
   "status": "Status",
   "statusEstimate": "Estimate",
   "statusNonCertified": "Uncertified estimate",
+  "storeyAbove": "Storey above",
+  "storeyNumber": "Storey {n}",
+  "@@storeyNumber": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "structureNotice": "Illustrative framing and connections, not certified: sizes, headers, nailing and connectors per an approved plan.",
   "structureView": "Structure",
   "studsNotice": "Indicative framing, not certified.",
@@ -310,9 +395,11 @@
   "topView": "Top view",
   "total": "Total",
   "traverseHint": "Start at a corner and follow the walls, keeping the room on your left. For each side, enter its length and the next corner’s angle: 90° for an inside corner, 270° for an outside corner.",
+  "treadRun": "Tread run",
   "turn": "Rotate",
   "turnLeft": "Turn left",
   "turnRight": "Turn right",
+  "turnRoof": "Turn the roof",
   "undo": "Undo",
   "unit": "Unit",
   "units": "Units",
@@ -328,6 +415,7 @@
   "wallNumber": "Wall {n}",
   "walls": "Walls",
   "waste": "Waste",
+  "wholeHouse": "Whole house",
   "width": "Width",
   "window": "Window"
 }

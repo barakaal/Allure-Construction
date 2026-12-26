@@ -34,9 +34,17 @@ class RealScene {
     final s = RealScene._(closed);
     final low = [0.0, for (final (_, z) in others) z].reduce(math.min);
     s._ground(plan, low);
-    s._level(plan, 0, visible, holes, lights ?? mood != Mood.day);
+    // Le plancher de chaque niveau s'ouvre au-dessus des escaliers du dessous.
+    final pile = [(plan, 0.0), ...others]..sort((a, b) => a.$2.compareTo(b.$2));
+    List<List<(double, double)>> wells(double z) {
+      final under = pile.where((l) => l.$2 < z).lastOrNull;
+      return under == null ? const [] : stairWells(under.$1);
+    }
+
+    final on = lights ?? mood != Mood.day;
+    s._level(plan, 0, visible, holes.isEmpty ? wells(0) : holes, on);
     for (final (p, z) in others) {
-      s._level(p, z, null, const [], lights ?? mood != Mood.day);
+      s._level(p, z, null, wells(z), on);
     }
     for (final (faces, z) in extra) {
       for (final f in faces) {
@@ -60,7 +68,7 @@ class RealScene {
       );
 
   void _ground(Plan plan, double z) {
-    const r = 90.0;
+    const r = 1500.0;
     final m = _mat(Matter.grass, 0xFF5E7F45);
     const up = V3(0, 0, 1);
     final c = [

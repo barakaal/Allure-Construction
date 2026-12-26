@@ -1363,6 +1363,7 @@ Uint8List develop(
   final grey = (tint[0] + tint[1] + tint[2]) / 3;
   // Correction partielle de la dominante, comme un appareil photo.
   final white = [for (final t in tint) math.pow(grey / t, .6).toDouble()];
+  final bright = <double>[];
   for (var i = 0; i < n; i++) {
     final i3 = i * 3;
     if (z[i] <= 100) {
@@ -1376,13 +1377,18 @@ Uint8List develop(
       l += a[i3 + c] * const [.2126, .7152, .0722][c];
     }
     log += math.log(l.clamp(.0004, 3) + .0002);
+    if (i % 7 == 0) bright.add(l);
   }
   final most = switch (mood) {
     Mood.day => 60.0,
     Mood.evening => 40.0,
     Mood.night => 9.0,
   };
-  final k = exposure * (.21 / math.exp(log / math.max(1, n))).clamp(.25, most);
+  // Une façade au soleil ne doit pas brûler parce que l'herbe est sombre.
+  bright.sort();
+  final peak = bright[(bright.length * .92).toInt()] + 1e-6;
+  var k = exposure * (.21 / math.exp(log / math.max(1, n))).clamp(.25, most);
+  k = math.min(k, math.max(k * .45, 1.0 / peak));
   double tone(double x) =>
       ((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14)).clamp(0.0, 1.0);
   // Moitié par canal, moitié sur la luminance : contraste sans sursaturer.

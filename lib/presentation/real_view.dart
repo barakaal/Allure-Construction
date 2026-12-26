@@ -177,6 +177,42 @@ class _RealLayerState extends State<RealLayer> {
   );
 }
 
+/// Choix entre la vue dessinée et l'image réaliste.
+class RealSwitch extends StatelessWidget {
+  const RealSwitch({super.key, required this.real, required this.onChanged});
+  final bool real;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ToolSurface(
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: false, label: Text(l.drawnView)),
+                ButtonSegment(
+                  value: true,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: Text(l.realView),
+                ),
+              ],
+              selected: {real},
+              onSelectionChanged: (v) => onChanged(v.single),
+            ),
+          ),
+        ),
+        if (real) ...[const SizedBox(height: 6), const RealBar()],
+      ],
+    );
+  }
+}
+
 /// Ambiance, lampes et finesse du mode réel.
 class RealBar extends StatelessWidget {
   const RealBar({super.key});
