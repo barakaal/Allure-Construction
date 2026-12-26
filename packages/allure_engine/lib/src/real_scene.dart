@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:rational/rational.dart';
 
 import 'items.dart';
+import 'leaves.dart';
 import 'mesh.dart';
 import 'placement.dart';
 import 'plan.dart';
@@ -25,6 +26,7 @@ class RealScene {
 
   RealScene._(this.closed);
   final bool closed;
+  Map<String, double> _open = const {};
   final _soup = Soup();
   final _known = <(Matter, int, double, int), int>{};
   final _lamps = <Lamp>[], _portals = <Portal>[];
@@ -34,6 +36,10 @@ class RealScene {
 
   /// [closed] : plafonds posés, lumière par les fenêtres. Sinon la scène est
   /// ouverte au ciel; chaque vue peut escamoter des murs ([Tracer]).
+  ///
+  /// [open] : portes et fenêtres ouvertes, par [leafRef]. En scène close,
+  /// chaque vantail garde un nom ([leafName]) : la puce graphique le déplace
+  /// sans rien reconstruire.
   static TraceScene of(
     Plan plan, {
     bool closed = true,
@@ -43,8 +49,9 @@ class RealScene {
     Mood mood = Mood.day,
     bool? lights,
     double? grade,
+    Map<String, double> open = const {},
   }) {
-    final s = RealScene._(closed);
+    final s = RealScene._(closed).._open = open;
     // Le plancher de chaque niveau s'ouvre au-dessus des escaliers du dessous.
     final pile = [(plan, 0.0), ...others]..sort((a, b) => a.$2.compareTo(b.$2));
     final low = grade ?? pile.first.$2;
@@ -237,10 +244,16 @@ class RealScene {
     }
     for (final w in plan.walls.values) {
       for (final f in wallSkin(plan, w)) {
+        final ref = f.leaf == null ? '' : leafRef(dz, f.ref!);
+        final t = _open[ref];
         _soup
-          ..attach(cut ? f.host : null)
+          ..attach(
+            closed && f.leaf != null
+                ? leafName(ref, f.leaf!)
+                : (cut ? f.host : null),
+          )
           ..shell = f.kind == FaceKind.wall || f.kind == FaceKind.wallEdge;
-        _face(f, dz);
+        _face(t == null ? f : swung(plan, [f], {f.ref!: t}).single, dz);
       }
     }
     for (final i in plan.items.values) {

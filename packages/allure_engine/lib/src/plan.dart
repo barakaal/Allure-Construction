@@ -636,20 +636,25 @@ class Plan {
     );
   }
 
-  /// Divise une pièce par une cloison droite entre deux points de son contour.
+  /// Divise une pièce par une cloison entre deux points de son contour; [via] :
+  /// coins de la cloison, à l'intérieur de la pièce.
   Plan splitRoom(
     String roomId,
     Pt from,
     Pt to, {
+    List<Pt> via = const [],
     required String newName,
     required Quantity thickness,
   }) {
-    final poly = axisPolygon(_room(roomId));
-    final mid = (from + to) * rat('1/2');
-    if (from == to ||
+    final poly = axisPolygon(_room(roomId)), path = [from, ...via, to];
+    if (path.toSet().length < path.length ||
         locate(from, poly) != Side.boundary ||
         locate(to, poly) != Side.boundary ||
-        locate(mid, poly) != Side.inside) {
+        via.any((p) => locate(p, poly) != Side.inside) ||
+        [
+          for (var i = 0; i + 1 < path.length; i++)
+            (path[i] + path[i + 1]) * rat('1/2'),
+        ].any((m) => locate(m, poly) != Side.inside)) {
       throw planError(
         'invalid_partition',
         'La cloison doit relier deux murs à travers la pièce.',
@@ -657,24 +662,30 @@ class Plan {
       );
     }
     return _edit((d) {
-      final a = d.nodeAt(from), b = d.nodeAt(to);
+      final at = [for (final p in path) d.nodeAt(p)];
       final r = d.rooms[roomId]!;
-      if (d.connect(a, b, thickness.si, r.ceilingHeight).length != 2) {
-        throw planError(
-          'invalid_partition',
-          'La cloison touche un autre mur.',
-          'The partition touches another wall.',
-        );
+      for (var i = 0; i + 1 < at.length; i++) {
+        if (d.connect(at[i], at[i + 1], thickness.si, r.ceilingHeight).length !=
+            2) {
+          throw planError(
+            'invalid_partition',
+            'La cloison touche un autre mur.',
+            'The partition touches another wall.',
+          );
+        }
       }
-      final ids = r.nodeIds, ia = ids.indexOf(a);
+      final ids = r.nodeIds, ia = ids.indexOf(at.first);
       final turned = [...ids.skip(ia), ...ids.take(ia)];
-      final ib = turned.indexOf(b);
-      d.rooms[roomId] = r.copyWith(nodeIds: turned.sublist(0, ib + 1));
+      final ib = turned.indexOf(at.last);
+      final bends = at.sublist(1, at.length - 1);
+      d.rooms[roomId] = r.copyWith(
+        nodeIds: [...turned.sublist(0, ib + 1), ...bends.reversed],
+      );
       final id = d.id('r');
       d.rooms[id] = Room(
         id: id,
         name: newName,
-        nodeIds: List.unmodifiable([...turned.sublist(ib), a]),
+        nodeIds: List.unmodifiable([...turned.sublist(ib), at.first, ...bends]),
         ceilingHeight: r.ceilingHeight,
         status: r.status,
         provenance: r.provenance,

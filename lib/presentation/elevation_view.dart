@@ -125,6 +125,7 @@ class _ElevationViewState extends ConsumerState<ElevationView> {
     HandleKind.itemBack ||
     HandleKind.itemTurn ||
     HandleKind.side ||
+    HandleKind.extend ||
     HandleKind.node => false,
     _ => true,
   };

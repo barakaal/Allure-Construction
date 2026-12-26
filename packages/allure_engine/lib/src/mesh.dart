@@ -6,6 +6,7 @@ import 'package:rational/rational.dart';
 import 'framing.dart';
 import 'geometry.dart';
 import 'items.dart';
+import 'leaves.dart';
 import 'numeric.dart';
 import 'placement.dart';
 import 'plan.dart';
@@ -38,6 +39,7 @@ class Face3 {
     this.color,
     this.host,
     this.finish,
+    this.leaf,
   });
   final FaceKind kind;
   final List<V3> points;
@@ -56,9 +58,24 @@ class Face3 {
   /// Matière dessinée sur la face, pour les surfaces extérieures.
   final SurfaceFinish? finish;
 
+  /// Rang du vantail mobile dont la face fait partie (voir leaves.dart).
+  final int? leaf;
+
   Face3 withPoints(List<V3> p) => Face3(
     kind,
     p,
+    ref: ref,
+    member: member,
+    color: color,
+    host: host,
+    finish: finish,
+    leaf: leaf,
+  );
+
+  /// La même face, qui ne fait plus partie d'un vantail mobile.
+  Face3 get fixed => Face3(
+    kind,
+    points,
     ref: ref,
     member: member,
     color: color,
@@ -116,6 +133,7 @@ class LineFrame {
     String? host,
     SurfaceFinish? rightFinish,
     SurfaceFinish? leftFinish,
+    int? leaf,
   }) sync* {
     if (s1 - s0 < 1e-6 || z1 - z0 < 1e-6 || d1 - d0 < 1e-6) return;
     V3 c(int i) =>
@@ -129,6 +147,7 @@ class LineFrame {
           color: color,
           host: host,
           finish: finish,
+          leaf: leaf,
         );
     yield f(kind, right, [0, 1, 5, 4], rightFinish);
     yield f(kind, left, [3, 2, 6, 7], leftFinish);
@@ -510,6 +529,8 @@ Iterable<Face3> _opening(
   double z0,
   double z1,
 ) sync* {
+  // Vantail en cours de dessin; `null` pour ce qui ne bouge pas.
+  int? moving;
   Iterable<Face3> box(
     double s0,
     double s1,
@@ -533,6 +554,7 @@ Iterable<Face3> _opening(
     edge: color,
     ref: o.id,
     host: wall,
+    leaf: moving,
   );
   final style = styleOf(o).id;
   final window = o.kind == OpeningKind.window;
@@ -594,29 +616,38 @@ Iterable<Face3> _opening(
     }
   }
 
+  // Le numéro du vantail est lu au moment où chaque face est produite.
   switch (style) {
     case 'casement':
-      if (w > .75) {
+      moving = 0;
+      if (leafCount(o) == 2) {
         yield* pane(a, m, 0, z0, z1, _trim);
+        moving = 1;
         yield* pane(m, b, 0, z0, z1, _trim);
       } else {
         yield* pane(a, b, 0, z0, z1, _trim);
       }
     case 'sliding':
-      yield* pane(a, m + .025, .025, z0, z1, _trim);
       yield* pane(m - .025, b, -.025, z0, z1, _trim);
+      moving = 0;
+      yield* pane(a, m + .025, .025, z0, z1, _trim);
     case 'hung':
       final z = (z0 + z1) / 2;
       yield* pane(a, b, .025, z - .025, z1, _trim);
+      moving = 0;
       yield* pane(a, b, -.025, z0, z + .025, _trim);
     case 'patio':
-      yield* pane(a, m + .035, .025, z0, z1, _metal, .07);
       yield* pane(m - .035, b, -.025, z0, z1, _metal, .07);
+      moving = 0;
+      yield* pane(a, m + .035, .025, z0, z1, _metal, .07);
     case 'double':
+      moving = 0;
       yield* leaf(a, m, _doorColor, m - .08);
+      moving = 1;
       yield* leaf(m, b, _doorColor, m + .08);
     case 'bifold':
       for (var i = 0; i < 4; i++) {
+        moving = i;
         yield* leaf(
           a + w * i / 4 + .003,
           a + w * (i + 1) / 4 - .003,
@@ -626,6 +657,7 @@ Iterable<Face3> _opening(
       }
     case 'garage':
       for (var i = 0; i < 4; i++) {
+        moving = i;
         yield* box(
           a,
           b,
@@ -637,9 +669,11 @@ Iterable<Face3> _opening(
         );
       }
     case 'swing' || 'entry' || 'pocket':
+      moving = 0;
       final handle = o.hingeAtEnd ? a + .08 : b - .08;
       yield* leaf(a, b, style == 'entry' ? _entryColor : _doorColor, handle);
     default:
+      if (leafCount(o) > 0) moving = 0;
       yield* pane(a, b, 0, z0, z1, _trim);
   }
 }

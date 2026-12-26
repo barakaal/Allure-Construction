@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/plan_editor.dart';
 import '../application/plan_tools.dart';
 import '../application/real_render.dart';
+import 'doors.dart';
 import 'format.dart';
 import 'plan_canvas.dart';
 import 'plan_painter.dart';
@@ -48,7 +49,7 @@ class Plan3dView extends ConsumerStatefulWidget {
 }
 
 class _Plan3dViewState extends ConsumerState<Plan3dView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   Camera3? _camera;
   Camera3? _orbit;
   Scene3? _finish, _framing;
@@ -121,12 +122,21 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   );
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _doors.still = MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
   void didUpdateWidget(Plan3dView old) {
     super.didUpdateWidget(old);
     if (old.holes != widget.holes) _finish = _framing = null;
     if (old.structure != widget.structure) {
       _part = null;
-      if (widget.structure && _camera!.walking) _camera = _orbit;
+      if (widget.structure && _camera!.walking) {
+        _camera = _orbit;
+        _doors.closeAll();
+      }
     }
   }
 
@@ -137,6 +147,16 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
     duration: const Duration(milliseconds: 420),
   )..addListener(_fly);
   late Camera3 _from, _to;
+
+  /// Portes et fenêtres ouvertes en visitant.
+  late final _doors = DoorSwing(this)..addListener(() => setState(() {}));
+
+  /// Un pas de visite; la porte devant soi s'ouvre.
+  void _stepBy(double metres) => setState(() {
+    final from = _camera!, to = walkStep(editor.plan, from, metres);
+    _camera = to;
+    _doors.walked(editor.plan, 0, from.target, to.target);
+  });
 
   void _fly() => setState(
     () => _camera = Camera3.lerp(
@@ -165,6 +185,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   @override
   void dispose() {
     _flight.dispose();
+    _doors.dispose();
     super.dispose();
   }
 
@@ -181,7 +202,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
 
   void _tap(Offset at) {
     final ray = _camera!.ray(at, _size);
-    final hit = _scene.pick(_eye, ray, _visible);
+    final hit = _scene.pick(_eye, ray, _visible, null, _doors.level(0));
     if (widget.structure) {
       setState(() => _part = hit?.$1.ref);
       return;
@@ -197,6 +218,13 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
     }
     // Les petites poignées sont devant tout : elles l'emportent.
     final id = hit?.$1.ref, plan = editor.plan;
+    if (_camera!.walking) {
+      final o = plan.openings[id];
+      if (o != null && leafCount(o) > 0) {
+        _doors.toggle(DoorAt(plan, o));
+        return;
+      }
+    }
     if (plan.items.containsKey(id)) {
       editor.select(Selection(item: id));
     } else if (plan.openings.containsKey(id)) {
@@ -335,8 +363,12 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
       holes: widget.holes,
       mood: realSettings.mood,
       lights: realSettings.lights,
+      open: inside ? _doors.open : const {},
     );
-    return _subject != null && _subject!.same(next) && _subject!.sees(next)
+    return _subject != null &&
+            _subject!.same(next) &&
+            _subject!.sees(next) &&
+            identical(_subject!.open, next.open)
         ? _subject!
         : _subject = next;
   }
@@ -394,6 +426,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
   }
 
   void _walk() => setState(() {
+    _doors.closeAll();
     if (_camera!.walking) {
       _camera = _orbit;
       return;
@@ -441,13 +474,32 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3;
+    List<Offset> flat(Iterable<Pt> pts) => [
+      for (final q in pts) ?at(V3(q.x.toDouble(), q.y.toDouble(), 0)),
+    ];
+    if (editor.plan.walls[editor.anchor] case final w?) {
+      final p = flat([editor.plan.start(w), editor.plan.end(w)]);
+      if (p.length == 2) {
+        canvas.drawLine(
+          p[0],
+          p[1],
+          Paint()
+            ..color = colors.accent
+            ..strokeWidth = 8,
+        );
+      }
+    }
+    if (editor.ink.length > 1) {
+      canvas.drawPath(
+        Path()..addPolygon(flat(editor.ink), false),
+        inkPaint(colors),
+      );
+    }
     for (final (pts, closed) in [
       (editor.draft, editor.draft.length > 2),
       (editor.points, false),
     ]) {
-      final p = [
-        for (final q in pts) ?at(V3(q.x.toDouble(), q.y.toDouble(), 0)),
-      ];
+      final p = flat(pts);
       if (p.length > 1) canvas.drawPath(Path()..addPolygon(p, closed), line);
       if (!closed) {
         for (final q in p) {
@@ -528,6 +580,9 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
                               dark: theme.brightness == Brightness.dark,
                               cut: _cut && !widget.structure,
                               kinds: _kinds,
+                              open: _camera!.walking
+                                  ? _doors.level(0)
+                                  : const {},
                               overlay: _real ? null : overlay,
                             ),
                           ),
@@ -568,14 +623,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
               Positioned(
                 left: 12,
                 bottom: widget.padding.bottom + 12,
-                child: WalkPad(
-                  onStep: (m) => setState(
-                    () => _camera = walkStep(editor.plan, _camera!, m),
-                  ),
-                  onTurn: (a) => setState(
-                    () => _camera = _camera!.copyWith(yaw: _camera!.yaw + a),
-                  ),
-                ),
+                child: _walkTools(),
               ),
             if (widget.structure)
               Positioned(
@@ -613,6 +661,24 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
           ],
         );
       },
+    );
+  }
+
+  Widget _walkTools() {
+    final door = doorInSight(editor.plan, _camera!);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        if (door != null) DoorButton(swing: _doors, door: door),
+        WalkPad(
+          onStep: _stepBy,
+          onTurn: (a) => setState(
+            () => _camera = _camera!.copyWith(yaw: _camera!.yaw + a),
+          ),
+        ),
+      ],
     );
   }
 

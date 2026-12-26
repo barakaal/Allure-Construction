@@ -4,6 +4,7 @@ uniform View {
   mat4 clip;      // monde -> écran
   mat4 shade;     // monde -> carte d'ombre
   vec4 eye;       // œil (xyz), fondu de l'ancienne à la nouvelle lumière
+  mat4 pose;      // place d'un vantail ouvert, sinon l'identité
 } view;
 
 in vec3 position;
@@ -23,16 +24,17 @@ centroid out vec3 v_shade;
 out vec4 v_clip;
 
 void main() {
-  gl_Position = view.clip * vec4(position, 1.0);
+  vec4 at = view.pose * vec4(position, 1.0);
+  gl_Position = view.clip * at;
   v_clip = gl_Position;
-  v_at = position;
+  v_at = at.xyz;
   float hi = floor(fold / 4096.0);
   vec2 f = vec2(fold - hi * 4096.0, hi) / 2047.0 - 1.0;
   vec3 n = vec3(f, 1.0 - abs(f.x) - abs(f.y));
   if (n.z < 0.0) {
     n.xy = (1.0 - abs(n.yx)) * vec2(n.x < 0.0 ? -1.0 : 1.0, n.y < 0.0 ? -1.0 : 1.0);
   }
-  v_normal = normalize(n);
+  v_normal = normalize(mat3(view.pose) * n);
   v_uv = uv;
   float b = floor(matter.x / 65536.0);
   float g = floor((matter.x - b * 65536.0) / 256.0);
@@ -41,5 +43,5 @@ void main() {
   float seed = floor(matter.y / 32.0);
   v_kind = vec3(matter.y - seed * 32.0, seed, matter.z);
   v_light = mix(before, after, view.eye.w);
-  v_shade = (view.shade * vec4(position, 1.0)).xyz;
+  v_shade = (view.shade * at).xyz;
 }

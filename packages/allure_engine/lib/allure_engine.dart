@@ -15,10 +15,12 @@ export 'src/estimate.dart';
 export 'src/framing.dart';
 export 'src/framing_estimate.dart'
     show framingCommonParams, framingSections, studThickness;
+export 'src/freehand.dart';
 export 'src/geometry.dart';
 export 'src/furnish.dart';
 export 'src/history.dart';
 export 'src/items.dart';
+export 'src/leaves.dart';
 export 'src/light_cache.dart';
 export 'src/light_map.dart';
 export 'src/materials.dart';

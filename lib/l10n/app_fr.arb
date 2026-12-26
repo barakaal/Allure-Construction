@@ -77,8 +77,10 @@
   "cladding": "Revêtement extérieur",
   "claddingColor": "Couleur du revêtement",
   "close": "Fermer",
+  "closeDoor": "Fermer la porte",
   "closeElevation": "Quitter la vue de face",
   "closeOutline": "Fermer le contour",
+  "closeWindow": "Fermer la fenêtre",
   "closure": "Erreur de fermeture : {value}",
   "@closure": {
     "placeholders": {
@@ -173,6 +175,8 @@
   "dragRoomHint": "glissez-la ou tirez ses murs",
   "dragWallHint": "glissez le mur ou ses coins",
   "drawnView": "Dessin",
+  "drawOnWallHint": "Glissez à partir du mur choisi : la pièce s’y accole.",
+  "drawRoomHere": "Dessiner une pièce ici",
   "drawRoomHint": "Glissez d’un coin à l’autre. Les murs voisins sont partagés automatiquement.",
   "duplicate": "Dupliquer",
   "duplicatePlan": "Dupliquer",
@@ -200,6 +204,7 @@
   "enterSizes": "Saisir les dimensions",
   "envelope": "Surfaces",
   "envelopeNotice": "Mesures du modèle actuel, aux faces extérieures finies. Une estimation créée d’ici garde ces valeurs : refaites-la si le plan change.",
+  "eraseStroke": "Effacer le trait",
   "estimateName": "Nom du calcul",
   "exportBackup": "Sauvegarde du projet",
   "exportCsv": "Exporter en CSV",
@@ -224,6 +229,8 @@
     }
   },
   "forward": "Avancer",
+  "freehandHint": "Dessinez au doigt : une boucle fait une pièce, un trait dans une pièce fait un mur.",
+  "freehandMore": "Continuez au bout du mur jusqu’à fermer la pièce.",
   "fromDimensions": "Depuis les dimensions",
   "fromPlan": "Plan : {name}",
   "@fromPlan": {
@@ -376,6 +383,7 @@
     }
   },
   "onlinePricesUse": "Combler les prix manquants par ces prix",
+  "openDoor": "Ouvrir la porte",
   "openingCount": "{n, plural, =1{1 ouverture} other{{n} ouvertures}}",
   "@openingCount": {
     "placeholders": {
@@ -388,6 +396,7 @@
   "openings": "Ouvertures",
   "openingsToDeduct": "Ouvertures à déduire",
   "openPage": "Voir la page du détaillant",
+  "openWindow": "Ouvrir la fenêtre",
   "optional": "facultatif",
   "originalColor": "Couleur d’origine",
   "otherEstimates": "Calculs enregistrés",
@@ -458,6 +467,7 @@
   "projects": "Projets",
   "proposedChanges": "Différences proposées",
   "proposedChangesHint": "Rien n’est modifié sans votre accord. Décidez de chaque changement; le plan actuel sera archivé.",
+  "pullRoomHint": "tirez le + pour ajouter une pièce",
   "purchased": "À acheter",
   "purchases": "Achats",
   "purchasesHint": "Les emballages de chaque calcul sont additionnés, sans supposer le partage des restes.",
@@ -604,6 +614,8 @@
   "splitRoom": "Diviser",
   "stacked": "Superposés",
   "stackedHint": "Chaque étage a sa couleur; les escaliers doivent tomber l’un sur l’autre.",
+  "startFreehand": "Dessiner à main levée",
+  "startFreehandHint": "Vos traits deviennent des murs droits, à l’échelle.",
   "structural": "Structurel",
   "structuralStairs": "Intégrer à la structure",
   "structuralStairsHint": "Limons, marches et palier dans la vue Structure et les matériaux",
@@ -625,7 +637,7 @@
     }
   },
   "staleShort": "Résultat périmé",
-  "startDraw": "Dessiner au doigt",
+  "startDraw": "Tracer un rectangle",
   "startDrawHint": "Glissez pour tracer une pièce à l’échelle.",
   "startFrom": "Partir de",
   "startKitHint": "Salon, cuisine, salle de bain… déjà meublés.",
@@ -654,6 +666,7 @@
   "taxesNotice": "Taux proposés à vérifier; modifiez-les au besoin.",
   "taxesRegionNotice": "Taux proposés pour la région choisie, d’après l’Agence du revenu du Canada. À vérifier.",
   "thickness": "Épaisseur",
+  "toolFreehand": "Main levée",
   "toolOutline": "Contour",
   "toolPartition": "Cloison",
   "toolRoom": "Pièce",

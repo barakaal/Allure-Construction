@@ -226,6 +226,8 @@ class RealStage {
   double _mean = 1;
   static gpu.Texture? _noRoom;
   Set<String>? _shaded;
+  Map<String, Pose> _shadedPoses = const {};
+  bool _swinging = false;
   final _targets = <(int, int), _Targets>{};
   static const _shadeSize = 2048;
 
@@ -388,6 +390,8 @@ class RealStage {
     );
   }
 
+  static final _still = Pose.slide(const V3(0, 0, 0));
+
   static V3 _unit(V3 v) => v * (1 / math.max(1e-12, v.length));
 
   /// Vrai si la boîte (lo, hi) touche le champ de la projection [m].
@@ -415,6 +419,7 @@ class RealStage {
     final out = <(int, int)>[];
     for (final r in _scene!.ranges) {
       if (r.glass != glass || hidden.contains(r.host)) continue;
+      if (_poses.isNotEmpty && _poses.containsKey(r.host)) continue;
       if (clip != null && !_inView(clip, r.low, r.high)) continue;
       if (out.isNotEmpty && out.last.$1 + out.last.$2 == r.first) {
         out.last = (out.last.$1, out.last.$2 + r.count);
@@ -423,6 +428,20 @@ class RealStage {
       }
     }
     return out;
+  }
+
+  /// Vantaux ouverts, chacun avec sa place.
+  Map<String, Pose> _poses = const {};
+
+  void _drawLeaves(gpu.RenderPass pass, bool glass, void Function(Pose) place) {
+    if (_poses.isEmpty) return;
+    for (final r in _scene!.ranges) {
+      if (r.glass != glass) continue;
+      final p = _poses[r.host];
+      if (p == null) continue;
+      place(p);
+      _draw(pass, [(r.first, r.count)]);
+    }
   }
 
   void _draw(gpu.RenderPass pass, List<(int, int)> runs) {
@@ -459,6 +478,15 @@ class RealStage {
     return best;
   }
 
+  /// Réglages d'une passe dont l'image sert longtemps (ombres, reflets) : pas
+  /// dans [_host], réécrit quatre images plus tard même si la puce est en
+  /// retard, ce qui fausserait l'image jusqu'au prochain changement.
+  static gpu.BufferView _keep(ByteData d) => gpu.BufferView(
+    gpu.gpuContext.createDeviceBufferWithCopy(d),
+    offsetInBytes: 0,
+    lengthInBytes: d.lengthInBytes,
+  );
+
   /// Refait la sonde : les six faces, puis chaque niveau plus flou.
   void _probe(void Function(gpu.RenderPass, (V3, V3, V3)) draw) {
     final c = gpu.gpuContext, room = _room ??= _Room();
@@ -492,7 +520,7 @@ class RealStage {
           ..bindVertexBuffer(_gpu._screen)
           ..bindUniform(
             _gpu._blur.fragmentShader.getUniformSlot('Side'),
-            _host.emplace(
+            _keep(
               ByteData.sublistView(
                 Float32List.fromList([
                   a.x, a.y, a.z, 0, //
@@ -521,7 +549,8 @@ class RealStage {
   }
 
   /// Dessine la vue. [pace] : part du chemin que l'exposition parcourt;
-  /// [level] : hauteur du plancher qui reflète.
+  /// [level] : hauteur du plancher qui reflète; [poses] : vantaux ouverts, la
+  /// même instance tant que rien ne bouge.
   ui.Image? render(
     TraceView v,
     int width,
@@ -529,9 +558,11 @@ class RealStage {
     Set<String> hidden = const {},
     double pace = 1,
     double level = 0,
+    Map<String, Pose> poses = const {},
   }) {
     final s = _scene;
     if (s == null || width < 1 || height < 1) return null;
+    _poses = poses;
     final c = gpu.gpuContext;
     if (_targets.length > 1 && !_targets.containsKey((width, height))) {
       _targets.clear();
@@ -568,11 +599,12 @@ class RealStage {
     // Une sonde n'est possible que si la puce dessine dans les niveaux flous.
     final probed = c.doesSupportFramebufferRenderMipmap;
 
-    ByteData view(Float32List clip) => ByteData.sublistView(
-      Float32List(36)
+    ByteData view(Float32List clip, [Pose? pose]) => ByteData.sublistView(
+      Float32List(52)
         ..setAll(0, clip)
         ..setAll(16, shade)
-        ..setAll(32, [v.eye.x, v.eye.y, v.eye.z, mix.clamp(0, 1)]),
+        ..setAll(32, [v.eye.x, v.eye.y, v.eye.z, mix.clamp(0, 1)])
+        ..setAll(36, (pose ?? _still).matrix),
     );
 
     /// [side] : face de la sonde de reflets, au lieu de la vue.
@@ -615,7 +647,13 @@ class RealStage {
       format: c.defaultDepthStencilFormat,
       enableShaderReadUsage: false,
     );
-    if (power > 0 && !setEquals(_shaded, hidden) || _shaded == null) {
+    final moved = !identical(_shadedPoses, poses);
+    // Une porte vient de s'arrêter : les reflets de la pièce ont changé.
+    if (!moved && _swinging) _stale = true;
+    _swinging = moved;
+    _shadedPoses = poses;
+    if (power > 0 && (moved || !setEquals(_shaded, hidden)) ||
+        _shaded == null) {
       // Un tampon par passe : deux passes dans le même font planter certains
       // pilotes (vérifié avec SwiftShader).
       final cmd = c.createCommandBuffer();
@@ -635,9 +673,19 @@ class RealStage {
         ..bindVertexBuffer(_vertices!)
         ..bindUniform(
           _gpu._shade.vertexShader.getUniformSlot('View'),
-          _host.emplace(view(clip)),
+          _keep(view(clip)),
         );
-      if (power > 0) _draw(pass, solid);
+      if (power > 0) {
+        _draw(pass, solid);
+        _drawLeaves(
+          pass,
+          false,
+          (p) => pass.bindUniform(
+            _gpu._shade.vertexShader.getUniformSlot('View'),
+            _keep(view(clip, p)),
+          ),
+        );
+      }
       cmd.submit();
       _shaded = {...hidden};
     }
@@ -677,7 +725,9 @@ class RealStage {
 
     void scene(gpu.RenderPass pass, bool mirror, [(V3, V3, V3)? side]) {
       final vs = _gpu._scene.vertexShader, fs = _gpu._scene.fragmentShader;
-      final lights = _host.emplace(light(mirror, side));
+      gpu.BufferView put(ByteData d) =>
+          side == null ? _host.emplace(d) : _keep(d);
+      final lights = put(light(mirror, side));
       final lens2 = side == null
           ? clip
           : _matrix(side.$1, side.$2, side.$3, heart, const [
@@ -704,7 +754,7 @@ class RealStage {
         ..bindVertexBuffer(_vertices!)
         ..bindVertexBuffer(_before!, slot: 1)
         ..bindVertexBuffer(_after!, slot: 2)
-        ..bindUniform(vs.getUniformSlot('View'), _host.emplace(view(eye)))
+        ..bindUniform(vs.getUniformSlot('View'), put(view(eye)))
         ..bindUniform(fs.getUniformSlot('Light'), lights)
         ..bindTexture(fs.getUniformSlot('shade_map'), map)
         ..bindTexture(
@@ -714,6 +764,9 @@ class RealStage {
         );
       maps(pass, side == null && probed ? _room!.all : blank);
       _draw(pass, _runs(hidden, false, eye));
+      void place(Pose p) =>
+          pass.bindUniform(vs.getUniformSlot('View'), put(view(eye, p)));
+      _drawLeaves(pass, false, place);
       pass
         ..clearBindings()
         ..bindPipeline(_gpu._sky)
@@ -723,7 +776,7 @@ class RealStage {
         ..bindUniform(_gpu._sky.fragmentShader.getUniformSlot('Light'), lights)
         ..draw(3);
       final glass = _runs(hidden, true, eye);
-      if (mirror || side != null || glass.isEmpty) return;
+      if (mirror || side != null || (glass.isEmpty && _poses.isEmpty)) return;
       pass
         ..clearBindings()
         ..bindPipeline(_gpu._scene)
@@ -732,12 +785,13 @@ class RealStage {
         ..bindVertexBuffer(_vertices!)
         ..bindVertexBuffer(_before!, slot: 1)
         ..bindVertexBuffer(_after!, slot: 2)
-        ..bindUniform(vs.getUniformSlot('View'), _host.emplace(view(clip)))
+        ..bindUniform(vs.getUniformSlot('View'), put(view(clip)))
         ..bindUniform(fs.getUniformSlot('Light'), lights)
         ..bindTexture(fs.getUniformSlot('shade_map'), map)
         ..bindTexture(fs.getUniformSlot('floor_map'), t.echo);
       maps(pass, probed ? _room!.all : blank);
       _draw(pass, glass);
+      _drawLeaves(pass, true, place);
     }
 
     // Reflets : refaits quand on change de pièce ou que la lumière s'affine.

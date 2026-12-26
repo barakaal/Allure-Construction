@@ -166,7 +166,17 @@ class _GpuLayerState extends State<_GpuLayer>
     );
   }
 
-  void _order() => _job = _bake?.bake(widget.subject) ?? -1;
+  /// La lumière se calcule portes fermées; les ouvrir ne la refait pas.
+  void _order() => _job = _bake?.bake(widget.subject.swung(const {})) ?? -1;
+
+  Map<String, double> _open = const {};
+  Map<String, Pose> _poses = const {};
+  Map<String, Pose> get poses {
+    final s = widget.subject;
+    if (identical(s.open, _open)) return _poses;
+    _open = s.open;
+    return _poses = s.poses;
+  }
 
   void _receive(BakedLight l) {
     if (l.job != _job) return;
@@ -297,6 +307,7 @@ class _GpuPainter extends CustomPainter {
       hidden: hidden,
       pace: .12,
       level: state.widget.level,
+      poses: state.poses,
     );
     if (image == null) return;
     canvas.drawImageRect(
@@ -359,6 +370,7 @@ class _TraceLayerState extends State<_TraceLayer> {
     if (old.camera != widget.camera ||
         old.size != widget.size ||
         !old.subject.sees(widget.subject) ||
+        !identical(old.subject.open, widget.subject.open) ||
         !old.subject.same(widget.subject)) {
       _restart();
     }

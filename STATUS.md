@@ -46,7 +46,7 @@ Date | phase | changements | tests et résultats | blocages | décisions | proch
 - Taxes par défaut 5 % et 9,975 % : modifiables, **à vérifier** par l'utilisateur.
 - Icônes générées par redimensionnement du logo original, inchangé. À 228 px, l'icône iOS de 1024 px est un agrandissement un peu flou : une source plus grande est souhaitable avant publication.
 - Identifiant `ca.allureconstruction.allure_construction` provisoire. Il devient définitif à la première publication.
-- APK de débogage téléchargeable depuis la CI pendant 14 jours, avec l'accord du propriétaire, pour les essais sur appareils (`.github/workflows/ci.yml`). La clé de débogage change à chaque compilation : il faut désinstaller avant d'installer une autre version, donc sauvegarder ses projets d'abord.
+- APK de débogage téléchargeable depuis la CI pendant 14 jours, avec l'accord du propriétaire, pour les essais sur appareils (`.github/workflows/ci.yml`). La clé de débogage de la CI peut changer : pour les essais du propriétaire, le même APK est signé avec une clé de débogage locale stable, et les versions s'installent l'une sur l'autre.
 
 ### Tests réellement exécutés
 | Vérification | Résultat |
@@ -322,3 +322,42 @@ Demandes du propriétaire : corriger les marbrures, dépasser 60 images par seco
 
 ### Prochaine action
 Avec l'accord du propriétaire : sauvegarder ses projets, réinstaller une fois avec une clé stable gardée hors de Git, restaurer, puis mesurer la fluidité. La cadence de 60 images par seconde n'est pas encore mesurée sur cette version.
+
+## Session du 2026-12-26 (nuit) — main levée, portes ouvrantes, pièce sur un mur
+Demande du propriétaire : dessiner à la main des murs et des pièces, ouvrir portes et fenêtres en se déplaçant, ajouter des pièces sur le mur sélectionné.
+
+### Fichiers
+- `packages/allure_engine/lib/src/freehand.dart` (nouveau) : `readInk` lit un trait et le redresse; `applyInk` l'ajoute au plan; `draftOnWall` appuie une pièce sur un mur.
+- `packages/allure_engine/lib/src/leaves.dart` (nouveau) : vantaux mobiles de chaque modèle de porte et de fenêtre, porte devant soi.
+- `plan.dart` : `splitRoom` accepte une cloison coudée (`via`). `furnish.dart` : pièce modèle contre un mur donné. `mesh.dart`, `real_scene.dart` : chaque vantail est numéroté.
+- `lib/application/plan_editor.dart`, `plan_tools.dart` : outil « Main levée », mur d'appui, poignée « + ».
+- `lib/presentation/doors.dart` (nouveau); `plan_3d_view.dart`, `house_page.dart`, `scene3d.dart`, `real_gpu.dart`, `real_view.dart`, `editor_bars.dart`, `plan_canvas.dart`, `plan_painter.dart`; `shaders/scene.vert`, `shade.vert` et le paquet de shaders.
+
+### Décisions
+- Main levée, en 2D et en 3D : une boucle fait une pièce, un trait dans une pièce fait un mur (droit ou en L), un trait dehors qui rejoint deux fois la maison fait une pièce accolée. Des murs dessinés un à un attendent que le contour se ferme. Le résultat est déterministe : cotes intérieures rondes (3 po ou 5 cm), alignement sur les murs voisins. Une annulation retire un dessin.
+- Mur extérieur choisi : tirer le « + », dessiner la pièce, prendre une pièce modèle, ou saisir des mesures. L'outil « Pièce » s'appuie aussi sur ce mur.
+- « Dessiner au doigt » s'appelle maintenant « Tracer un rectangle », pour ne pas le confondre avec la main levée.
+- Visite : toucher une porte ou une fenêtre l'ouvre ou la ferme; un bouton l'offre aussi quand elle est devant soi; une porte s'ouvre seule quand on marche vers elle. Rien n'est enregistré dans le plan.
+- Mode réel : la lumière indirecte reste celle des portes fermées; ombres du soleil, reflets et « HD » suivent les portes. Recalculer la lumière à chaque porte ferait saccader la visite.
+- Les mouvements sont une illustration : ils ne remplacent pas les dégagements du fabricant. Une porte ouverte peut traverser un meuble.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 286 réussis |
+| `flutter test` (application, données, migrations) | 83 réussis, 1 ignoré (lancé à part, ligne suivante) |
+| `gpu_test.dart` sur puce graphique simulée | 1 réussi |
+| Contrôle visuel | Regardés en 2D : trait, pièces, mur choisi, « + ». Regardés en 3D dessin et réel : portes battantes, pliantes, coulissantes et de garage, fenêtres, à trois degrés d'ouverture |
+| Téléphone | **Non testé** : ni installation, ni fluidité de cette version |
+
+### Erreurs rencontrées et corrigées
+- Mode réel : quand la puce graphique prend du retard, les réglages de la carte d'ombre et de la sonde de reflets pouvaient être réécrits avant usage; le soleil traversait alors les murs, ou les reflets prenaient une teinte fausse jusqu'au changement suivant. Ces deux passes ont maintenant leurs propres tampons.
+- Trois murs dessinés un à un se refermaient trop tôt en triangle : le contour attend maintenant le dernier mur, d'équerre.
+
+### Limites
+- La face extérieure d'une porte d'entrée ouverte garde sa lumière de dehors et paraît trop claire à l'intérieur.
+- Quelques points isolés d'un pixel restent aux arêtes en mode réel.
+
+### Prochaine action
+Installer cette version sur le téléphone par-dessus la précédente, puis mesurer la fluidité et la mémoire dans une pièce meublée (objectif : 60 images par seconde ou plus).

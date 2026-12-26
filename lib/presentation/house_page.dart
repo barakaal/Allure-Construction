@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/providers.dart';
 import '../application/real_render.dart';
 import '../data/repository.dart';
+import 'doors.dart';
 import 'format.dart';
 import 'house_sheets.dart';
 import 'plan_canvas.dart';
@@ -110,6 +111,9 @@ class HouseScene {
     }
   }
 
+  /// Plancher d'une tranche, vu de la plus haute : le repère des portes.
+  double doorBase(HouseSlice s) => s.base - slices.last.base;
+
   /// Hauteur à l'écran d'une tranche.
   double baseOf(HouseSlice s) =>
       s.base + (view.apart ? slices.indexOf(s) * 2.4 : 0);
@@ -197,7 +201,7 @@ class HouseScene {
   }
 
   /// Même maison pour le rendu réaliste, dans le repère du dernier niveau.
-  RealSubject subject(Camera3 c) {
+  RealSubject subject(Camera3 c, [Map<String, double> doors = const {}]) {
     final last = slices.last, z = last.base;
     return RealSubject(
       last.level.plan,
@@ -211,6 +215,7 @@ class HouseScene {
       extra: _extra,
       mood: realSettings.mood,
       lights: realSettings.lights,
+      open: doors,
     );
   }
 
@@ -232,7 +237,7 @@ class HousePage extends ConsumerStatefulWidget {
 }
 
 class _HousePageState extends ConsumerState<HousePage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   HouseView _view = const HouseView();
 
   /// Première ouverture : une maison à étages se montre sur un seul plan.
@@ -314,12 +319,40 @@ class _HousePageState extends ConsumerState<HousePage>
   }
 
   void _leave() => setState(() {
+    _doors.closeAll();
     final (view, camera) = _before ?? (const HouseView(), null);
     _view = view;
     _camera = camera;
     _before = null;
     _glide = null;
   });
+
+  late final _doors = DoorSwing(this)..addListener(() => setState(() {}));
+
+  /// Niveau où se trouve le visiteur, et le repère de ses portes.
+  (Plan, double) _here(HouseScene s) {
+    final l = s.building.levels[HouseWalk(s.building).levelOf(_camera!)];
+    return (l.plan, l.base.toDouble() - s.slices.last.base);
+  }
+
+  DoorAt? _ahead(HouseScene s) {
+    final (plan, base) = _here(s);
+    return doorInSight(plan, _camera!, base);
+  }
+
+  /// Avance; la porte devant soi s'ouvre.
+  void _moveTo(Camera3 to) {
+    final from = _camera!;
+    _camera = to;
+    final (plan, base) = _here(_scene!);
+    _doors.walked(plan, base, from.target, to.target);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _doors.still = MediaQuery.disableAnimationsOf(context);
+  }
 
   void _go(Glide g) {
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -342,7 +375,7 @@ class _HousePageState extends ConsumerState<HousePage>
     final s = t.inMicroseconds / 1e6;
     final dt = math.min(.1, (t - _last).inMicroseconds / 1e6);
     _last = t;
-    setState(() => _camera = g.at(s, dt, now));
+    setState(() => _moveTo(g.at(s, dt, now)));
     if (s >= g.total) {
       _glide = null;
       _ticker.stop();
@@ -382,13 +415,20 @@ class _HousePageState extends ConsumerState<HousePage>
     final ray = c.ray(at, _size);
     V3? spot;
     String? ref;
+    HouseSlice? on;
     var best = double.infinity;
     for (final s in scene.slices) {
       final eye = c.eye - V3(0, 0, s.base), view = scene.scenes[s.level.id]!;
-      final hit = view.pick(eye, ray, (_) => true);
+      final hit = view.pick(
+        eye,
+        ray,
+        (_) => true,
+        null,
+        _doors.level(scene.doorBase(s)),
+      );
       if (hit != null) {
         final d = (hit.$2 - eye).length;
-        if (d < best) (best, spot, ref) = (d, hit.$2, hit.$1.ref);
+        if (d < best) (best, spot, ref, on) = (d, hit.$2, hit.$1.ref, s);
       }
       final floor = c
           .copyWith(target: eye)
@@ -399,14 +439,16 @@ class _HousePageState extends ConsumerState<HousePage>
           s.level.plan.roomAt(Pt(fromDouble(floor.x), fromDouble(floor.y))) !=
               null &&
           !s.wells.any((w) => _within(w, floor.x, floor.y))) {
-        (best, spot, ref) = ((floor - eye).length, floor, null);
+        (best, spot, ref, on) = ((floor - eye).length, floor, null, s);
       }
     }
     if (spot == null) return;
-    final item = scene.slices
-        .map((s) => s.level.plan.items[ref])
-        .whereType<Item>()
-        .firstOrNull;
+    final plan = on!.level.plan, item = plan.items[ref];
+    final opening = plan.openings[ref];
+    if (opening != null && leafCount(opening) > 0) {
+      _doors.toggle(DoorAt(plan, opening, scene.doorBase(on)));
+      return;
+    }
     if (item != null && isStairs(item.type)) {
       final r = walk.routes(c).firstOrNull;
       if (r != null) _go(Glide(c, r.points, end: r.facing));
@@ -427,8 +469,11 @@ class _HousePageState extends ConsumerState<HousePage>
       : _small = FlatHouse(b, FlatHouse.columnsFor(b, 1, 1));
 
   RealSubject _real3(HouseScene s) {
-    final next = s.subject(_camera!);
-    return _subject != null && _subject!.same(next) && _subject!.sees(next)
+    final next = s.subject(_camera!, _walking ? _doors.open : const {});
+    return _subject != null &&
+            _subject!.same(next) &&
+            _subject!.sees(next) &&
+            identical(_subject!.open, next.open)
         ? _subject!
         : _subject = next;
   }
@@ -436,6 +481,7 @@ class _HousePageState extends ConsumerState<HousePage>
   @override
   void dispose() {
     _ticker.dispose();
+    _doors.dispose();
     super.dispose();
   }
 
@@ -554,6 +600,7 @@ class _HousePageState extends ConsumerState<HousePage>
                               camera,
                               dark: theme.brightness == Brightness.dark,
                               networks: _wired,
+                              doors: _walking ? _doors : null,
                             ),
                           ),
                           if (_real)
@@ -627,15 +674,24 @@ class _HousePageState extends ConsumerState<HousePage>
               Positioned(
                 left: 12,
                 bottom: 12,
-                child: WalkPad(
-                  onStep: (m) => setState(() {
-                    _glide = null;
-                    _camera = HouseWalk(scene.building).step(_camera!, m);
-                  }),
-                  onTurn: (a) => setState(() {
-                    _glide = null;
-                    _camera = _camera!.copyWith(yaw: _camera!.yaw + a);
-                  }),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    if (_ahead(scene) case final d?)
+                      DoorButton(swing: _doors, door: d),
+                    WalkPad(
+                      onStep: (m) => setState(() {
+                        _glide = null;
+                        _moveTo(HouseWalk(scene.building).step(_camera!, m));
+                      }),
+                      onTurn: (a) => setState(() {
+                        _glide = null;
+                        _camera = _camera!.copyWith(yaw: _camera!.yaw + a);
+                      }),
+                    ),
+                  ],
                 ),
               ),
             if (!_walking)
@@ -893,8 +949,12 @@ class HousePainter extends CustomPainter {
     this.camera, {
     required this.dark,
     this.networks = false,
+    this.doors,
   });
   final HouseScene house;
+
+  /// Portes ouvertes en visitant.
+  final DoorSwing? doors;
   final Camera3 camera;
   final bool dark;
 
@@ -925,6 +985,7 @@ class HousePainter extends CustomPainter {
         accent: const Color(0xFFE0702E),
         dark: dark,
         cut: house.open && (house.view.apart || i == slices.length - 1),
+        open: doors?.level(house.doorBase(s)) ?? const {},
         backdrop: false,
       ).paint(canvas, size);
     }
