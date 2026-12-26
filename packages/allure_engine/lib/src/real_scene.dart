@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:rational/rational.dart';
+
 import 'items.dart';
 import 'mesh.dart';
 import 'placement.dart';
@@ -18,6 +20,7 @@ class RealScene {
   final _known = <(Matter, int, double, int), int>{};
   final _lamps = <Lamp>[], _portals = <Portal>[];
   final _rooms = <Float64List>[];
+  final _heights = <(double, double)>[];
 
   /// [closed] : plafonds posés, lumière par les fenêtres. Sinon la scène est
   /// ouverte au ciel; chaque vue peut escamoter des murs ([Tracer]).
@@ -29,21 +32,29 @@ class RealScene {
     List<(Plan, double)> others = const [],
     Mood mood = Mood.day,
     bool? lights,
+    double? grade,
   }) {
     final s = RealScene._(closed);
-    final low = [0.0, for (final (_, z) in others) z].reduce(math.min);
-    s._ground(plan, low);
     // Le plancher de chaque niveau s'ouvre au-dessus des escaliers du dessous.
     final pile = [(plan, 0.0), ...others]..sort((a, b) => a.$2.compareTo(b.$2));
+    final low = grade ?? pile.first.$2;
+    // Un sous-sol passe sous le terrain : l'herbe s'ouvre à ses escaliers.
+    s._ground(low, [
+      for (final (p, z) in pile)
+        if (z < low)
+          for (final i in p.items.values)
+            if (isStairs(i.type)) ItemFrame(i).around(.25),
+    ]);
     List<List<(double, double)>> wells(double z) {
       final under = pile.where((l) => l.$2 < z).lastOrNull;
       return under == null ? const [] : stairWells(under.$1);
     }
 
     final on = lights ?? mood != Mood.day;
-    s._level(plan, 0, true, holes.isEmpty ? wells(0) : holes, on);
+    double? above(double z) => pile.where((l) => l.$2 > z).firstOrNull?.$2;
+    s._level(plan, 0, true, holes.isEmpty ? wells(0) : holes, on, above(0));
     for (final (p, z) in others) {
-      s._level(p, z, false, wells(z), on);
+      s._level(p, z, false, wells(z), on, above(z));
     }
     for (final (faces, z) in extra) {
       for (final f in faces) {
@@ -57,7 +68,7 @@ class RealScene {
       rooms: s._rooms,
       closed: closed,
       mood: mood,
-      ceiling: plan.ceiling.toDouble(),
+      heights: s._heights,
     );
   }
 
@@ -66,19 +77,22 @@ class RealScene {
         Surface(m, color, scale: scale, seed: seed),
       );
 
-  void _ground(Plan plan, double z) {
+  void _ground(double z, List<List<(double, double)>> holes) {
     const r = 1500.0;
     final m = _mat(Matter.grass, 0xFF5E7F45);
     const up = V3(0, 0, 1);
-    final c = [
-      V3(-r, -r, z - .03),
-      V3(r, -r, z - .03),
-      V3(r, r, z - .03),
-      V3(-r, r, z - .03),
+    var parts = [
+      [(-r, -r), (r, -r), (r, r), (-r, r)],
     ];
-    (double, double) uv(V3 p) => (p.x, p.y);
-    for (final (a, b, d) in [(0, 1, 2), (0, 2, 3)]) {
-      _soup.tri(m, c[a], c[b], c[d], up, up, up, uv(c[a]), uv(c[b]), uv(c[d]));
+    for (final h in holes) {
+      parts = [for (final p in parts) ...outsideOf(p, h)];
+    }
+    for (final p in parts) {
+      V3 at(int i) => V3(p[i].$1, p[i].$2, z - .006);
+      for (var i = 1; i + 1 < p.length; i++) {
+        final j = i + 1;
+        _soup.tri(m, at(0), at(i), at(j), up, up, up, p[0], p[i], p[j]);
+      }
     }
   }
 
@@ -88,28 +102,45 @@ class RealScene {
     bool cut,
     List<List<(double, double)>> holes,
     bool lights,
+    double? above,
   ) {
+    // Une pièce monte jusqu'au plancher suivant : l'escalier est dedans.
     final base = _rooms.length, index = <String, int>{};
+    final inside = closed || dz == 0;
+    final stairs = above == null
+        ? const <List<(double, double)>>[]
+        : stairWells(plan);
     for (final r in plan.rooms.values) {
       final pts = plan.interior(r).points;
       index[r.id] = base + index.length;
-      if (dz == 0) {
+      if (inside) {
+        _heights.add((dz, above ?? dz + plan.ceiling.toDouble()));
         _rooms.add(
           Float64List.fromList([
             for (final p in pts) ...[p.x.toDouble(), p.y.toDouble()],
           ]),
         );
       }
-      if (!closed) continue;
-      final z = r.ceilingHeight.toDouble();
-      _polygon(
-        [
-          for (final p in pts.reversed)
-            V3(p.x.toDouble(), p.y.toDouble(), z + dz),
-        ],
-        _mat(Matter.paint, 0xFFF6F5F1),
-        const V3(0, 0, -1),
-      );
+    }
+    if (closed) {
+      // Plafonds, puis leur dessus en deux couches pour qu'un joint de l'une
+      // soit couvert par l'autre; tous s'ouvrent aux escaliers.
+      final cap = _mat(Matter.concrete, 0xFF8A8F95);
+      for (final f in floorFaces(plan, holes: stairs)) {
+        final z = plan.rooms[f.ref]!.ceilingHeight.toDouble() + dz;
+        _polygon(
+          [for (final p in f.points.reversed) V3(p.x, p.y, z)],
+          _mat(Matter.paint, 0xFFF6F5F1),
+          const V3(0, 0, -1),
+        );
+        for (final up in [.1, .2]) {
+          _polygon(
+            [for (final p in f.points) V3(p.x, p.y, z + up)],
+            cap,
+            const V3(0, 0, 1),
+          );
+        }
+      }
     }
     for (final f in floorFaces(plan, holes: holes)) {
       final room = plan.rooms[f.ref]!, id = room.floor ?? defaultFloor;
@@ -129,6 +160,52 @@ class RealScene {
         const V3(0, 0, 1),
       );
     }
+    // Seuils : le plancher passe sous les portes et les passages.
+    V3 at(Wall w, Rational along, double side, double z) {
+      final a = plan.start(w), u = (plan.end(w) - a).unit, p = a + u * along;
+      final n = u.left;
+      return V3(
+        p.x.toDouble() + n.x.toDouble() * side,
+        p.y.toDouble() + n.y.toDouble() * side,
+        z + dz,
+      );
+    }
+
+    for (final o in plan.openings.values) {
+      if (o.kind == OpeningKind.window || o.sill.signum > 0) continue;
+      final w = plan.walls[o.wallId]!, h = w.thickness.toDouble() / 2;
+      final end = o.offset + o.width;
+      _polygon(
+        [
+          at(w, o.offset, h, -.001),
+          at(w, o.offset, -h, -.001),
+          at(w, end, -h, -.001),
+          at(w, end, h, -.001),
+        ],
+        _mat(Matter.wood, 0xFFA9764A),
+        const V3(0, 0, 1),
+      );
+    }
+    if (closed) {
+      // Dessus des murs, sans quoi le soleil filtrerait au ras des cloisons.
+      final cap = _mat(Matter.concrete, 0xFF8A8F95);
+      for (final up in [.1, .2]) {
+        for (final w in plan.walls.values) {
+          final h = w.thickness.toDouble() / 2, z = w.height.toDouble() + up;
+          final l = plan.wallLength(w), e = w.thickness;
+          _polygon(
+            [
+              at(w, -e, h, z),
+              at(w, -e, -h, z),
+              at(w, l + e, -h, z),
+              at(w, l + e, h, z),
+            ],
+            cap,
+            const V3(0, 0, 1),
+          );
+        }
+      }
+    }
     for (final w in plan.walls.values) {
       for (final f in wallMesh(plan, w)) {
         _soup.attach(cut ? f.host : null);
@@ -144,7 +221,7 @@ class RealScene {
       _item(i, dz, r == null ? -1 : index[r.id]!, lights);
     }
     _soup.attach(null);
-    if (!closed || dz != 0) return;
+    if (!closed) return;
     // Baies : fenêtres et portes vitrées des murs extérieurs.
     for (final o in plan.openings.values) {
       final rooms = plan.roomsOf(o.wallId);
@@ -156,7 +233,7 @@ class RealScene {
       final along = V3(u.x.toDouble(), u.y.toDouble(), 0);
       _portals.add(
         Portal(
-          V3(p.x.toDouble(), p.y.toDouble(), o.sill.toDouble()),
+          V3(p.x.toDouble(), p.y.toDouble(), o.sill.toDouble() + dz),
           along * o.width.toDouble(),
           o.height.toDouble(),
           V3(-along.y, along.x, 0),
@@ -176,7 +253,7 @@ class RealScene {
           V3(
             pts.fold(0.0, (s, p) => s + p.x.toDouble()) / n,
             pts.fold(0.0, (s, p) => s + p.y.toDouble()) / n,
-            r.ceilingHeight.toDouble() - .12,
+            r.ceilingHeight.toDouble() - .12 + dz,
           ),
           .1,
           .5,

@@ -13,6 +13,17 @@ void main() {
     (project, ground) = await seedHouse(r);
   }
 
+  /// Même maison, avec un escalier et un étage.
+  Future<void> tall(ProjectRepository r) async {
+    await seed(r);
+    var p = (await r.loadPlan(ground))!.plan;
+    p = p.addItem(
+      newItem(itemType('stairs_u'), p).copyWith(at: Pt(rat(2), rat(2))),
+    );
+    await r.savePlan(ground, p);
+    await r.createPlan(project, 'Étage', plan: levelFrom(p, LevelCopy.rooms));
+  }
+
   Future<List<(String, Plan)>> plans(Harness h) => h.run(() async {
     final b = await h.repo.watchProject(project).first;
     return [for (final p in b!.plans) (p.name, p.plan)];
@@ -87,6 +98,29 @@ void main() {
     await h.stop();
   });
 
+  testWidgets('visiter : monter à l’étage par l’escalier, puis sortir', (
+    t,
+  ) async {
+    final h = await Harness.start(t, seed: tall);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Voir la maison en 3D');
+    // Les étages s'écartent, puis se referment.
+    await h.tap(find.byTooltip('Écarter les étages'));
+    expect(t.takeException(), isNull);
+    await h.tapText('Visiter la maison');
+    final up = find.text('Monter · Étage');
+    expect(up, findsOneWidget);
+    await t.tap(up);
+    for (var i = 0; i < 200 && up.evaluate().isNotEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await h.settle();
+    expect(find.text('Descendre · Rez-de-chaussée'), findsOneWidget);
+    await h.tapText('Quitter la visite');
+    expect(find.text('Visiter la maison'), findsOneWidget);
+    await h.stop();
+  });
+
   testWidgets('une copie de plan ne s’empile pas', (t) async {
     final h = await Harness.start(t, seed: seed);
     await h.tapText('Maison Tremblay');
@@ -150,7 +184,7 @@ void main() {
       t.platformDispatcher.platformBrightnessTestValue = dark
           ? Brightness.dark
           : Brightness.light;
-      final h = await Harness.start(t, seed: seed);
+      final h = await Harness.start(t, seed: tall);
       Future<void> check(String where) async {
         for (final g in [
           androidTapTargetGuideline,
@@ -163,8 +197,16 @@ void main() {
       await h.tapText('Maison Tremblay');
       await h.tapText('Voir la maison en 3D');
       await check('maison');
+      await h.tapText('Visiter la maison');
+      await check('visite');
+      await h.tapText('Quitter la visite');
       await h.tapText('Extérieur');
       await check('extérieur');
+      await t.tapAt(const Offset(200, 120));
+      await h.settle();
+      await h.tap(find.byTooltip('Retour'));
+      await h.tapText('Tous les étages en plan');
+      await check('étages');
       handle.dispose();
       await h.stop();
     });
@@ -175,11 +217,19 @@ void main() {
       t,
       size: const Size(360, 740),
       textScale: 2,
-      seed: seed,
+      seed: tall,
     );
     await h.tapText('Maison Tremblay');
+    await h.tapText('Tous les étages en plan');
+    expect(t.takeException(), isNull);
+    await h.tapText('Superposés');
+    expect(t.takeException(), isNull);
+    await h.tap(find.byTooltip('Retour'));
     await h.tapText('Voir la maison en 3D');
     expect(t.takeException(), isNull);
+    await h.tapText('Visiter la maison');
+    expect(t.takeException(), isNull);
+    await h.tapText('Quitter la visite');
     await h.tapText('Extérieur');
     await h.tapText('Deux versants');
     expect(t.takeException(), isNull);

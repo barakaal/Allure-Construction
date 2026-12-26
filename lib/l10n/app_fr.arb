@@ -19,8 +19,10 @@
       }
     }
   },
+  "allLevels": "Tous les étages en plan",
   "anchorNone": "Aucun (répartir l’écart)",
   "anchorSide": "Mur inchangé servant de référence",
+  "apart": "Écarter les étages",
   "applyAccepted": "Appliquer les changements acceptés",
   "appTitle": "Allure Construction",
   "assembly": "Montage étape par étape",
@@ -235,6 +237,22 @@
   "furnish": "Meubler",
   "gables": "Pignons",
   "genericSizes": "Dimensions génériques de départ, à remplacer par celles du produit choisi.",
+  "goDown": "Descendre · {level}",
+  "@goDown": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "goUp": "Monter · {level}",
+  "@goUp": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
   "grossFacade": "Façades brutes",
   "grossQuantity": "Avec pertes",
   "groundFloor": "Rez-de-chaussée",
@@ -281,10 +299,12 @@
   "itemHint": "Touchez l’endroit voulu ou glissez pour ajuster.",
   "kitNotice": "Disposition de départ, à adapter. Aucune conformité n’est garantie.",
   "language": "Langue",
+  "leaveVisit": "Quitter la visite",
   "length": "Longueur",
   "lessSlope": "Moins de pente",
   "levelName": "Nom du niveau",
   "levelPlace": "Place dans la maison",
+  "levelsHint": "Touchez un étage pour l’ouvrir. Même échelle partout.",
   "licenses": "Licences",
   "linkFailed": "Impossible d’ouvrir le navigateur.",
   "loadBearing": "Mur porteur",
@@ -556,6 +576,7 @@
   },
   "showRoof": "Afficher le toit",
   "showStuds": "Voir l’ossature",
+  "sideBySide": "Côte à côte",
   "sideNumber": "Côté {n}",
   "@sideNumber": {
     "placeholders": {
@@ -581,6 +602,8 @@
   "sourceHypothesis": "Hypothèse modifiable",
   "sourceManufacturer": "Selon la fiche du fabricant",
   "splitRoom": "Diviser",
+  "stacked": "Superposés",
+  "stackedHint": "Chaque étage a sa couleur; les escaliers doivent tomber l’un sur l’autre.",
   "stairsNotice": "Géométrie seulement : dimensions, garde-corps et échappée à vérifier selon le code local.",
   "staleResult": "Résultat périmé, recalcul impossible : {reason}",
   "@staleResult": {
@@ -672,6 +695,8 @@
       }
     }
   },
+  "visitHint": "Touchez le sol pour y aller, glissez pour regarder autour.",
+  "visitHouse": "Visiter la maison",
   "walkMode": "Visiter la pièce",
   "wallArea": "Murs",
   "wallColor": "Couleur des murs",

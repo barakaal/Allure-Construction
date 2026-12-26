@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:allure_engine/allure_engine.dart';
@@ -14,6 +13,7 @@ import 'plan_canvas.dart';
 import 'plan_painter.dart';
 import 'real_view.dart';
 import 'scene3d.dart';
+import 'walk.dart';
 import 'widgets.dart';
 
 /// Vue 3D modifiable : mêmes outils, sélection et historique que le plan 2D.
@@ -401,28 +401,9 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
     final room =
         plan.rooms[editor.selection.room] ?? plan.rooms.values.firstOrNull;
     if (room == null) return;
-    final c = RoomCenter.of(plan, room);
     _orbit = _camera;
     editor.select(Selection.none);
-    // Départ au bout de la pièce, face à sa longueur.
-    final pts = plan.interior(room).points.map(toOffset);
-    var box = Rect.fromPoints(pts.first, pts.first);
-    for (final p in pts) {
-      box = box.expandToInclude(Rect.fromPoints(p, p));
-    }
-    final along = box.width >= box.height;
-    final end = along
-        ? Offset(box.left + .3, c.dy)
-        : Offset(c.dx, box.top + .3);
-    final inside =
-        plan.roomAt(Pt(fromDouble(end.dx), fromDouble(end.dy)))?.id == room.id;
-    final at = inside ? end : c;
-    _camera = Camera3(
-      target: V3(at.dx, at.dy, Camera3.eyeHeight),
-      yaw: along ? -math.pi / 2 : 0,
-      pitch: .15,
-      walking: true,
-    );
+    _camera = enterRoom(plan, room);
   });
 
   void _overlay(
@@ -586,7 +567,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
               Positioned(
                 left: 12,
                 bottom: widget.padding.bottom + 12,
-                child: _WalkPad(
+                child: WalkPad(
                   onStep: (m) => setState(
                     () => _camera = walkStep(editor.plan, _camera!, m),
                   ),
@@ -698,99 +679,6 @@ class _OverlayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) => draw(canvas, size);
   @override
   bool shouldRepaint(_OverlayPainter old) => true;
-}
-
-/// Centre d'une pièce, à l'intérieur même pour un contour en L.
-abstract final class RoomCenter {
-  static Offset of(Plan plan, Room r) {
-    final pts = plan.interior(r).points;
-    return RoomScene(
-      r,
-      pts.map(toOffset).toList(),
-      Quantity.zero(Dimension.area),
-      const [],
-    ).center;
-  }
-}
-
-class _WalkPad extends StatelessWidget {
-  const _WalkPad({required this.onStep, required this.onTurn});
-  final void Function(double metres) onStep;
-  final void Function(double radians) onTurn;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l;
-    Widget b(IconData i, String t, void Function(double k) f) =>
-        _HoldButton(icon: i, label: t, onStep: f);
-    return ToolSurface(
-      child: Column(
-        children: [
-          b(Icons.arrow_upward, l.forward, (k) => onStep(.5 * k)),
-          Row(
-            children: [
-              b(Icons.turn_left, l.turnLeft, (k) => onTurn(.35 * k)),
-              b(Icons.arrow_downward, l.backward, (k) => onStep(-.5 * k)),
-              b(Icons.turn_right, l.turnRight, (k) => onTurn(-.35 * k)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Un toucher fait un pas; maintenir le bouton avance en continu.
-class _HoldButton extends StatefulWidget {
-  const _HoldButton({
-    required this.icon,
-    required this.label,
-    required this.onStep,
-  });
-  final IconData icon;
-  final String label;
-
-  /// Reçoit la fraction de pas à faire.
-  final void Function(double fraction) onStep;
-  @override
-  State<_HoldButton> createState() => _HoldButtonState();
-}
-
-class _HoldButtonState extends State<_HoldButton> {
-  Timer? _timer;
-  bool _held = false;
-
-  void _press(PointerDownEvent _) {
-    _held = false;
-    _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 220), () {
-      _held = true;
-      _timer = Timer.periodic(
-        const Duration(milliseconds: 16),
-        (_) => widget.onStep(.055),
-      );
-    });
-  }
-
-  void _release([PointerEvent? _]) => _timer?.cancel();
-
-  @override
-  void dispose() {
-    _release();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: _press,
-    onPointerUp: _release,
-    onPointerCancel: _release,
-    child: IconButton(
-      tooltip: widget.label,
-      icon: Icon(widget.icon),
-      onPressed: () => _held ? _held = false : widget.onStep(1),
-    ),
-  );
 }
 
 /// Couches, légende et fiche de la pièce touchée.

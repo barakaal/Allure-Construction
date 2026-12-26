@@ -13,6 +13,7 @@ import 'plan.dart';
 import 'numeric.dart';
 import 'quantity.dart';
 import 'shell.dart';
+import 'structure_takeoff.dart';
 import 'text.dart';
 
 /// Surfaces et longueurs d'une pièce, mesurées à l'intérieur des murs.
@@ -114,6 +115,7 @@ List<Calculator> get planCalculators => [
     if (supportsPlan(c)) c,
   openingsList,
   furnishings,
+  ...structureCalculators.values,
   ...networkCalculators.values,
 ];
 
@@ -122,7 +124,8 @@ Calculator anyCalculator(String id) => id == furnishings.id
     ? furnishings
     : id == openingsList.id
     ? openingsList
-    : networkCalculators.values.where((c) => c.id == id).firstOrNull ??
+    : structureCalculators[id] ??
+          networkCalculators.values.where((c) => c.id == id).firstOrNull ??
           calculatorById(id);
 
 Computed _inventory(Plan plan, List<Room> rooms) {
@@ -252,7 +255,10 @@ EstimateResult _envelope(
 }
 
 bool supportsPlan(Calculator c) =>
-    c.planBound || _structural.contains(c.id) || _trade(c) != null;
+    c.planBound ||
+    _structural.contains(c.id) ||
+    structureCalculators.containsKey(c.id) ||
+    _trade(c) != null;
 
 List<ParamSpec> _without(Calculator c, Set<String> keys) => [
   for (final p in c.params)
@@ -344,6 +350,8 @@ EstimateResult runOnPlan(
     out = _inventory(plan, rooms);
   } else if (c.id == 'openings') {
     out = _openings(plan, walls.values);
+  } else if (structureCalculators.containsKey(c.id)) {
+    out = structureTakeoff(c.id, plan, rooms, p, within: within);
   } else if (_trade(c) case final t?) {
     out = networkTakeoff(t, plan, rooms, p, within: within);
   } else {

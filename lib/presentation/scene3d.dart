@@ -332,6 +332,9 @@ class Scene3 {
 
   late final List<Face3> floors = floorFaces(plan, holes: holes).toList();
 
+  /// Plafonds, vus en visite; ouverts là où un escalier monte.
+  late List<Face3> ceilings = floorFaces(plan).toList();
+
   /// Murs extérieurs situés entre l'œil et l'intérieur.
   Set<String> cutWalls(V3 eye) {
     final out = <String>{};
@@ -470,7 +473,12 @@ class Scene3Painter extends CustomPainter {
     final n = f.normal, k = n.length;
     final light = k == 0 ? 0.0 : n.dot(_light) / k;
     final base = _base(f);
-    final v = light >= 0 ? .74 + .26 * light : .74 + .16 * light;
+    // Vu de l'intérieur, un plafond blanc reste clair.
+    final v = camera.walking && k > 0 && n.z < -.99 * k
+        ? .96
+        : light >= 0
+        ? .74 + .26 * light
+        : .74 + .16 * light;
     var c = Color.lerp(Colors3.shadow, base, v)!.withValues(alpha: base.a);
     if (f.ref != null && selected.contains(f.ref)) {
       c = Color.lerp(c, accent, .5)!.withValues(alpha: math.max(.7, base.a));
@@ -737,7 +745,7 @@ class Scene3Painter extends CustomPainter {
   }
 
   void _ceilings(Canvas canvas, List<Offset> Function(List<V3>) clip) {
-    for (final f in scene.floors) {
+    for (final f in scene.ceilings) {
       final z = scene.plan.rooms[f.ref]!.ceilingHeight.toDouble();
       final p = clip([for (final v in f.points) V3(v.x, v.y, z)]);
       if (p.length < 3) continue;

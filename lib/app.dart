@@ -8,6 +8,7 @@ import 'presentation/calculator_page.dart';
 import 'presentation/estimate_page.dart';
 import 'presentation/home_page.dart';
 import 'presentation/house_page.dart';
+import 'presentation/levels_page.dart';
 import 'presentation/plan_editor_page.dart';
 import 'presentation/project_page.dart';
 import 'presentation/scan_page.dart';
@@ -46,6 +47,11 @@ GoRouter buildRouter() => GoRouter(
               path: 'house',
               builder: (_, s) =>
                   HousePage(projectId: s.pathParameters['project']!),
+            ),
+            GoRoute(
+              path: 'levels',
+              builder: (_, s) =>
+                  LevelsPage(projectId: s.pathParameters['project']!),
             ),
             GoRoute(
               path: 'plan/:plan',

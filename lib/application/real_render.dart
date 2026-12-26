@@ -17,6 +17,7 @@ class RealSubject {
     this.others = const [],
     this.mood = Mood.day,
     this.lights,
+    this.grade,
   });
   final Plan plan;
   final bool closed;
@@ -30,6 +31,9 @@ class RealSubject {
   final Mood mood;
   final bool? lights;
 
+  /// Hauteur du terrain; sinon au pied du niveau le plus bas.
+  final double? grade;
+
   TraceScene build() => RealScene.of(
     plan,
     closed: closed,
@@ -38,6 +42,7 @@ class RealSubject {
     others: others,
     mood: mood,
     lights: lights,
+    grade: grade,
   );
 
   bool sees(RealSubject o) =>
@@ -49,6 +54,7 @@ class RealSubject {
       closed == o.closed &&
       mood == o.mood &&
       lights == o.lights &&
+      grade == o.grade &&
       identical(holes, o.holes) &&
       identical(extra, o.extra) &&
       identical(others, o.others);

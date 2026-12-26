@@ -12,8 +12,10 @@
   "adjacentRoom": "Adjacent room",
   "adjust": "Adjust",
   "affects": "Affected rooms: {rooms}",
+  "allLevels": "All storeys in plan",
   "anchorNone": "None (spread the difference)",
   "anchorSide": "Unchanged reference wall",
+  "apart": "Pull the storeys apart",
   "applyAccepted": "Apply accepted changes",
   "appTitle": "Allure Construction",
   "assembly": "Step-by-step assembly",
@@ -155,6 +157,22 @@
   "furnish": "Furnish",
   "gables": "Gables",
   "genericSizes": "Generic starting sizes, to be replaced by those of the chosen product.",
+  "goDown": "Go down · {level}",
+  "@goDown": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "goUp": "Go up · {level}",
+  "@goUp": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
   "grossFacade": "Gross façades",
   "grossQuantity": "With waste",
   "groundFloor": "Ground floor",
@@ -187,10 +205,12 @@
   "itemHint": "Tap where you want it, or drag to adjust.",
   "kitNotice": "Starting layout to adapt. No compliance is guaranteed.",
   "language": "Language",
+  "leaveVisit": "Leave the walkthrough",
   "length": "Length",
   "lessSlope": "Less slope",
   "levelName": "Level name",
   "levelPlace": "Place in the house",
+  "levelsHint": "Tap a storey to open it. Same scale everywhere.",
   "licenses": "Licences",
   "linkFailed": "Could not open the browser.",
   "loadBearing": "Load-bearing wall",
@@ -393,6 +413,7 @@
   },
   "showRoof": "Show roof",
   "showStuds": "Show framing",
+  "sideBySide": "Side by side",
   "sideNumber": "Side {n}",
   "sill": "Sill",
   "simulatedCost": "Simulated cost, before taxes",
@@ -411,6 +432,8 @@
   "sourceHypothesis": "Editable assumption",
   "sourceManufacturer": "From the manufacturer’s data sheet",
   "splitRoom": "Split",
+  "stacked": "Stacked",
+  "stackedHint": "Each storey has its own colour; staircases should line up.",
   "stairsNotice": "Geometry only: check dimensions, guards and headroom against your local code.",
   "staleResult": "Outdated result, could not recalculate: {reason}",
   "staleShort": "Outdated result",
@@ -464,6 +487,8 @@
   "view2d": "2D",
   "view3d": "3D",
   "view3dLabel": "3D view of the plan: {rooms} rooms, {walls} walls",
+  "visitHint": "Tap the floor to walk there, drag to look around.",
+  "visitHouse": "Walk through the house",
   "walkMode": "Walk through",
   "wallArea": "Walls",
   "wallColor": "Wall colour",

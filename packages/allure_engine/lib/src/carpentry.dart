@@ -102,6 +102,13 @@ final Map<MemberKind, Joint> joints = {
     ),
     _table,
   ),
+  MemberKind.rafter: Joint(
+    const Bi(
+      '3 clous de 82 mm en biais sur la sablière. Au faîte, comptez-en autant : à vérifier dans l’édition en vigueur.',
+      'Three 82 mm toenails into the top plate. Allow as many at the ridge: check the edition in force.',
+    ),
+    _table,
+  ),
   MemberKind.trimmer: Joint(
     const Bi(
       'Solives doublées autour de la trémie. Le code admet le clouage selon le tableau ou des étriers.',

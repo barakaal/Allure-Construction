@@ -295,6 +295,14 @@ class ItemFrame {
     return (x + lx * c - ly * s, y + lx * s + ly * c);
   }
 
+  /// Coins de la boîte élargie de [m] mètres.
+  List<(double, double)> around(double m) => [
+    at(-m / w, -m / d),
+    at(1 + m / w, -m / d),
+    at(1 + m / w, 1 + m / d),
+    at(-m / w, 1 + m / d),
+  ];
+
   /// Coordonnées locales en mètres, centrées.
   (double, double) local(double px, double py) =>
       ((px - x) * c + (py - y) * s, -(px - x) * s + (py - y) * c);

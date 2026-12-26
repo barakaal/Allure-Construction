@@ -136,8 +136,9 @@ List<Face3> bandFaces(Plan plan) {
   return out;
 }
 
-/// Épaisseur de plancher sous [plan], vue de l'extérieur.
-List<Face3> floorBand(Plan plan, Rational thickness) {
+/// Épaisseur de plancher sous [plan], vue de l'extérieur; sans [plate], le
+/// dessous reste ouvert.
+List<Face3> floorBand(Plan plan, Rational thickness, {bool plate = true}) {
   if (thickness.signum <= 0) return const [];
   final out = <Face3>[], z = -thickness.toDouble();
   final color = claddingColor(plan.shell);
@@ -157,7 +158,7 @@ List<Face3> floorBand(Plan plan, Rational thickness) {
         ),
       );
     }
-    if (signedArea(l).signum < 0) continue;
+    if (!plate || signedArea(l).signum < 0) continue;
     for (final t in triangulate(l)) {
       out.add(
         Face3(FaceKind.wall, [
@@ -290,12 +291,14 @@ class HouseSlice {
 }
 
 /// Découpe la maison jusqu'au niveau [top] compris. Sans [basements], on part
-/// du premier étage hors sol.
+/// du premier étage hors sol. [inside] : pour une visite, rien ne bouche les
+/// trémies.
 List<HouseSlice> houseSlices(
   Building b, {
   int? top,
   bool roofs = true,
   bool basements = true,
+  bool inside = false,
 }) {
   final last = top ?? b.levels.length - 1;
   final out = <HouseSlice>[
@@ -329,7 +332,10 @@ List<HouseSlice> houseSlices(
     if (k + 1 < out.length || roofs) put(bandFaces(s.level.plan), s.base);
     if (k > 0) {
       final under = out[k - 1].level.plan;
-      put(floorBand(s.level.plan, under.shell.floorAbove), s.base);
+      put(
+        floorBand(s.level.plan, under.shell.floorAbove, plate: !inside),
+        s.base,
+      );
       put(wellFaces(s.wells, under.shell.floorAbove.toDouble()), s.base);
     }
     if (roofs) {

@@ -104,7 +104,10 @@ class WebPrice {
     final each = rat(price) / Rational.fromInt(count);
     final Rational unit;
     Unit? per;
-    if (item.packageSize == one) {
+    if (item.packageSize == one ||
+        (item.packageSize == null &&
+            one == Quantity.count(1) &&
+            item.gross.dimension == Dimension.scalar)) {
       unit = each;
     } else if (one.dimension != Dimension.scalar &&
         item.gross.dimension == one.dimension) {
@@ -140,6 +143,7 @@ List<(WebPrice, PriceQuote)> webPricesFor(PurchaseItem item, Region region) {
 
 const _foot8 = ('8', Unit.foot);
 const _foot12 = ('12', Unit.foot);
+const _foot16 = ('16', Unit.foot);
 const _sheet = ('32', Unit.squareFoot);
 
 /// Relevé du 26 décembre 2026. Aucun prix n'est extrapolé : un matériau
@@ -209,7 +213,7 @@ const List<WebPrice> webPrices = [
     size: _foot12,
   ),
   WebPrice(
-    {'framing.sheathing'},
+    {'framing.sheathing', 'framing.roofdeck'},
     Store.kent,
     Bi('OSB 7/16 po, 4 × 8 pi', 'OSB 7/16 in, 4 × 8 ft'),
     '17.63',
@@ -217,12 +221,85 @@ const List<WebPrice> webPrices = [
     size: _sheet,
   ),
   WebPrice(
-    {'framing.sheathing'},
+    {'framing.sheathing', 'framing.roofdeck'},
     Store.rona,
     Bi('OSB 7/16 po, 4 × 8 pi', 'OSB 7/16 in, 4 × 8 ft'),
     '12.10',
     'www.rona.ca/en/building-supplies-and-materials/lumber-and-composites/osb-sheathing--64081',
     size: _sheet,
+  ),
+  WebPrice(
+    {'framing.joist.2x10'},
+    Store.canac,
+    Bi('Épinette séchée 2 × 10 × 16 pi', 'Kiln-dried spruce 2 × 10 × 16 ft'),
+    '28.33',
+    'www.canac.ca/canac/en/p/kiln-dried-spruce-lumber-2-in-x-10-in-x-16-ft/21016S',
+    size: _foot16,
+  ),
+  WebPrice(
+    {'framing.joist.2x10'},
+    Store.kent,
+    Bi('EPS séché 2 × 10 × 12 pi', 'Kiln-dried SPF 2 × 10 × 12 ft'),
+    '26.98',
+    'kent.ca/en/2-x-10-x-12-2-better-spf-lumber-kiln-dried-1016280',
+    size: _foot12,
+  ),
+  WebPrice(
+    {'framing.joist.2x8', 'framing.rafter.2x8', 'framing.ceiling.2x8'},
+    Store.kent,
+    Bi('EPS séché 2 × 8 × 16 pi', 'Kiln-dried SPF 2 × 8 × 16 ft'),
+    '27.97',
+    'kent.ca/en/2-x-8-x-16-2-better-spf-lumber-kiln-dried-1016292',
+    size: _foot16,
+  ),
+  WebPrice(
+    {'framing.rafter.2x6', 'framing.ceiling.2x6', 'framing.ridge.2x6'},
+    Store.canac,
+    Bi('Épinette séchée 2 × 6 × 16 pi', 'Kiln-dried spruce 2 × 6 × 16 ft'),
+    '12.39',
+    'www.canac.ca/canac/en/2/p/epinette-de-construction-2-po-x-6-po-x-16-pi-sec/2616S',
+    size: _foot16,
+  ),
+  WebPrice(
+    {'framing.rafter.2x6', 'framing.ceiling.2x6', 'framing.ridge.2x6'},
+    Store.kent,
+    Bi('EPS séché 2 × 6 × 16 pi', 'Kiln-dried SPF 2 × 6 × 16 ft'),
+    '15.97',
+    'kent.ca/2-x-6-x-16-2-better-spf-lumber-kiln-dried-1016343',
+    size: _foot16,
+  ),
+  WebPrice(
+    {'framing.subfloor'},
+    Store.canac,
+    Bi(
+      'Sous-plancher OSB 19/32 po, 4 × 8 pi',
+      'OSB subfloor 19/32 in, 4 × 8 ft',
+    ),
+    '25.49',
+    'www.canac.ca/canac/en/p/osb-subfloor-panel-19-32-in-x-4-ft-x-8-ft/58TN',
+    size: _sheet,
+  ),
+  WebPrice(
+    {'framing.subfloor'},
+    Store.kent,
+    Bi(
+      'OSB rainuré Dryguard 23/32 po, 4 × 8 pi',
+      'Dryguard T&G OSB 23/32 in, 4 × 8 ft',
+    ),
+    '41.98',
+    'kent.ca/en/23-32-x-4-x-8-dryguard-osb-tongue-and-groove-1430034',
+    size: _sheet,
+  ),
+  WebPrice(
+    {'nail.82'},
+    Store.rona,
+    Bi(
+      'Clous de charpente lisses 3 1/4 po, boîte de 3000',
+      'Smooth framing nails 3-1/4 in, box of 3000',
+    ),
+    '74.99',
+    'rona.ca/en/product/paslode-framing-nails-strip-smooth-3-1-4-in-3000-box-404058-2293037',
+    count: 3000,
   ),
   WebPrice(
     {'insulation.main'},

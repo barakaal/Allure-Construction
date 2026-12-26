@@ -6,6 +6,7 @@ import 'items.dart';
 import 'networks.dart';
 import 'plan.dart';
 import 'shell.dart';
+import 'structure_takeoff.dart';
 import 'takeoff.dart';
 import 'text.dart';
 
@@ -46,6 +47,7 @@ const _always = {
   'baseboard',
   'casing',
   'wall_framing',
+  'nails',
   'openings',
   'furnishings',
   'net_electrical',
@@ -72,6 +74,7 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
   final shell = within?.house.levels[within.at].plan.shell;
   final detailed =
       within != null && (within.levels.length > 1 || shell!.roof != null);
+  final framed = woodFloors(plan, plan.rooms.values).isNotEmpty;
   return [
     if (boards.isNotEmpty)
       MaterialSpec(
@@ -91,8 +94,19 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
     if (tiled.isNotEmpty)
       MaterialSpec('tile', 'tile', rooms: tiled, preset: true),
     for (final c in planCalculators)
-      if (c.id != 'floor_covering' && c.id != 'tile')
-        MaterialSpec(c.id, c.id, rooms: all, preset: _always.contains(c.id)),
+      if (c.id != 'floor_covering' &&
+          c.id != 'tile' &&
+          (c.id != 'floor_framing' || framed) &&
+          (c.id != 'roof_framing' || shell?.roof != null))
+        MaterialSpec(
+          c.id,
+          c.id,
+          rooms: all,
+          preset:
+              _always.contains(c.id) ||
+              c.id == 'floor_framing' ||
+              c.id == 'roof_framing',
+        ),
     if (within != null) ...[
       if (shell!.role != LevelRole.basement)
         MaterialSpec('siding', 'siding', rooms: all, preset: detailed),

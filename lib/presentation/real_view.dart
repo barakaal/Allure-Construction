@@ -5,10 +5,12 @@ import 'dart:ui' as ui;
 import 'package:allure_engine/allure_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../application/real_bake.dart';
 import '../application/real_render.dart';
 import 'format.dart';
-import 'scene3d.dart';
 import 'plan_canvas.dart';
+import 'real_gpu.dart';
+import 'scene3d.dart';
 
 /// Réglages du mode réel, conservés d'une vue à l'autre.
 class RealSettings extends ChangeNotifier {
@@ -35,24 +37,289 @@ final realSettings = RealSettings();
 TraceView traceView(Camera3 c, Size s) =>
     TraceView(c.eye, c.right, c.up, c.toEye * -1, c.focal(s) / s.width);
 
-/// Image réaliste par-dessus la vue 3D. Elle ne s'efface jamais : quand la
-/// caméra ou le plan bouge, des images rapides se suivent; quand la vue se
-/// pose, la dernière s'affine.
+/// Image réaliste par-dessus la vue 3D. La puce graphique la redessine à
+/// chaque image, en pleine définition; « HD » l'affine une fois la vue posée.
+/// Sans puce graphique utilisable, tout est calculé.
 class RealLayer extends StatefulWidget {
   const RealLayer({
     super.key,
     required this.camera,
     required this.subject,
     required this.size,
+    this.level = 0,
   });
   final Camera3 camera;
   final RealSubject subject;
   final Size size;
+
+  /// Hauteur du plancher où l'on se trouve.
+  final double level;
   @override
   State<RealLayer> createState() => _RealLayerState();
 }
 
 class _RealLayerState extends State<RealLayer> {
+  RealGpu? _gpu;
+  bool _asked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      RealGpu.load().then((g) {
+        if (mounted) {
+          setState(() {
+            _gpu = g;
+            _asked = true;
+          });
+        }
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_asked) return const SizedBox.shrink();
+    final gpu = _gpu, w = widget;
+    if (gpu == null) {
+      return _TraceLayer(camera: w.camera, subject: w.subject, size: w.size);
+    }
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _GpuLayer(
+            gpu: gpu,
+            camera: w.camera,
+            subject: w.subject,
+            size: w.size,
+            level: w.level,
+          ),
+          ListenableBuilder(
+            listenable: realSettings,
+            builder: (_, _) => realSettings.fine
+                ? _TraceLayer(
+                    camera: w.camera,
+                    subject: w.subject,
+                    size: w.size,
+                    still: true,
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GpuLayer extends StatefulWidget {
+  const _GpuLayer({
+    required this.gpu,
+    required this.camera,
+    required this.subject,
+    required this.size,
+    this.level = 0,
+  });
+  final RealGpu gpu;
+  final Camera3 camera;
+  final RealSubject subject;
+  final Size size;
+
+  /// Hauteur du plancher où l'on se trouve.
+  final double level;
+  @override
+  State<_GpuLayer> createState() => _GpuLayerState();
+}
+
+class _GpuLayerState extends State<_GpuLayer>
+    with SingleTickerProviderStateMixin {
+  late final _stage = RealStage(widget.gpu);
+  late final _ticker = createTicker(_tick);
+  final _again = ValueNotifier(0);
+  RealBake? _bake;
+  StreamSubscription<BakedLight>? _sub;
+  Timer? _rest;
+  bool _gone = false, _moving = false;
+  int _job = -1;
+  double _done = 0;
+  Duration _last = Duration.zero;
+
+  /// Pixels dessinés pendant un geste, réglés sur la vitesse de l'appareil.
+  static double _budget = 2.4e6;
+  static const _most = 5.0e6;
+  int _slow = 0, _fast = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    realSettings.addListener(_order);
+    unawaited(
+      RealBake.start().then((b) {
+        if (_gone) return b.dispose();
+        _bake = b;
+        _sub = b.results.listen(_receive);
+        _order();
+      }),
+    );
+  }
+
+  void _order() => _job = _bake?.bake(widget.subject) ?? -1;
+
+  void _receive(BakedLight l) {
+    if (l.job != _job) return;
+    _stage.show(l);
+    setState(() => _done = l.done);
+    _wake();
+  }
+
+  void _wake() {
+    if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _tick(Duration t) {
+    final dt = (t - _last).inMicroseconds / 1e6;
+    if (_last != Duration.zero) {
+      _stage.mix = math.min(1, _stage.mix + dt / .45);
+      if (_moving) _tune(dt);
+    }
+    _last = t;
+    _again.value++;
+    // Encore un peu après le geste : l'exposition finit de s'adapter.
+    if (!_moving && _stage.mix >= 1 && _stage.settled) _ticker.stop();
+  }
+
+  /// Baisse la définition si les images traînent, la remonte s'il y a du jeu.
+  void _tune(double dt) {
+    if (dt > .2) return;
+    dt > .024 ? _slow++ : _slow = math.max(0, _slow - 1);
+    dt < .018 ? _fast++ : _fast = 0;
+    if (_slow > 6) {
+      _budget = math.max(6e5, _budget * .75);
+      _slow = _fast = 0;
+    } else if (_fast > 240) {
+      _budget = math.min(_most, _budget * 1.15);
+      _fast = 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_GpuLayer old) {
+    super.didUpdateWidget(old);
+    if (!old.subject.same(widget.subject)) _order();
+    if (old.camera != widget.camera || old.size != widget.size) {
+      _moving = true;
+      _rest?.cancel();
+      _rest = Timer(const Duration(milliseconds: 220), () {
+        _moving = false;
+        _wake();
+      });
+    }
+    _wake();
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    realSettings.removeListener(_order);
+    _rest?.cancel();
+    _sub?.cancel();
+    _bake?.dispose();
+    _ticker.dispose();
+    _again.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      CustomPaint(
+        key: const ValueKey('real-gpu'),
+        painter: _GpuPainter(
+          this,
+          widget.camera,
+          widget.subject.hidden,
+          MediaQuery.devicePixelRatioOf(context),
+        ),
+      ),
+      if (!_stage.ready)
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: LinearProgressIndicator(
+            minHeight: 3,
+            semanticsLabel: context.l.realRefining,
+          ),
+        )
+      else if (_done < 1)
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: LinearProgressIndicator(
+            minHeight: 2,
+            value: _done,
+            semanticsLabel: context.l.realRefining,
+          ),
+        ),
+    ],
+  );
+}
+
+class _GpuPainter extends CustomPainter {
+  _GpuPainter(this.state, this.camera, this.hidden, this.ratio)
+    : super(repaint: state._again);
+  final _GpuLayerState state;
+  final Camera3 camera;
+  final Set<String> hidden;
+  final double ratio;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final most = state._moving ? _GpuLayerState._budget : _GpuLayerState._most;
+    final k = math.min(ratio, math.sqrt(most / (size.width * size.height)));
+    final image = state._stage.render(
+      traceView(camera, size),
+      (size.width * k).round(),
+      (size.height * k).round(),
+      hidden: hidden,
+      pace: .12,
+      level: state.widget.level,
+    );
+    if (image == null) return;
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GpuPainter old) =>
+      old.camera != camera || old.ratio != ratio || old.hidden != hidden;
+}
+
+/// Image calculée. Elle ne s'efface jamais : quand la caméra ou le plan bouge,
+/// des images rapides se suivent; quand la vue se pose, la dernière s'affine.
+/// [still] : seulement une fois la vue posée, par-dessus la puce graphique.
+class _TraceLayer extends StatefulWidget {
+  const _TraceLayer({
+    required this.camera,
+    required this.subject,
+    required this.size,
+    this.still = false,
+  });
+  final Camera3 camera;
+  final RealSubject subject;
+  final Size size;
+  final bool still;
+  @override
+  State<_TraceLayer> createState() => _TraceLayerState();
+}
+
+class _TraceLayerState extends State<_TraceLayer> {
   RealRender? _render;
   StreamSubscription<RealImage>? _sub;
   Timer? _wait;
@@ -76,7 +343,7 @@ class _RealLayerState extends State<RealLayer> {
   }
 
   @override
-  void didUpdateWidget(RealLayer old) {
+  void didUpdateWidget(_TraceLayer old) {
     super.didUpdateWidget(old);
     if (old.camera != widget.camera ||
         old.size != widget.size ||
@@ -91,6 +358,14 @@ class _RealLayerState extends State<RealLayer> {
     final s = widget.size;
     if (_render == null || s.isEmpty) return;
     _refining = false;
+    if (widget.still) {
+      // La puce graphique suit le geste; l'image fine attend l'arrêt.
+      _render!.stop();
+      _job = -1;
+      if (_image != null) setState(() => _image = null);
+      _wait = Timer(const Duration(milliseconds: 350), _draw);
+      return;
+    }
     // Suivre d'abord, affiner dès que la vue se pose.
     _job = _render!.follow(
       widget.subject,
@@ -122,6 +397,7 @@ class _RealLayerState extends State<RealLayer> {
 
   void _show(RealImage i) {
     // Une image de mouvement un peu en retard vaut mieux qu'aucune.
+    if (widget.still && i.samples < 24) return;
     bool late() => i.job < _shown || i.job > _job || (!i.live && i.job != _job);
     if (late()) return;
     ui.decodeImageFromPixels(
@@ -165,7 +441,8 @@ class _RealLayerState extends State<RealLayer> {
             fit: BoxFit.fill,
             filterQuality: FilterQuality.medium,
           ),
-        if (_image == null || (_refining && _samples < _goal))
+        if ((_image == null && !widget.still) ||
+            (_refining && _samples < _goal))
           Align(
             alignment: Alignment.bottomCenter,
             child: LinearProgressIndicator(

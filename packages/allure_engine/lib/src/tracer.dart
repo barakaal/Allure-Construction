@@ -154,7 +154,7 @@ class TraceScene {
     this.rooms = const [],
     this.closed = false,
     this.mood = Mood.day,
-    this.ceiling = 3,
+    this.heights = const [],
   }) : surfaces = s.surfaces,
        names = s.names {
     _build(s);
@@ -170,7 +170,9 @@ class TraceScene {
   /// Vrai si des plafonds ferment les pièces.
   final bool closed;
   final Mood mood;
-  final double ceiling;
+
+  /// Bas et haut de chaque pièce; vide = au sol, sur 3 m.
+  final List<(double, double)> heights;
 
   /// Par triangle : sommet (3), arêtes (6), puis normales (9) et trame (6).
   late final Float64List tri, normals, uvs;
@@ -389,6 +391,60 @@ class Tracer {
     _sx = -.62 * c;
     _sy = -.785 * c;
     _sz = h;
+    if (_sun > 0 && scene.closed) _patches();
+  }
+
+  /// Taches de soleil dans les pièces : point, normale, puissance (rgb) et
+  /// pièce. Elles éclairent le reste de la pièce comme des lampes; les
+  /// trouver au hasard des rebonds donnerait une image tachetée.
+  final _spots = <(V3, V3, V3, int)>[];
+
+  void _patches() {
+    const side = 10;
+    final warm = scene.mood == Mood.evening;
+    for (final w in scene.portals) {
+      final face = (w.normal.x * _sx + w.normal.y * _sy).abs();
+      final flux = _sun * w.area * face / (side * side);
+      for (var i = 0; i < side * side; i++) {
+        final a = (i % side + .5) / side, b = (i ~/ side + .5) / side;
+        final x = w.origin.x + w.across.x * a;
+        final y = w.origin.y + w.across.y * a;
+        final z = w.origin.z + w.height * b;
+        // Le soleil doit atteindre la baie, puis entrer.
+        if (_cast(x, y, z, _sx, _sy, _sz, 1e9, any: true)) continue;
+        var ox = x, oy = y, oz = z;
+        for (var step = 0; step < 6; step++) {
+          if (!_cast(ox, oy, oz, -_sx, -_sy, -_sz, 1e9)) break;
+          final k = _hit * 9, m = scene.surfaces[scene.mats[_hit]];
+          ox -= _sx * (_t + 1e-4);
+          oy -= _sy * (_t + 1e-4);
+          oz -= _sz * (_t + 1e-4);
+          if (m.matter == Matter.glass) continue;
+          final e = scene.tri;
+          var n = V3(
+            e[k + 3],
+            e[k + 4],
+            e[k + 5],
+          ).cross(V3(e[k + 6], e[k + 7], e[k + 8]));
+          n = n * (1 / math.max(1e-20, n.length));
+          if (n.x * _sx + n.y * _sy + n.z * _sz < 0) n = n * -1;
+          final at = V3(ox + _sx * 2e-4, oy + _sy * 2e-4, oz + _sz * 2e-4);
+          final room = _roomAt(at.x, at.y, at.z);
+          if (room < 0) break;
+          _spots.add((
+            at,
+            n,
+            V3(
+              flux * m.r,
+              flux * m.g * (warm ? .62 : .94),
+              flux * m.b * (warm ? .3 : .84),
+            ),
+            room,
+          ));
+          break;
+        }
+      }
+    }
   }
 
   final TraceScene scene;
@@ -398,6 +454,9 @@ class Tracer {
 
   late final double _sun;
   late final double _sx, _sy, _sz;
+
+  /// Force du soleil et direction vers lui.
+  (double, V3) get sun => (_sun, V3(_sx, _sy, _sz));
 
   // ---------------------------------------------------------------- Hasard
   int _seed = 1;
@@ -873,8 +932,9 @@ class Tracer {
 
   // ----------------------------------------------------------------- Chemins
   int _roomAt(double x, double y, double z) {
-    if (z > scene.ceiling || z < -.02) return -1;
     for (var r = 0; r < scene.rooms.length; r++) {
+      final (low, high) = scene.heights.elementAtOrNull(r) ?? (0.0, 3.0);
+      if (z > high || z < low - .02) continue;
       final p = scene.rooms[r], n = p.length;
       var odd = false;
       for (var i = 0, j = n - 2; i < n; j = i, i += 2) {
@@ -926,15 +986,194 @@ class Tracer {
     frame.depth[px] += far;
   }
 
-  void _path(double dx, double dy, double dz, int px) {
+  /// Lumière reçue directement : soleil, ciel par les baies, lampes.
+  void _direct(
+    (double, double, double) from,
+    (double, double, double) normal,
+    (double, double, double) face,
+    (double, double, double) tint,
+    int room,
+    bool indoors, {
+    bool sun = true,
+  }) {
     final s = scene;
-    var ox = view.eye.x, oy = view.eye.y, oz = view.eye.z;
+    final (ox, oy, oz) = from;
+    final (nx, ny, nz) = normal;
+    final (gx, gy, gz) = face;
+    final (tr, tg, tb) = tint;
+    // Soleil, légèrement diffus.
+    if (sun && _sun > 0) {
+      final jx = _sx + (_rand() - .5) * .02, jy = _sy + (_rand() - .5) * .02;
+      final c = nx * jx + ny * jy + nz * _sz;
+      if (c > 0 &&
+          gx * jx + gy * jy + gz * _sz > 0 &&
+          (!indoors || _sunlit(ox, oy, oz, jx, jy)) &&
+          !_cast(ox, oy, oz, jx, jy, _sz, 1e9, any: true)) {
+        final l = _sun * c, warm = s.mood == Mood.evening;
+        _add(tr * l, tg * l * (warm ? .62 : .94), tb * l * (warm ? .3 : .84));
+      }
+    }
+    if (indoors && _spots.isNotEmpty) {
+      var n = 0, pick = -1;
+      for (var i = 0; i < _spots.length; i++) {
+        if (_spots[i].$4 == room) {
+          n++;
+          if (pick < 0) pick = i;
+        }
+      }
+      // Les taches d'une même pièce se suivent rarement : on tire au rang.
+      if (n > 0) {
+        var rank = (_rand() * n).toInt();
+        for (var i = pick; i < _spots.length; i++) {
+          if (_spots[i].$4 == room && rank-- == 0) {
+            pick = i;
+            break;
+          }
+        }
+      } else {
+        n = _spots.length;
+        pick = (_rand() * n).toInt();
+      }
+      final (at, up, power, _) = _spots[pick];
+      final wx = at.x - ox, wy = at.y - oy, wz = at.z - oz;
+      final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2) + 1e-9;
+      final lx = wx / d, ly = wy / d, lz = wz / d;
+      final c = nx * lx + ny * ly + nz * lz;
+      final o = -(up.x * lx + up.y * ly + up.z * lz);
+      if (c > 0 &&
+          o > 0 &&
+          !_cast(ox, oy, oz, lx, ly, lz, d - .002, any: true)) {
+        final l = c * o * n / math.max(.06, d2) / math.pi;
+        _add(tr * power.x * l, tg * power.y * l, tb * power.z * l);
+      }
+    }
+    // Ciel vu par une baie.
+    if (indoors && s.portals.isNotEmpty) {
+      var n = 0, pick = -1;
+      for (var i = 0; i < s.portals.length; i++) {
+        if (s.portals[i].room == room && _rand() * ++n < 1) pick = i;
+      }
+      if (pick < 0) {
+        n = s.portals.length;
+        pick = (_rand() * n).toInt();
+      }
+      final w = s.portals[pick], a = _rand(), b = _rand();
+      final wx = w.origin.x + w.across.x * a - ox;
+      final wy = w.origin.y + w.across.y * a - oy;
+      final wz = w.origin.z + w.height * b - oz;
+      final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2);
+      final lx = wx / d, ly = wy / d, lz = wz / d;
+      final c = nx * lx + ny * ly + nz * lz;
+      final o = (w.normal.x * lx + w.normal.y * ly).abs();
+      if (c > 0 && !_cast(ox, oy, oz, lx, ly, lz, d + .5, any: true)) {
+        _sky(lx, ly, lz, false);
+        final l = c * o * w.area * n / math.max(.12, d2) / math.pi;
+        _add(tr * _kr * l, tg * _kg * l, tb * _kb * l);
+      }
+    }
+    if (s.lamps.isNotEmpty) {
+      var n = 0, pick = -1;
+      for (var i = 0; i < s.lamps.length; i++) {
+        if (s.lamps[i].room == room && _rand() * ++n < 1) pick = i;
+      }
+      // Pièce sans lampe : celles des autres pièces, par les portes. Dehors,
+      // la lumière des fenêtres est négligée.
+      if (pick < 0 && (indoors || !s.closed)) {
+        n = s.lamps.length;
+        pick = (_rand() * n).toInt();
+      }
+      if (pick < 0) n = pick = 0;
+      final w = s.lamps[pick];
+      _ball();
+      final wx = w.at.x + _ux * w.radius - ox;
+      final wy = w.at.y + _uy * w.radius - oy;
+      final wz = w.at.z + _uz * w.radius - oz;
+      final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2);
+      final lx = wx / d, ly = wy / d, lz = wz / d;
+      final c = nx * lx + ny * ly + nz * lz;
+      final cone = w.down ? math.max(0.0, lz) : 1.0;
+      if (c > 0 && cone > 0 && !_cast(ox, oy, oz, lx, ly, lz, d, any: true)) {
+        final l = c * cone * w.power * n / math.max(.04, d2);
+        _add(tr * l, tg * l * .8, tb * l * .56);
+      }
+    }
+  }
+
+  /// Part du soleil reçue au point [p], ombres comprises : 0 à 1.
+  double sunAt(V3 p, V3 n) {
+    final c = n.x * _sx + n.y * _sy + n.z * _sz;
+    if (_sun <= 0 || c <= 0) return 0;
+    return _cast(p.x, p.y, p.z, _sx, _sy, _sz, 1e9, any: true) ? 0 : c;
+  }
+
+  bool _behind(double dx, double dy, double dz) {
+    final k = _hit * 9, n = scene.normals;
+    final m = scene.surfaces[scene.mats[_hit]].matter;
+    if (m == Matter.glass || m == Matter.leaf || m == Matter.grass) {
+      return false;
+    }
+    return n[k] * dx + n[k + 1] * dy + n[k + 2] * dz > 0;
+  }
+
+  double buried = 0;
+
+  /// Lumière diffuse reçue au point [p] d'une surface de normale [n], hors
+  /// soleil direct : ciel, lampes et rebonds. Moyenne de [samples] tirages.
+  ///
+  /// [buried] reçoit la part des rayons qui touchent l'envers d'une surface :
+  /// élevée, le point est enfoui dans un mur ou un meuble et ne vaut rien.
+  /// [most] borne chaque tirage : un éclat rare tacherait la surface.
+  V3 gather(V3 p, V3 n, int samples, int seed, {double most = 4}) {
+    buried = 0;
+    var z = (seed * 2654435761 + 1) & 0xFFFFFFFF;
+    z = ((z ^ (z >> 15)) * 2246822519) & 0xFFFFFFFF;
+    _seed = z ^ (z >> 13);
+    if (_seed == 0) _seed = 1;
+    final at = (p.x, p.y, p.z), up = (n.x, n.y, n.z);
+    final room = scene.rooms.isEmpty ? -1 : _roomAt(p.x, p.y, p.z);
+    final indoors = scene.closed && room >= 0;
+    var r = 0.0, g = 0.0, b = 0.0;
+    for (var i = 0; i < samples; i++) {
+      _lr = _lg = _lb = 0;
+      _direct(at, up, up, (1, 1, 1), room, indoors, sun: false);
+      _ball();
+      var dx = n.x + _ux * .999, dy = n.y + _uy * .999, dz = n.z + _uz * .999;
+      final l = 1 / math.sqrt(dx * dx + dy * dy + dz * dz);
+      dx *= l;
+      dy *= l;
+      dz *= l;
+      if (_cast(p.x, p.y, p.z, dx, dy, dz, 1e9) && _behind(dx, dy, dz)) {
+        buried += 1 / samples;
+        continue;
+      }
+      _path(at, dx, dy, dz, -1, indoors: indoors);
+      final top = math.max(_lr, math.max(_lg, _lb));
+      if (top.isNaN) continue;
+      final k = top > most ? most / top : 1.0;
+      r += _lr * k;
+      g += _lg * k;
+      b += _lb * k;
+    }
+    return V3(r, g, b) * (1 / samples);
+  }
+
+  /// Suit un rayon depuis [from]. [px] : pixel visé, ou -1 pour un rebond
+  /// diffus parti d'une surface, dont la lumière s'ajoute au total en cours.
+  void _path(
+    (double, double, double) from,
+    double dx,
+    double dy,
+    double dz,
+    int px, {
+    bool indoors = false,
+  }) {
+    final s = scene;
+    var (ox, oy, oz) = from;
     var tr = 1.0, tg = 1.0, tb = 1.0;
-    var sharp = true, indoors = false;
-    _lr = _lg = _lb = 0;
+    var sharp = px >= 0;
     var bounces = 0;
     var far = 0.0;
-    var seen = false;
+    var seen = px < 0;
     for (var step = 0; step < 12 && bounces < 5; step++) {
       if (!_cast(ox, oy, oz, dx, dy, dz, 1e9)) {
         if (!seen) {
@@ -991,6 +1230,9 @@ class Tracer {
         }
         continue;
       }
+      // Le dehors vu d'une pièce est déjà compté par ses baies : le recompter
+      // ici ajouterait surtout du bruit.
+      if (indoors && !sharp && m.matter == Matter.grass) break;
       if (m.matter == Matter.glow) {
         if (!seen) _first(px, far, 1, 1, 1, gx, gy, gz);
         if (sharp) {
@@ -1125,68 +1367,16 @@ class Tracer {
 
       final room = s.rooms.isEmpty ? -1 : _roomAt(ox, oy, oz);
       indoors = s.closed && room >= 0;
-      // Soleil, légèrement diffus.
-      if (_sun > 0) {
-        final jx = _sx + (_rand() - .5) * .02, jy = _sy + (_rand() - .5) * .02;
-        final c = nx * jx + ny * jy + nz * _sz;
-        if (c > 0 &&
-            gx * jx + gy * jy + gz * _sz > 0 &&
-            (!indoors || _sunlit(ox, oy, oz, jx, jy)) &&
-            !_cast(ox, oy, oz, jx, jy, _sz, 1e9, any: true)) {
-          final l = _sun * c, warm = s.mood == Mood.evening;
-          _add(tr * l, tg * l * (warm ? .62 : .94), tb * l * (warm ? .3 : .84));
-        }
-      }
-      // Ciel vu par une baie.
-      if (indoors && s.portals.isNotEmpty) {
-        var n = 0, pick = -1;
-        for (var i = 0; i < s.portals.length; i++) {
-          if (s.portals[i].room == room && _rand() * ++n < 1) pick = i;
-        }
-        if (pick < 0) {
-          n = s.portals.length;
-          pick = (_rand() * n).toInt();
-        }
-        final w = s.portals[pick], a = _rand(), b = _rand();
-        final wx = w.origin.x + w.across.x * a - ox;
-        final wy = w.origin.y + w.across.y * a - oy;
-        final wz = w.origin.z + w.height * b - oz;
-        final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2);
-        final lx = wx / d, ly = wy / d, lz = wz / d;
-        final c = nx * lx + ny * ly + nz * lz;
-        final o = (w.normal.x * lx + w.normal.y * ly).abs();
-        if (c > 0 && !_cast(ox, oy, oz, lx, ly, lz, d + .5, any: true)) {
-          _sky(lx, ly, lz, false);
-          final l = c * o * w.area * n / math.max(.12, d2) / math.pi;
-          _add(tr * _kr * l, tg * _kg * l, tb * _kb * l);
-        }
-      }
-      if (s.lamps.isNotEmpty) {
-        var n = 0, pick = -1;
-        for (var i = 0; i < s.lamps.length; i++) {
-          if (s.lamps[i].room == room && _rand() * ++n < 1) pick = i;
-        }
-        // Pièce sans lampe : celles des autres pièces, par les portes. Dehors,
-        // la lumière des fenêtres est négligée.
-        if (pick < 0 && (indoors || !s.closed)) {
-          n = s.lamps.length;
-          pick = (_rand() * n).toInt();
-        }
-        if (pick < 0) n = pick = 0;
-        final w = s.lamps[pick];
-        _ball();
-        final wx = w.at.x + _ux * w.radius - ox;
-        final wy = w.at.y + _uy * w.radius - oy;
-        final wz = w.at.z + _uz * w.radius - oz;
-        final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2);
-        final lx = wx / d, ly = wy / d, lz = wz / d;
-        final c = nx * lx + ny * ly + nz * lz;
-        final cone = w.down ? math.max(0.0, lz) : 1.0;
-        if (c > 0 && cone > 0 && !_cast(ox, oy, oz, lx, ly, lz, d, any: true)) {
-          final l = c * cone * w.power * n / math.max(.04, d2);
-          _add(tr * l, tg * l * .8, tb * l * .56);
-        }
-      }
+      _direct(
+        (ox, oy, oz),
+        (nx, ny, nz),
+        (gx, gy, gz),
+        (tr, tg, tb),
+        room,
+        indoors,
+        // Après un rebond, le soleil des pièces vient déjà de ses taches.
+        sun: sharp || !indoors,
+      );
 
       // Rebond diffus.
       if (bounces > 1) {
@@ -1229,6 +1419,7 @@ class Tracer {
   /// Calcule les lignes de [from] à [to] de la passe [index].
   void rows(int index, int from, int to) {
     final w = frame.width, h = frame.height, f = view.focal * w;
+    final eye = (view.eye.x, view.eye.y, view.eye.z);
     // Suite R2 : bonne répartition des points dans le pixel.
     final jx = (.5 + index * .7548776662) % 1,
         jy = (.5 + index * .5698402910) % 1;
@@ -1248,7 +1439,8 @@ class Tracer {
         dx *= n;
         dy *= n;
         dz *= n;
-        _path(dx, dy, dz, px);
+        _lr = _lg = _lb = 0;
+        _path(eye, dx, dy, dz, px);
         // Les éclats isolés sont bornés.
         final top = math.max(_lr, math.max(_lg, _lb));
         final k = top > 6 ? 6 / top : 1.0;

@@ -152,6 +152,15 @@ class _PlansTab extends ConsumerWidget {
               label: Text(l.seeHouse),
             ),
           ),
+        if (b.house.levels.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton.icon(
+              onPressed: () => context.go('/project/${b.project.id}/levels'),
+              icon: const Icon(Icons.layers_outlined),
+              label: Text(l.allLevels),
+            ),
+          ),
         for (final row in b.plans) _tile(context, ref, row, fmt),
         const SizedBox(height: 8),
         FilledButton.icon(

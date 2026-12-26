@@ -207,8 +207,47 @@ Demande du propriétaire : câbles et tuyaux entre les étages, mode réel stabl
 | Structure, liste et prix sur téléphone; précision AR | **Non testé** |
 
 ### Limites connues
-- Sections, portées, contreventement et ancrage ne sont pas calculés. Chevrons, solives et clous ne sont pas dans la liste de matériaux.
+- Sections, portées, contreventement et ancrage ne sont pas calculés.
 - Plusieurs articles n'ont pas de prix relevé : le total est alors marqué partiel.
 
 ### Prochaine action
 Essai sur téléphone; faire valider le clouage avec l'édition du code de la province visée.
+
+## Session du 2026-12-26 (suite) — charpente chiffrée, tous les étages, visite et mode réel sur puce graphique
+Demande du propriétaire : solives, chevrons et clous dans la liste de matériaux; voir tous les étages ensemble; se déplacer dans les pièces; un mode réel moins lourd, plus net et plus fluide.
+
+### Changements
+- **Matériaux** (`structure_takeoff.dart`, `materials.dart`, `prices.dart`) : trois listes automatiques. « Solives et sous-plancher » (solives, rives, trémies, entretoises, panneaux); « Chevrons et charpente du toit » (chevrons, faîte, arêtiers, noues, bordures, solives de plafond, panneaux de toit); « Clous de charpente » par longueur. Les pièces comptées sont celles de la vue structure.
+- **Étages** (`levels_page.dart`, `house_page.dart`) : tous les plans côte à côte ou superposés; maison 3D éclatée.
+- **Visite** (`walk.dart`) : pièce par pièce, escaliers montés et descendus, toucher le sol pour s'y rendre, manette analogique. En esquisse et en mode réel.
+- **Mode réel** (`real_gpu.dart`, `real_bake.dart`, `real_mesh.dart`, `shaders/`) : la lumière est calculée une fois sur les surfaces, puis la puce graphique dessine chaque image à la définition de l'écran. L'ancien rendu sert encore à l'image fixe HD et aux appareils sans accès direct à la puce.
+
+### Décisions
+- Ni solives sur une dalle de béton ou au sous-sol, ni charpente de toit sur un étage couvert.
+- Les solives de plafond sont dessinées en 2x6 (et non 2x10), comme les chevrons et comme la liste. Aucune section n'est calculée : elle reste à choisir selon un plan approuvé.
+- Trois clous de 82 mm au bas de chaque chevron : même source que le reste du clouage (C.-B. 2012, lu par extraits, **non validé**). Le nombre au faîte et le clouage du sous-plancher sont des **hypothèses modifiables**, sans source validée.
+- Un prix de boîte de clous est ramené au clou : le coût réel sera celui de boîtes entières.
+- `flutter_gpu` (fourni avec Flutter, encore expérimental) est ajouté; les shaders compilés sont dans le dépôt et se régénèrent avec `tool/shaders.sh`.
+- Aucune migration.
+
+### Erreurs corrigées
+- Le haut des petits montants sous une fenêtre était compté cloué deux fois.
+- Lumière tachetée ou qui fuyait par les surfaces enfouies dans le nouveau rendu.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 225 réussis |
+| `flutter test` | 77 réussis, 1 ignoré (il exige la puce graphique) |
+| Ce même essai, puce graphique simulée | Réussi |
+| Captures de rendu, format téléphone (liste, étages, visite, mode réel) | Contrôlées |
+| Fluidité et chaleur du mode réel sur téléphone; iPhone; précision AR | **Non testé** |
+
+### Limites connues
+- Poutres, colonnes, entraits, pignons, contreventement et ancrages ne sont pas comptés; ni les clous des rives, des trémies, des plis de linteau, du revêtement mural et des panneaux de toit.
+- Une pièce plus longue que la longueur commerciale est comptée en morceaux, avec un avis.
+- Les clous de 51, 63 et 76 mm n'ont pas de prix relevé.
+
+### Prochaine action
+Mesurer la fluidité du mode réel sur le Z Fold; faire valider le clouage avec l'édition du code de la province visée.

@@ -346,6 +346,14 @@ Rational studDepthFor(Rational wallThickness) {
 final Rational _illustrativeHeader = Quantity.of('37/4', Unit.inch).si;
 final Rational _joistDepth = Quantity.of('37/4', Unit.inch).si;
 
+/// Solives de plafond, de la hauteur des chevrons dessinés.
+final Rational _ceilingDepth = Quantity.of('11/2', Unit.inch).si;
+
+/// Longueurs de clou citées par [joints].
+final Quantity nail63 = _len(rat('0.063')),
+    nail76 = _len(rat('0.076')),
+    nail82 = _len(rat('0.082'));
+
 /// Ossature complète et assemblages, à titre illustratif.
 ///
 /// Contrairement au métré (longueurs aux axes), les murs sont ici aboutés :
@@ -354,7 +362,8 @@ final Rational _joistDepth = Quantity.of('37/4', Unit.inch).si;
 ///
 /// [onFoundation] : niveau le plus bas, boulonné à la fondation; ailleurs la
 /// lisse est clouée au plancher. [holes] : trémies du plancher. [roof] : toit
-/// du niveau, seulement ce que les étages supérieurs ne couvrent pas.
+/// du niveau, seulement ce que les étages supérieurs ne couvrent pas. [rooms] :
+/// pièces dont le plancher et le plafond sont montés; toutes par défaut.
 StructureModel structureModel(
   Plan plan,
   Params p, {
@@ -366,6 +375,7 @@ StructureModel structureModel(
   bool onFoundation = true,
   List<List<(double, double)>> holes = const [],
   RoofModel? Function()? roof,
+  Set<String>? rooms,
 }) {
   final faces = <Face3>[], parts = <String, StructurePart>{};
   final warnings = <Bi>[];
@@ -649,9 +659,20 @@ StructureModel structureModel(
       const h = .006, eps = .0008;
       final low = bd, top = height.toDouble(), zt = zTop.toDouble();
       // Têtes tournées vers le bout du mur (s), une face (d) ou le haut (z).
-      void head(double s, double d, double z, {int ds = 0, int dd = 0}) {
+      void head(
+        Quantity size,
+        double s,
+        double d,
+        double z, {
+        int ds = 0,
+        int dd = 0,
+      }) {
         final ref = 'm${parts.length}';
-        parts[ref] = StructurePart(MemberKind.nail, wallId: wallAt(_r(s)));
+        parts[ref] = StructurePart(
+          MemberKind.nail,
+          length: size,
+          wallId: wallAt(_r(s)),
+        );
         final v = ds != 0
             ? [
                 f.at(s, d - h * ds, z - h),
@@ -688,18 +709,19 @@ StructureModel structureModel(
         final up = math.min(.03, (z1 - z0) / 3);
         for (final z in [z0 + up, z1 - up]) {
           for (final d in [-hd / 2, hd / 2]) {
-            head(s0 - eps, d, z, ds: -1);
-            head(s1 + eps, d, z, ds: 1);
+            head(nail63, s0 - eps, d, z, ds: -1);
+            head(nail63, s1 + eps, d, z, ds: 1);
           }
         }
       }
 
       // Rangée régulière, en quinconce.
-      void row(double s0, double s1, double step, double z) {
+      void row(Quantity size, double s0, double s1, double step, double z) {
         final n = math.max(1, ((s1 - s0 - .1) / step).ceil());
         if (s1 - s0 < .12) return;
         for (var i = 0; i <= n; i++) {
           head(
+            size,
             s0 + .05 + (s1 - s0 - .1) * i / n,
             i.isEven ? -hd / 2 : hd / 2,
             z,
@@ -733,10 +755,18 @@ StructureModel structureModel(
                   (o.s0 == at || o.s1 == at),
             );
             final (left, right) = (!tight(m.s0), !tight(m.s1));
-            for (final z in [z0 + up, z1 - up]) {
+            // Sous un appui, le haut est cloué en bout à travers lui.
+            final under = framing.members.any(
+              (o) =>
+                  o.kind == MemberKind.sill &&
+                  o.z0 == m.z1 &&
+                  o.s0 <= m.s0 &&
+                  m.s1 <= o.s1,
+            );
+            for (final z in [z0 + up, if (!under) z1 - up]) {
               for (final d in [-hd / 2, hd / 2]) {
-                if (left) head(s0 - eps, d, z, ds: -1);
-                if (right) head(s1 + eps, d, z, ds: 1);
+                if (left) head(nail63, s0 - eps, d, z, ds: -1);
+                if (right) head(nail63, s1 + eps, d, z, ds: 1);
               }
             }
           case MemberKind.jack:
@@ -751,6 +781,7 @@ StructureModel structureModel(
             for (var i = 0; i <= n; i++) {
               final z = z0 + .15 + (z1 - z0 - .3) * i / n;
               head(
+                nail76,
                 left ? s1 + eps : s0 - eps,
                 i.isEven ? -hd / 2 : hd / 2,
                 z,
@@ -762,6 +793,7 @@ StructureModel structureModel(
             for (final side in [-1, 1]) {
               for (final k in [.3, .7]) {
                 head(
+                  nail82,
                   side < 0 ? s0 - bd - eps : s1 + bd + eps,
                   k < .5 ? -hd / 2 : hd / 2,
                   z0 + (z1 - z0) * k,
@@ -775,13 +807,13 @@ StructureModel structureModel(
               if (o.s0 < m.s0 || o.s1 > m.s1) continue;
               final c = ((o.s0 + o.s1) / rat(2)).toDouble();
               for (final d in [-hd / 2, hd / 2]) {
-                head(c, d, z1 + eps);
+                head(nail82, c, d, z1 + eps);
               }
             }
           case MemberKind.bottomPlate:
             final outer = plan.roomsOf(wallAt(_r(mid))).length < 2;
             if (!outer || !onFoundation) {
-              row(s0, s1, outer ? .4 : .6, z1 + eps);
+              row(nail82, s0, s1, outer ? .4 : .6, z1 + eps);
               break;
             }
             // Boulon, rondelle et écrou, au plus aux 2,4 m.
@@ -808,7 +840,7 @@ StructureModel structureModel(
         }
       }
       if (plates > 1) {
-        row(0, length.toDouble(), .6, top + eps);
+        row(nail76, 0, length.toDouble(), .6, top + eps);
         // Chevauchement des coins et refends : bois sur bois.
         for (final s in [
           if (e0.signum > 0) e0,
@@ -816,7 +848,7 @@ StructureModel structureModel(
           for (final (c, _) in crossings) c,
         ]) {
           for (final (x, y) in [(-.02, -.02), (.02, .02)]) {
-            head(s.toDouble() + x, y, top + eps);
+            head(nail76, s.toDouble() + x, y, top + eps);
           }
         }
       }
@@ -836,16 +868,18 @@ StructureModel structureModel(
   if (layers.contains(StructureLayer.floor) ||
       layers.contains(StructureLayer.subfloor)) {
     for (final r in plan.rooms.values) {
+      if (rooms != null && !rooms.contains(r.id)) continue;
       final frame = _JoistFrame.of(plan, r, holes);
       if (layers.contains(StructureLayer.floor)) {
         frame.joists(
           p.q('spacing').si.toDouble(),
           -_joistDepth.toDouble() - .02,
+          _joistDepth.toDouble(),
           rims,
           put,
           nail: nailed
               ? (face, ref) {
-                  parts[ref] = const StructurePart(MemberKind.nail);
+                  parts[ref] = StructurePart(MemberKind.nail, length: nail82);
                   faces.add(face);
                 }
               : null,
@@ -864,9 +898,11 @@ StructureModel structureModel(
   if (layers.contains(StructureLayer.ceiling)) {
     rims.clear();
     for (final r in plan.rooms.values) {
+      if (rooms != null && !rooms.contains(r.id)) continue;
       _JoistFrame.of(plan, r, const []).joists(
         p.q('spacing').si.toDouble(),
         r.ceilingHeight.toDouble(),
+        _ceilingDepth.toDouble(),
         rims,
         put,
         next: () => 'm${parts.length}',
@@ -1084,12 +1120,13 @@ class _JoistFrame {
   void joists(
     double gap,
     double z0,
+    double depth,
     Set<String> rims,
     _Put put, {
     required String Function() next,
     void Function(Face3 face, String ref)? nail,
   }) {
-    final z1 = z0 + _joistDepth.toDouble();
+    final z1 = z0 + depth;
     final us = [for (final (a, b) in pts) a * ux + b * uy];
     final lo = us.reduce(math.min), hi = us.reduce(math.max);
     final (ax, ay) = (LineFrame.raw(0, 0, vx, vy), LineFrame.raw(0, 0, ux, uy));

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,12 +16,22 @@ import 'plan_canvas.dart';
 import 'real_view.dart';
 import 'scene3d.dart';
 import 'share_shot.dart';
+import 'walk.dart';
 import 'widgets.dart';
 
 /// Ce qui est affiché de la maison.
 @immutable
 class HouseView {
-  const HouseView({this.top, this.roofs = true, this.ground = true});
+  const HouseView({
+    this.top,
+    this.roofs = true,
+    this.ground = true,
+    this.inside = false,
+    this.apart = false,
+  });
+
+  /// Visite : tous les niveaux, plafonds posés, escaliers ouverts.
+  static const visit = HouseView(ground: false, inside: true);
 
   /// Dernier niveau montré; `null` = toute la maison.
   final String? top;
@@ -28,15 +39,21 @@ class HouseView {
 
   /// Terrain en place : les sous-sols sont enterrés.
   final bool ground;
+  final bool inside;
+
+  /// Étages écartés, chacun ouvert vers l'avant.
+  final bool apart;
 
   @override
   bool operator ==(Object other) =>
       other is HouseView &&
       other.top == top &&
       other.roofs == roofs &&
-      other.ground == ground;
+      other.ground == ground &&
+      other.inside == inside &&
+      other.apart == apart;
   @override
-  int get hashCode => Object.hash(top, roofs, ground);
+  int get hashCode => Object.hash(top, roofs, ground, inside, apart);
 }
 
 /// Maison prête à peindre, tranche par tranche.
@@ -45,8 +62,9 @@ class HouseScene {
     : slices = houseSlices(
         building,
         top: _top(building, view),
-        roofs: view.roofs && view.top == null,
-        basements: !view.ground || _buried(building, view),
+        roofs: view.roofs && view.top == null && !view.apart,
+        basements: !view.ground || view.apart || _buried(building, view),
+        inside: view.inside,
       ) {
     for (final s in slices) {
       final before = old?.scenes[s.level.id];
@@ -54,10 +72,29 @@ class HouseScene {
         s.level.plan,
         before?.plan == s.level.plan ? null : before,
         s.wells,
-        s.shell,
+        // Les plafonds sont triés avec le reste : ils cachent ce qui est
+        // au-dessus, sauf dans les trémies.
+        view.inside ? [...s.shell, ..._ceilings(s.level)] : s.shell,
       );
+      if (view.inside) scenes[s.level.id]!.ceilings = const [];
     }
   }
+
+  Iterable<Face3> _ceilings(Level l) sync* {
+    final open = building.above(l.id) == null
+        ? const <List<(double, double)>>[]
+        : stairWells(l.plan);
+    for (final f in floorFaces(l.plan, holes: open)) {
+      final z = l.plan.rooms[f.ref]!.ceilingHeight.toDouble();
+      yield Face3(FaceKind.trim, [
+        for (final p in f.points.reversed) V3(p.x, p.y, z),
+      ], color: 0xFFFAFAF8);
+    }
+  }
+
+  /// Hauteur à l'écran d'une tranche.
+  double baseOf(HouseSlice s) =>
+      s.base + (view.apart ? slices.indexOf(s) * 2.4 : 0);
 
   static int? _top(Building b, HouseView v) {
     final i = v.top == null ? -1 : b.indexOf(v.top!);
@@ -80,21 +117,22 @@ class HouseScene {
   late final List<(double, Networks)> networks = () {
     final all = houseNetworks(building);
     return [
-      for (final s in slices) (s.base, all[building.indexOf(s.level.id)]),
+      for (final s in slices) (baseOf(s), all[building.indexOf(s.level.id)]),
     ];
   }();
 
   /// La maison est ouverte par le dessus : murs avant escamotés.
-  bool get open => view.top != null || !view.roofs;
-  bool get grass => view.ground && !slices.any((s) => s.level.basement);
+  bool get open => view.top != null || !view.roofs || view.apart;
+  bool get grass =>
+      view.inside || (view.ground && !slices.any((s) => s.level.basement));
 
   Camera3 fit(double aspect) => Camera3.around(
     [
       for (final s in slices)
         (
           s.level.plan,
-          s.base,
-          s.base +
+          baseOf(s),
+          baseOf(s) +
               s.level.plan.ceiling.toDouble() +
               (s == slices.last && !open ? 1.2 : 0),
         ),
@@ -108,6 +146,8 @@ class HouseScene {
     final last = slices.last, z = last.base;
     return RealSubject(
       last.level.plan,
+      closed: view.inside,
+      grade: view.inside ? -z : null,
       hidden: open
           ? scenes[last.level.id]!.cutWalls(c.eye - V3(0, 0, z))
           : const {},
@@ -135,7 +175,8 @@ class HousePage extends ConsumerStatefulWidget {
   ConsumerState<HousePage> createState() => _HousePageState();
 }
 
-class _HousePageState extends ConsumerState<HousePage> {
+class _HousePageState extends ConsumerState<HousePage>
+    with SingleTickerProviderStateMixin {
   HouseView _view = const HouseView();
   HouseScene? _scene;
   String _key = '';
@@ -144,6 +185,13 @@ class _HousePageState extends ConsumerState<HousePage> {
   Size _size = Size.zero;
   bool _real = false, _wired = false;
   double _zoom = 1;
+
+  /// Vue et caméra d'avant la visite.
+  (HouseView, Camera3?)? _before;
+  Glide? _glide;
+  late final Ticker _ticker = createTicker(_tick);
+  Duration _last = Duration.zero;
+  bool get _walking => _view.inside;
   final _shot = GlobalKey();
 
   HouseScene? _build(ProjectBundle b) {
@@ -167,11 +215,123 @@ class _HousePageState extends ConsumerState<HousePage> {
     _camera = null;
   });
 
+  // ---- Visite
+
+  void _enter(Building b, [int? level]) {
+    final at = level ?? b.levels.indexWhere((l) => !l.basement);
+    final l = b.levels[math.max(0, at)];
+    setState(() {
+      _before ??= (_view, _camera);
+      _view = HouseView.visit;
+      _wired = false;
+      _glide = null;
+      _camera = enterRoom(l.plan, l.plan.rooms.values.first, l.base.toDouble());
+    });
+  }
+
+  void _leave() => setState(() {
+    final (view, camera) = _before ?? (const HouseView(), null);
+    _view = view;
+    _camera = camera;
+    _before = null;
+    _glide = null;
+  });
+
+  void _go(Glide g) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _camera = g.at(g.total, 9, _camera!));
+      return;
+    }
+    _glide = g;
+    _last = Duration.zero;
+    _ticker
+      ..stop()
+      ..start();
+  }
+
+  void _tick(Duration t) {
+    final g = _glide, now = _camera;
+    if (g == null || now == null || !_walking) {
+      _glide = null;
+      return _ticker.stop();
+    }
+    final s = t.inMicroseconds / 1e6;
+    final dt = math.min(.1, (t - _last).inMicroseconds / 1e6);
+    _last = t;
+    setState(() => _camera = g.at(s, dt, now));
+    if (s >= g.total) {
+      _glide = null;
+      _ticker.stop();
+    }
+  }
+
+  /// Vrai si (x, y) est dans le polygone convexe [w].
+  static bool _within(List<(double, double)> w, double x, double y) {
+    for (var i = 0; i < w.length; i++) {
+      final (ax, ay) = w[i];
+      final (bx, by) = w[(i + 1) % w.length];
+      if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) < 0) return false;
+    }
+    return true;
+  }
+
+  /// Va vers le point touché; un escalier touché se monte ou se descend.
+  void _tap(HouseScene scene, Offset at) {
+    if (!_walking || _glide != null) return;
+    final c = _camera!, walk = HouseWalk(scene.building);
+    final ray = c.ray(at, _size);
+    V3? spot;
+    String? ref;
+    var best = double.infinity;
+    for (final s in scene.slices) {
+      final eye = c.eye - V3(0, 0, s.base), view = scene.scenes[s.level.id]!;
+      final hit = view.pick(eye, ray, (_) => true);
+      if (hit != null) {
+        final d = (hit.$2 - eye).length;
+        if (d < best) (best, spot, ref) = (d, hit.$2, hit.$1.ref);
+      }
+      final floor = c
+          .copyWith(target: eye)
+          .onPlane(at, _size, const V3(0, 0, 0), const V3(0, 0, 1));
+      if (floor != null &&
+          eye.z > 0 &&
+          (floor - eye).length < best - .01 &&
+          s.level.plan.roomAt(Pt(fromDouble(floor.x), fromDouble(floor.y))) !=
+              null &&
+          !s.wells.any((w) => _within(w, floor.x, floor.y))) {
+        (best, spot, ref) = ((floor - eye).length, floor, null);
+      }
+    }
+    if (spot == null) return;
+    final item = scene.slices
+        .map((s) => s.level.plan.items[ref])
+        .whereType<Item>()
+        .firstOrNull;
+    if (item != null && isStairs(item.type)) {
+      final r = walk.routes(c).firstOrNull;
+      if (r != null) _go(Glide(c, r.points, end: r.facing));
+      return;
+    }
+    // Devant un mur ou un meuble, on s'arrête un peu avant.
+    final d = spot - c.eye, l = math.sqrt(d.x * d.x + d.y * d.y);
+    if (l < .3) return;
+    final keep = ref == null ? 1.0 : math.max(0, l - .7) / l;
+    final to = walk.reach(c, c.target + V3(d.x * keep, d.y * keep, 0));
+    if ((to.target - c.target).length < .05) return;
+    _go(Glide(c, [to.target], turns: false));
+  }
+
   RealSubject _real3(HouseScene s) {
     final next = s.subject(_camera!);
     return _subject != null && _subject!.same(next) && _subject!.sees(next)
         ? _subject!
         : _subject = next;
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
   }
 
   @override
@@ -189,6 +349,13 @@ class _HousePageState extends ConsumerState<HousePage> {
       appBar: AppBar(
         title: Text(l.house),
         actions: [
+          if (scene != null && scene.building.levels.length > 1)
+            IconButton(
+              tooltip: l.allLevels,
+              icon: const Icon(Icons.layers_outlined),
+              onPressed: () =>
+                  context.go('/project/${widget.projectId}/levels'),
+            ),
           if (scene != null)
             IconButton(
               tooltip: l.shareImage,
@@ -220,7 +387,9 @@ class _HousePageState extends ConsumerState<HousePage> {
             : Column(
                 children: [
                   Expanded(child: _stage(context, scene)),
-                  _bar(context, b, scene),
+                  _walking
+                      ? _visitBar(context, scene)
+                      : _bar(context, b, scene),
                 ],
               ),
       ),
@@ -252,6 +421,9 @@ class _HousePageState extends ConsumerState<HousePage> {
                   },
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
+                    onTapUp: _walking
+                        ? (d) => _tap(scene, d.localPosition)
+                        : null,
                     onScaleStart: (_) => _zoom = 1,
                     onScaleUpdate: (d) => setState(() {
                       if (d.pointerCount > 1) {
@@ -287,6 +459,15 @@ class _HousePageState extends ConsumerState<HousePage> {
                                       V3(0, 0, scene.slices.last.base),
                                 ),
                                 subject: _real3(scene),
+                                level: _walking
+                                    ? scene
+                                              .building
+                                              .levels[HouseWalk(scene.building)
+                                                  .levelOf(camera)]
+                                              .base
+                                              .toDouble() -
+                                          scene.slices.last.base
+                                    : 0,
                                 size: _size,
                               ),
                             ),
@@ -306,72 +487,171 @@ class _HousePageState extends ConsumerState<HousePage> {
                 onChanged: (v) => setState(() {
                   _real = v;
                   if (v) _wired = false;
+                  // Les étages écartés n'existent qu'en dessin.
+                  if (v && _view.apart) _show(const HouseView());
                 }),
               ),
             ),
-            Positioned(
-              right: 8,
-              top: 8,
-              child: ToolSurface(
-                child: Column(
-                  children: [
-                    IconButton(
-                      tooltip: l.fitView,
-                      icon: const Icon(Icons.center_focus_strong),
-                      onPressed: () => setState(() => _camera = null),
-                    ),
-                    IconButton(
-                      tooltip: l.rotateRight,
-                      icon: const Icon(Icons.rotate_right),
-                      onPressed: () => setState(
-                        () => _camera = _camera!.copyWith(
-                          yaw: _camera!.yaw - math.pi / 4,
-                        ),
-                      ),
-                    ),
-                    if (scene.building.levels.any(
-                      (x) => x.plan.items.isNotEmpty,
-                    ))
+            if (_walking)
+              Positioned(
+                left: 12,
+                bottom: 12,
+                child: WalkPad(
+                  onStep: (m) => setState(() {
+                    _glide = null;
+                    _camera = HouseWalk(scene.building).step(_camera!, m);
+                  }),
+                  onTurn: (a) => setState(() {
+                    _glide = null;
+                    _camera = _camera!.copyWith(yaw: _camera!.yaw + a);
+                  }),
+                ),
+              ),
+            if (!_walking)
+              Positioned(
+                right: 8,
+                top: 8,
+                child: ToolSurface(
+                  child: Column(
+                    children: [
                       IconButton(
-                        tooltip: l.showNetworks,
-                        isSelected: _wired,
-                        icon: const Icon(Icons.cable),
-                        onPressed: () => setState(() {
-                          _wired = !_wired;
-                          if (_wired) _real = false;
-                        }),
+                        tooltip: l.fitView,
+                        icon: const Icon(Icons.center_focus_strong),
+                        onPressed: () => setState(() => _camera = null),
                       ),
-                    IconButton(
-                      tooltip: l.showRoof,
-                      isSelected: _view.roofs && _view.top == null,
-                      icon: const Icon(Icons.roofing),
-                      onPressed: () => _show(
-                        HouseView(
-                          roofs: !(_view.roofs && _view.top == null),
-                          ground: _view.ground,
-                        ),
-                      ),
-                    ),
-                    if (scene.building.levels.any((x) => x.basement))
                       IconButton(
-                        tooltip: l.showGround,
-                        isSelected: _view.ground,
-                        icon: const Icon(Icons.grass),
-                        onPressed: () => _show(
-                          HouseView(
-                            top: _view.top,
-                            roofs: _view.roofs,
-                            ground: !_view.ground,
+                        tooltip: l.rotateRight,
+                        icon: const Icon(Icons.rotate_right),
+                        onPressed: () => setState(
+                          () => _camera = _camera!.copyWith(
+                            yaw: _camera!.yaw - math.pi / 4,
                           ),
                         ),
                       ),
-                  ],
+                      if (scene.building.levels.any(
+                        (x) => x.plan.items.isNotEmpty,
+                      ))
+                        IconButton(
+                          tooltip: l.showNetworks,
+                          isSelected: _wired,
+                          icon: const Icon(Icons.cable),
+                          onPressed: () => setState(() {
+                            _wired = !_wired;
+                            if (_wired) _real = false;
+                          }),
+                        ),
+                      if (scene.building.levels.length > 1)
+                        IconButton(
+                          tooltip: l.apart,
+                          isSelected: _view.apart,
+                          icon: const Icon(Icons.unfold_more),
+                          onPressed: () {
+                            _show(HouseView(apart: !_view.apart));
+                            if (_view.apart) _real = false;
+                          },
+                        ),
+                      IconButton(
+                        tooltip: l.showRoof,
+                        isSelected: _view.roofs && _view.top == null,
+                        icon: const Icon(Icons.roofing),
+                        onPressed: () => _show(
+                          HouseView(
+                            roofs: !(_view.roofs && _view.top == null),
+                            ground: _view.ground,
+                          ),
+                        ),
+                      ),
+                      if (scene.building.levels.any((x) => x.basement))
+                        IconButton(
+                          tooltip: l.showGround,
+                          isSelected: _view.ground,
+                          icon: const Icon(Icons.grass),
+                          onPressed: () => _show(
+                            HouseView(
+                              top: _view.top,
+                              roofs: _view.roofs,
+                              ground: !_view.ground,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },
+    );
+  }
+
+  Widget _visitBar(BuildContext context, HouseScene scene) {
+    final l = context.l, b = scene.building, walk = HouseWalk(b);
+    final at = walk.levelOf(_camera!), here = b.levels[at];
+    final room = walk.roomOf(_camera!)?.id;
+    return Material(
+      elevation: 8,
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 6,
+                children: [
+                  if (b.levels.length > 1)
+                    for (final (i, x) in b.levels.indexed.toList().reversed)
+                      ChoiceChip(
+                        avatar: const Icon(Icons.layers_outlined, size: 18),
+                        showCheckmark: false,
+                        label: Text(x.name),
+                        selected: i == at,
+                        onSelected: (_) => _enter(b, i),
+                      ),
+                  for (final r in here.plan.rooms.values)
+                    ChoiceChip(
+                      label: Text(r.name),
+                      selected: r.id == room,
+                      onSelected: (_) => setState(() {
+                        _glide = null;
+                        _camera = enterRoom(here.plan, r, here.base.toDouble());
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _leave,
+                    icon: const Icon(Icons.logout),
+                    label: Text(l.leaveVisit),
+                  ),
+                  for (final r in walk.routes(_camera!))
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _go(Glide(_camera!, r.points, end: r.facing)),
+                      icon: Icon(
+                        r.up ? Icons.arrow_upward : Icons.arrow_downward,
+                      ),
+                      label: Text(
+                        r.up ? l.goUp(r.to.name) : l.goDown(r.to.name),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Text(l.visitHint, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
     );
   }
 
@@ -428,6 +708,14 @@ class _HousePageState extends ConsumerState<HousePage> {
               child: Row(
                 spacing: 8,
                 children: [
+                  FilledButton.icon(
+                    onPressed: () => _enter(
+                      building,
+                      _view.top == null ? null : building.indexOf(chosen),
+                    ),
+                    icon: const Icon(Icons.directions_walk),
+                    label: Text(l.visitHouse),
+                  ),
                   FilledButton.tonalIcon(
                     onPressed: () =>
                         showShell(context, widget.projectId, chosen),
@@ -480,7 +768,7 @@ class HousePainter extends CustomPainter {
     final slices = house.slices, z = camera.eye.z;
     var own = 0;
     for (var i = 0; i < slices.length; i++) {
-      if (slices[i].base <= z) own = i;
+      if (house.baseOf(slices[i]) <= z) own = i;
     }
     _sky(canvas, size);
     if (house.grass) _lawn(canvas, size);
@@ -492,11 +780,13 @@ class HousePainter extends CustomPainter {
       final s = slices[i];
       Scene3Painter(
         scene: house.scenes[s.level.id]!,
-        camera: camera.copyWith(target: camera.target - V3(0, 0, s.base)),
+        camera: camera.copyWith(
+          target: camera.target - V3(0, 0, house.baseOf(s)),
+        ),
         selected: const {},
         accent: const Color(0xFFE0702E),
         dark: dark,
-        cut: house.open && i == slices.length - 1,
+        cut: house.open && (house.view.apart || i == slices.length - 1),
         backdrop: false,
       ).paint(canvas, size);
     }
