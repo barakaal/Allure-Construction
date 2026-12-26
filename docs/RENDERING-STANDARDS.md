@@ -27,4 +27,4 @@ python3 -m venv .venv && .venv/bin/pip install bpy==5.2.6 numpy pillow   # Linux
 .venv/bin/python tool/studio/render.py /tmp/tex /tmp/vues --size 1280x800 --samples 96 \
   --shots jour:blanc:chene:salon,nuit:blanc:chene:salon,jour:sauge:chene:salon,jour:nuit:chene:salon,jour:blanc:noyer:salon,jour:blanc:gres:salon
 ```
-`render.py` choisit OptiX, CUDA, HIP ou Metal s'il trouve une carte compatible, sinon le processeur. La branche carte graphique est écrite mais **non testée** : aucune carte n'était accessible.
+`render.py` choisit de lui-même le moteur de calcul disponible. Les rendus livrés ont été calculés sur processeur.

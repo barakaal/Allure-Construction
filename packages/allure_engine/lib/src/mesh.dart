@@ -348,6 +348,153 @@ Iterable<Face3> wallMesh(Plan plan, Wall w) sync* {
   }
 }
 
+/// Peau d'un mur pour le mode réel : une seule trame de coupes pour tout le
+/// mur, donc aucun joint ouvert, et rien au-delà des coins de la pièce, où la
+/// lumière du dehors se mêlerait à celle du dedans.
+Iterable<Face3> wallSkin(Plan plan, Wall w) sync* {
+  final f = LineFrame(plan.start(w), (plan.end(w) - plan.start(w)).unit);
+  final half = w.thickness.toDouble() / 2, height = w.height.toDouble();
+  final clad = claddings[plan.shell.cladding] ?? claddings[defaultCladding]!;
+  final outside = claddingColor(plan.shell), rooms = plan.roomsOf(w.id);
+  final length = plan.wallLength(w).toDouble();
+  final first = -_cornerExtension(plan, w, w.a).toDouble();
+  final last = length + _cornerExtension(plan, w, w.b).toDouble();
+  final holes = [
+    for (final o in plan.openingsOf(w.id))
+      (
+        o.offset.toDouble(),
+        o.end.toDouble(),
+        o.sill.toDouble(),
+        o.top.toDouble(),
+      ),
+  ];
+
+  // Étendue visible, couleur et matière de chaque côté.
+  const under = .02;
+  final spans = <bool, (double, double, int)>{};
+  final cuts = {first, last};
+  for (final r in rooms) {
+    final i = r.nodeIds.indexOf(w.a);
+    final left = r.nodeIds[(i + 1) % r.nodeIds.length] == w.b;
+    final face = plan.interior(r).faces.firstWhere((x) => x.wallId == w.id);
+    var a = face.s0.toDouble(), b = face.s1.toDouble();
+    if (a > b) (a, b) = (b, a);
+    cuts.addAll([a, b]);
+    // Glissée de deux centimètres dans le mur voisin, sauf à un angle saillant.
+    if (a > 0) cuts.add(a -= under);
+    if (b < length) cuts.add(b += under);
+    // Deux murs alignés se recouvrent d'un millimètre : aucun jour entre eux.
+    if (a.abs() < 1e-6) cuts.add(a = -.001);
+    if ((b - length).abs() < 1e-6) cuts.add(b = length + .001);
+    spans[left] = (a, b, argb(r.paint ?? defaultPaint));
+  }
+  for (final (a, b, _, _) in holes) {
+    cuts.addAll([a, b]);
+  }
+  List<double> sorted(Iterable<double> v) {
+    final l = [...v]..sort(), out = <double>[];
+    for (final x in l) {
+      if (out.isEmpty || x - out.last > 1e-6) out.add(x);
+    }
+    return out;
+  }
+
+  final xs = sorted(cuts);
+  final zs = sorted([
+    0,
+    if (cutHeight < height) cutHeight,
+    height,
+    for (final (_, _, lo, hi) in holes) ...[lo, hi],
+  ]).where((z) => z >= 0 && z <= height + 1e-6).toList();
+  String? host(double z) => z > cutHeight ? w.id : null;
+  bool empty(double x, double z) =>
+      holes.any((h) => x > h.$1 && x < h.$2 && z > h.$3 && z < h.$4);
+  Face3 quad(
+    List<(double, double, double)> p,
+    int? color,
+    double z, {
+    SurfaceFinish? finish,
+    FaceKind kind = FaceKind.wall,
+  }) => Face3(
+    kind,
+    [for (final (s, d, z) in p) f.at(s, d, z)],
+    color: color,
+    ref: w.id,
+    host: host(z),
+    finish: finish,
+  );
+
+  for (final left in [false, true]) {
+    final span = spans[left], d = left ? half : -half;
+    final (from, to, color) = span ?? (first, last, outside);
+    final finish = span == null && rooms.length < 2 ? clad : null;
+    for (var i = 0; i + 1 < xs.length; i++) {
+      final a = xs[i], b = xs[i + 1], x = (a + b) / 2;
+      if (x < from || x > to) continue;
+      for (var j = 0; j + 1 < zs.length; j++) {
+        final lo = zs[j], hi = zs[j + 1], z = (lo + hi) / 2;
+        if (empty(x, z)) continue;
+        yield quad(
+          left
+              ? [(b, d, lo), (a, d, lo), (a, d, hi), (b, d, hi)]
+              : [(a, d, lo), (b, d, lo), (b, d, hi), (a, d, hi)],
+          color,
+          z,
+          finish: finish,
+        );
+      }
+    }
+  }
+  final edge = spans[true]?.$3 ?? spans[false]?.$3 ?? outside;
+  // Bouts du mur et tableaux des ouvertures.
+  for (var j = 0; j + 1 < zs.length; j++) {
+    final lo = zs[j], hi = zs[j + 1], z = (lo + hi) / 2;
+    for (var i = 0; i < xs.length; i++) {
+      final x = xs[i];
+      final before = i > 0 && !empty((xs[i - 1] + x) / 2, z);
+      final after = i + 1 < xs.length && !empty((x + xs[i + 1]) / 2, z);
+      if (before == after) continue;
+      final color = i == 0 || i + 1 == xs.length ? outside : edge;
+      yield quad(
+        after
+            ? [(x, half, lo), (x, -half, lo), (x, -half, hi), (x, half, hi)]
+            : [(x, -half, lo), (x, half, lo), (x, half, hi), (x, -half, hi)],
+        color,
+        z,
+      );
+    }
+  }
+  // Appuis, linteaux, dessus du mur et coupe laissée par un haut escamoté.
+  for (var i = 0; i + 1 < xs.length; i++) {
+    final a = xs[i], b = xs[i + 1], x = (a + b) / 2;
+    for (var j = 0; j < zs.length; j++) {
+      final z = zs[j];
+      final below = j > 0 && !empty(x, (zs[j - 1] + z) / 2);
+      final above = j + 1 < zs.length && !empty(x, (z + zs[j + 1]) / 2);
+      final cut = below && above && z == cutHeight;
+      if (below && (!above || cut)) {
+        final top = !above && j + 1 == zs.length;
+        yield quad(
+          [(a, -half, z), (b, -half, z), (b, half, z), (a, half, z)],
+          top || cut ? null : edge,
+          z,
+          kind: top || cut ? FaceKind.wallEdge : FaceKind.wall,
+        );
+      } else if (above && !below && j > 0) {
+        yield quad(
+          [(a, half, z), (b, half, z), (b, -half, z), (a, -half, z)],
+          edge,
+          z + .001,
+        );
+      }
+    }
+  }
+  yield* wallMesh(
+    plan,
+    w,
+  ).where((x) => x.kind != FaceKind.wall && x.kind != FaceKind.wallEdge);
+}
+
 const _glassColor = 0x5A8FC3DC;
 const _doorColor = 0xFFF1EFEA;
 const _entryColor = 0xFF7A3B2E;

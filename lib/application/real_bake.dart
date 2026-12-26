@@ -96,7 +96,9 @@ class RealBake {
   }
 
   /// Tirages par cellule et adoucissement (m) de chaque passe.
-  static const _passes = [(6, 1.2), (16, .95), (36, .75), (70, .6), (130, .5)];
+  /// La première suit les rayons de rebond en rebond; les suivantes relisent
+  /// la lumière déjà trouvée ([LightCache]), presque sans grain.
+  static const _passes = [(6, 1.2), (24, .7), (40, .55), (64, .45), (96, .4)];
 
   /// Point de vue sans objet : seule la lumière compte ici.
   static const _nowhere = TraceView(
@@ -117,14 +119,23 @@ class RealBake {
     var known = <int, (double, double, double)>{};
     var sum = Float32List(0), weight = 0.0;
     var trust = Float32List(0), deep = Float32List(0);
-    var most = Float32List(0);
+    var most = Float32List(0), shown = Float32List(0);
+    var from = 0;
     var id = -1, pass = 0, waiting = 0, sent = false;
     var picks = Int32List(0), suns = Float32List(0);
 
     void next() {
       waiting = crew.length;
       for (var i = 0; i < crew.length; i++) {
-        crew[i].send((id, pass, _passes[pass].$1, i, crew.length, most));
+        crew[i].send((
+          id,
+          (pass, from),
+          _passes[pass].$1,
+          i,
+          crew.length,
+          most,
+          pass == 0 ? null : shown,
+        ));
       }
     }
 
@@ -135,7 +146,8 @@ class RealBake {
       for (var i = 0; i < raw.length; i++) {
         raw[i] = sum[i] * k;
       }
-      final cells = m.soften(raw, reach, trust), light = m.spread(cells);
+      final cells = shown = m.soften(raw, reach, trust);
+      final light = m.spread(cells);
       for (var i = 0; i < most.length; i++) {
         // Au plus quinze fois la clarté du lieu.
         final l = cells[i * 3] + cells[i * 3 + 1] + cells[i * 3 + 2];
@@ -219,14 +231,11 @@ class RealBake {
       deep = Float32List(m.cellCount);
       most = Float32List(m.cellCount)..fillRange(0, m.cellCount, 4);
       weight = 0;
-      pass = 0;
+      pass = from = 0;
       sent = false;
       // Points témoins : au hasard, mais toujours les mêmes.
       final rng = math.Random(7), t = Tracer(s, _nowhere, 1, 1);
-      final n = m.cellOf.length;
-      picks = Int32List.fromList([
-        for (var i = 0; i < math.min(n, 1600); i++) rng.nextInt(n),
-      ]);
+      picks = _witnesses(m, rng);
       suns = Float32List.fromList([
         for (final v in picks) t.sunAt(_at(m, v, 0), _at(m, v, 3)),
       ]);
@@ -300,8 +309,9 @@ class RealBake {
           if (--waiting > 0) return;
           weight += n;
           report(_passes[pass].$2, (pass + 1) / _passes.length);
-          if (pass == 0) {
-            // Le premier jet, sans borne, ne sert qu'à estimer la clarté.
+          from += _passes[pass].$1;
+          if (pass < 2) {
+            // Les deux premiers jets ne servent qu'à nourrir les suivants.
             sum.fillRange(0, sum.length, 0);
             weight = 0;
           }
@@ -318,6 +328,34 @@ class RealBake {
     }
     await started.future;
     up.send(rx.sendPort);
+  }
+
+  /// Sommets tirés selon l'aire qu'ils couvrent : un coin finement maillé ne
+  /// pèse pas plus lourd qu'un grand mur.
+  static Int32List _witnesses(RealMesh m, math.Random rng) {
+    final n = m.index.length ~/ 3, v = m.vertices, sum = Float64List(n + 1);
+    V3 at(int i) {
+      final o = m.index[i] * RealMesh.stride;
+      return V3(v[o], v[o + 1], v[o + 2]);
+    }
+
+    for (var i = 0; i < n; i++) {
+      final a = at(i * 3), b = at(i * 3 + 1), c = at(i * 3 + 2);
+      // Le terrain lointain, immense, compte à peine plus qu'un pan de mur.
+      sum[i + 1] = sum[i] + math.min(.05, (b - a).cross(c - a).length / 2);
+    }
+    return Int32List.fromList([
+      for (var k = 0; k < math.min(n, 1600); k++)
+        () {
+          final t = rng.nextDouble() * sum[n];
+          var lo = 0, hi = n - 1;
+          while (lo < hi) {
+            final mid = (lo + hi) >> 1;
+            sum[mid + 1] < t ? lo = mid + 1 : hi = mid;
+          }
+          return m.index[lo * 3 + rng.nextInt(3)];
+        }(),
+    ]);
   }
 
   static V3 _at(RealMesh m, int vertex, int o) {
@@ -339,25 +377,35 @@ class RealBake {
           job = id;
         case (
           final int id,
-          final int pass,
+          (final int pass, final int from),
           final int samples,
           final int first,
           final int step,
           final Float32List most,
+          final Float32List? known,
         ):
           job = id;
           final t = Tracer(scene!, _nowhere, 1, 1), all = cells.length ~/ 6;
           final mine = cells;
+          final cache = known == null
+              ? null
+              : LightCache(mine, known, t.scene.roomAt);
           final out = Float32List(((all - first + step - 1) ~/ step) * 4);
           for (var i = 0; i * 4 < out.length; i++) {
             final c = first + i * step, o = c * 6;
-            final v = t.gather(
-              V3(mine[o], mine[o + 1], mine[o + 2]),
-              V3(mine[o + 3], mine[o + 4], mine[o + 5]),
-              samples,
-              c * 8 + pass,
-              most: most[c],
-            );
+            final at = V3(mine[o], mine[o + 1], mine[o + 2]);
+            final up = V3(mine[o + 3], mine[o + 4], mine[o + 5]);
+            final v = cache == null
+                ? t.gather(at, up, samples, c * 8 + pass, most: most[c])
+                : t.collect(
+                    at,
+                    up,
+                    samples,
+                    c * 8 + 1,
+                    cache,
+                    from: from,
+                    most: most[c],
+                  );
             out[i * 4] = v.x;
             out[i * 4 + 1] = v.y;
             out[i * 4 + 2] = v.z;

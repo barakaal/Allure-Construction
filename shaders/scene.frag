@@ -68,7 +68,7 @@ void surface(int m, vec2 p, float seed, float pitch) {
   } else if (m == 2) { // bois
     rough = 0.3; coat = 0.8;
     grain(p, seed, 1.0);
-  } else if (m == 3) { // tissu
+  } else if (m == 3 || m == 27) { // tissu, abat-jour éteint
     coat = 0.0;
     float b = fbm(p * 26.0);
     float a = mix(0.5, noise(p * 420.0 + seed), fine(0.003));
@@ -92,7 +92,10 @@ void surface(int m, vec2 p, float seed, float pitch) {
     tint *= 0.96 + 0.08 * mix(0.5, hash(floor(p * 500.0)), fine(0.002));
   } else if (m == 10) { // feuille
     rough = 0.35; coat = 0.5;
-    tint *= 0.75 + 0.5 * hash(vec2(seed, floor(p.x * 40.0)));
+    float id = floor(p.x), y = abs(p.y);
+    // Nervures claires et teinte propre à chaque feuille.
+    float vein = max(0.0, 1.0 - y * 14.0) + 0.35 * max(0.0, sin(((p.x - id) * 9.0 - y * 1.6) * 6.28) - 0.8);
+    tint *= 0.78 + 0.4 * hash(vec2(seed, id)) + 0.35 * vein;
   } else if (m == 11 || m == 18) { // lames
     float w = m == 11 ? 0.14 : pitch;
     vec2 q = m == 11 ? p : p.yx;
@@ -169,7 +172,7 @@ void surface(int m, vec2 p, float seed, float pitch) {
     float a = fbm(p * 0.35);
     float b = mix(0.5, noise(p * 70.0), fine(0.014));
     float c = mix(0.5, noise(p * vec2(23.0, 31.0)), fine(0.04));
-    tint = vec3(0.05, 0.085, 0.025) + a * vec3(0.05, 0.05, 0.0) + b * vec3(0.03, 0.045, 0.02);
+    tint = vec3(0.05, 0.072, 0.026) + a * vec3(0.045, 0.04, 0.01) + b * vec3(0.03, 0.038, 0.018);
     tint *= 0.75 + 0.5 * c;
     relief = b * 0.006;
   } else if (m == 22) { // miroir
@@ -231,8 +234,15 @@ void main() {
     color = vec4(develop(s) * a, a);
     return;
   }
-  if (m == 9) { // source lumineuse
+  if (m == 9 || (m == 27 && light.floor_.z > 0.5)) { // source lumineuse
     float l = light.floor_.z > 0.5 ? (light.warm.w < 0.5 ? 2.2 : 1.9) : 0.7;
+    if (m == 27) {
+      // Abat-jour allumé : plus clair à hauteur de l'ampoule et de face.
+      float h = v_uv.x - 0.45, c = abs(dot(n, view));
+      vec2 q = v_uv * vec2(260.0, 900.0);
+      float thread = mix(1.0, 0.94 + 0.12 * noise(q), clamp(1.4 - 2.2 * max(length(dFdx(q)), length(dFdy(q))), 0.0, 1.0));
+      l *= (0.3 + 0.75 * exp(-h * h * 9.0)) * (0.62 + 0.38 * c) * thread;
+    }
     color = vec4(develop(v_color * l), 1.0);
     return;
   }
@@ -259,6 +269,8 @@ void main() {
   if (light.sun.w > 0.0) {
     float s = dot(n, light.sun.xyz);
     if (s > 0.0) e += light.sun.w * s * light.warm.rgb * sunlit(n);
+    // Une feuille à contre-jour laisse passer un vert plus jaune.
+    else if (m == 10) e += light.sun.w * -s * 0.45 * light.warm.rgb * vec3(1.1, 1.0, 0.5) * sunlit(-n);
   }
 
   // Ce que la surface reflète : le ciel si elle le voit, sinon la pièce.
@@ -281,6 +293,8 @@ void main() {
     done = tint * echoed * 1.05;
   } else {
     done = tint * e * (1.0 - clamp(f, 0.0, 1.0)) + echoed * f;
+    // Duvet des tissus : un voile clair aux contours.
+    if (m == 3 || m == 4 || m == 27) done += (0.35 * tint + 0.02) * v_light * a * a * a;
     if (light.sun.w > 0.0 && rough < 0.6) {
       float h = max(0.0, dot(r, light.sun.xyz));
       done += light.warm.rgb * light.sun.w * pow(h, 8.0 / (rough * rough + 0.01)) * f * 0.6 * clamp(dot(e - v_light, vec3(1.0)), 0.0, 1.0);

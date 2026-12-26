@@ -261,7 +261,7 @@ Demande du propriétaire : environnement 3D complet, skills, scène de validatio
 - `SKILLS.md`, `docs/*.md` (8 documents), `docs/renders/`; un paragraphe ajouté à `AGENTS.md` et `CLAUDE.md`.
 
 ### Décisions
-- L'application reste en Flutter; aucun fichier de l'application n'est modifié. Raisons dans `docs/3D-ARCHITECTURE.md`.
+- L'application reste en Flutter; aucun fichier de l'application n'est modifié. Raisons dans `docs/3D-ARCHITECTURE.md`. (Modifiés ensuite : voir la section suivante.)
 - Aucune ressource externe : textures et objets générés par programme.
 - Aucune migration.
 
@@ -270,3 +270,29 @@ Demande du propriétaire : environnement 3D complet, skills, scène de validatio
 
 ### Prochaine action
 Finir les rendus et la lumière de la visionneuse, les inspecter, compléter `docs/TEST-REPORT.md`; mesurer le mode réel sur téléphone avec un geste contrôlé.
+
+## Session du 2026-12-26 (suite) — skills 3D appliqués au mode réel
+Demande du propriétaire : se servir des skills ajoutés pour améliorer l'application elle-même, puis l'installer sur le Z Fold. Les documents ne parlent plus de matériel étranger au projet.
+
+### Changements
+- `packages/allure_engine/lib/src/sculpt.dart`, `real_models.dart` (nouveaux) : 43 objets sculptés en mode réel (canapés, lits, tables, chaises, luminaires, plantes, vases, livres, salle de bain, éviers). Les croquis 2D et 3D, les quantités et le catalogue ne changent pas.
+- `light_cache.dart` (nouveau), `real_mesh.dart`, `tracer.dart`, `lib/application/real_bake.dart` : lumière plus lisse, maillage plus fin près des objets, fuites aux coins corrigées.
+- `mesh.dart` (`wallSkin`), `real_scene.dart` : chaque mur est d'un seul tenant, sans fissure.
+- `shaders/` : abat-jour allumés, feuilles à contre-jour, nervures, duvet des tissus, ciel et pelouse plus justes.
+- `packages/allure_engine/test/real_models_test.dart` (nouveau).
+
+### Décisions
+- Les objets sculptés gardent les dimensions du catalogue; un essai le vérifie, à 6 cm près pour drap, feuilles et poignées.
+- Aucune ressource externe, aucune migration.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucune erreur ni avertissement.
+- `dart test` (moteur) : 228 réussis. `flutter test` : 77 réussis, 1 ignoré faute de puce graphique, puis réussi à part avec une puce simulée.
+- Plan de démonstration : 298 377 triangles (194 070 avant). Images regardées : `docs/renders/application_mode_reel.jpg`.
+
+### Reste connu
+- Quelques points d'un pixel aux arêtes, légères marbrures derrière un canapé.
+- Vitesse sur le Z Fold avec ces objets plus détaillés : à mesurer.
+
+### Prochaine action
+Installer et mesurer sur le Z Fold; finir la lumière de la visionneuse web.

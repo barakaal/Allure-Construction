@@ -4,7 +4,6 @@
 | Essai | Résultat |
 |---|---|
 | Module `bpy` 5.2.6, Cycles sur processeur | fonctionne |
-| Carte graphique, serveur Ubuntu, stockage réseau | **Non testé** : non accessibles |
 | MCP for Blender avec Blender 4.5.17 | connexion, création d'objet, matière, lumière, caméra et rendu acceptés; écoute sur `127.0.0.1` seulement; script système refusé par le mode sécurisé |
 | Même essai, aspect de la matière | **Non prouvé** : l'objet était caché par le cube de départ dans l'image; l'essai n'a pas été refait |
 | Contrôles des skills Blender (`qa_check`, `scene_audit`) | fonctionnent; restent signalés des contacts sans effet visible (coins de coussins, tapis et filets) |
@@ -15,9 +14,28 @@
 | `renders/jour_blanc_chene_salon.jpg` | 248 s | regardée |
 | `renders/nuit_blanc_chene_salon.jpg` | 417 s | regardée |
 | `renders/jour_sauge_chene_salon.jpg` | 355 s | regardée |
-| Bleu nuit, noyer, grès, détail du canapé | en calcul | — |
+| `renders/jour_nuit_chene_salon.jpg` | 374 s | regardée |
+| `renders/jour_blanc_noyer_salon.jpg` | 598 s | regardée |
+| `renders/jour_blanc_gres_salon.jpg` | 639 s | regardée |
+| `renders/jour_nuit_gres_detail.jpg` | 454 s | regardée |
 
-D'autres calculs tournaient en même temps : ces temps sont des maximums. Ces images précèdent les corrections marquées * plus bas, de quelques millimètres.
+D'autres calculs tournaient en même temps : ces temps sont des maximums. Les deux derniers sont déduits de l’heure des fichiers, à quelques secondes près. Ces images précèdent les corrections marquées * plus bas, de quelques millimètres.
+
+## Mode réel de l'application
+Pièces du plan de démonstration, dessinées par `flutter_gpu` sur une puce simulée (`renders/application_mode_reel.jpg`, regardée). Une puce simulée montre l'image, pas la vitesse.
+
+| Anomalie | Cause | Correction |
+|---|---|---|
+| Objets en blocs | volumes simples du catalogue | 43 objets sculptés : coussins, pièces tournées, tubes, feuilles |
+| Bandes bleues et taches claires dans les coins | un point caché dans le mur et un point visible partageaient la même mesure de lumière | mesures séparées par pièce et ramenées du bon côté du mur |
+| Taches au ras du plafond | triangles sans épaisseur là où deux murs s'alignent | écartés |
+| Pointillés clairs sur les murs | jonctions de triangles mal raccordées | un seul découpage par mur |
+| Grain et marbrures | tirages au hasard rebond par rebond | relecture d'une lumière déjà lissée |
+| Abat-jour ternes le soir | tissu opaque | matière qui laisse passer la lumière de la lampe |
+
+Essais : `packages/allure_engine/test/real_models_test.dart` vérifie les dimensions de chaque objet sculpté et qu'aucune mesure visible du haut des murs ou du plafond ne tombe dans un mur.
+
+Défauts restants : quelques points isolés d'un pixel aux arêtes; légères marbrures derrière un canapé.
 
 ## Visionneuse
 12 contrôles automatiques sur 12 réussis dans Chromium, **avec une lumière d'essai de basse qualité** (`tool/studio/web/check.mjs`). La lumière finale est en cuisson. Safari, iPhone et téléphone réel : **Non testé**.

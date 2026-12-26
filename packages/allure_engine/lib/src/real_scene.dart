@@ -7,13 +7,21 @@ import 'items.dart';
 import 'mesh.dart';
 import 'placement.dart';
 import 'plan.dart';
+import 'sculpt.dart';
 import 'shell.dart';
 import 'stairs.dart';
 import 'tracer.dart';
 
+part 'real_models.dart';
+
+V3 _unit(V3 v) => v * (1 / math.max(1e-12, v.length));
+
 /// Traduit un plan en scène réaliste : mêmes dimensions que la vue 3D, avec
 /// arêtes adoucies, coussins galbés, feuillages, plis et matières.
 class RealScene {
+  /// Objets du catalogue qui ont une forme sculptée.
+  static Iterable<String> get sculpted => _models.keys;
+
   RealScene._(this.closed);
   final bool closed;
   final _soup = Soup();
@@ -21,6 +29,7 @@ class RealScene {
   final _lamps = <Lamp>[], _portals = <Portal>[];
   final _rooms = <Float64List>[];
   final _heights = <(double, double)>[];
+  final _boxes = <Float64List>[];
 
   /// [closed] : plafonds posés, lumière par les fenêtres. Sinon la scène est
   /// ouverte au ciel; chaque vue peut escamoter des murs ([Tracer]).
@@ -69,6 +78,7 @@ class RealScene {
       closed: closed,
       mood: mood,
       heights: s._heights,
+      boxes: s._boxes,
     );
   }
 
@@ -141,6 +151,23 @@ class RealScene {
           );
         }
       }
+      // Le plafond déborde un peu sur les murs : aucun jour dans l'angle.
+      for (final r in plan.rooms.values) {
+        final z = r.ceilingHeight.toDouble() + dz;
+        final p = [
+          for (final q in plan.interior(r).points)
+            V3(q.x.toDouble(), q.y.toDouble(), z),
+        ];
+        for (var i = 0; i < p.length; i++) {
+          final a = p[i], b = p[(i + 1) % p.length], u = _unit(b - a);
+          final out = V3(u.y, -u.x, 0) * .02;
+          _polygon(
+            [a, b, b + out, a + out],
+            _mat(Matter.paint, 0xFFF6F5F1),
+            const V3(0, 0, -1),
+          );
+        }
+      }
     }
     for (final f in floorFaces(plan, holes: holes)) {
       final room = plan.rooms[f.ref]!, id = room.floor ?? defaultFloor;
@@ -207,8 +234,10 @@ class RealScene {
       }
     }
     for (final w in plan.walls.values) {
-      for (final f in wallMesh(plan, w)) {
-        _soup.attach(cut ? f.host : null);
+      for (final f in wallSkin(plan, w)) {
+        _soup
+          ..attach(cut ? f.host : null)
+          ..shell = f.kind == FaceKind.wall || f.kind == FaceKind.wallEdge;
         _face(f, dz);
       }
     }
@@ -217,10 +246,14 @@ class RealScene {
       // Sans plafond, un luminaire flotterait dans le vide.
       if (!closed && mount == Mount.ceiling && dz == 0) continue;
       _soup.attach(cut && mount == Mount.wall ? i.wallId : null);
+      _soup.shell = false;
+      if (closed || dz == 0) _boxes.add(_boxOf(i, dz));
       final r = plan.roomAt(i.at);
       _item(i, dz, r == null ? -1 : index[r.id]!, lights);
     }
-    _soup.attach(null);
+    _soup
+      ..attach(null)
+      ..shell = true;
     if (!closed) return;
     // Baies : fenêtres et portes vitrées des murs extérieurs.
     for (final o in plan.openings.values) {
@@ -264,7 +297,13 @@ class RealScene {
     }
   }
 
-  static V3 _unit(V3 v) => v * (1 / math.max(1e-12, v.length));
+  /// Encombrement d'un objet : centre, axe, demi-côtés, bas et haut.
+  static Float64List _boxOf(Item i, double dz) {
+    final f = ItemFrame(i), z = i.elevation.toDouble() + dz;
+    return Float64List.fromList([
+      f.x, f.y, f.c, f.s, f.w / 2, f.d / 2, z, z + i.height.toDouble(), //
+    ]);
+  }
 
   void _face(Face3 f, double dz) {
     final n = _unit(f.normal), s = f.finish;
@@ -355,13 +394,53 @@ class RealScene {
         V3(f.x + x * f.c - y * f.s, f.y + x * f.s + y * f.c, z0 + z);
     V3 dir(V3 n) => V3(n.x * f.c - n.y * f.s, n.x * f.s + n.y * f.c, n.z);
 
-    var k = 0;
-    final parts = partsOf(i);
+    final model = _models[i.type];
+    if (model != null) {
+      model(
+        _Make(
+          this,
+          i,
+          Sculpt(_soup, at, dir),
+          main,
+          f.w,
+          f.d,
+          h,
+          id,
+          (ok) => _parts(i, f, h, main, id, room, lights, at, dir, ok),
+          (p, radius, power, {down = false}) {
+            if (!lights) return;
+            _lamps.add(
+              Lamp(at(p.x, p.y, p.z), radius, power, down: down, room: room),
+            );
+          },
+        ),
+      );
+      return;
+    }
     if (i.type == 'curtains') {
       _curtains(f, h, _mat(Matter.fabric, main, seed: id), at, dir);
     }
+    _parts(i, f, h, main, id, room, lights, at, dir, (_, _) => true);
+  }
+
+  /// Volumes simples du catalogue, arêtes adoucies.
+  void _parts(
+    Item i,
+    ItemFrame f,
+    double h,
+    int main,
+    int id,
+    int room,
+    bool lights,
+    V3 Function(double, double, double) at,
+    V3 Function(V3) dir,
+    bool Function(int rank, ItemPart part) keep,
+  ) {
+    final t = itemType(i.type), parts = partsOf(i);
+    var k = 0;
     for (final p in parts) {
       final seed = id * 7 + k++;
+      if (!keep(k - 1, p)) continue;
       if (i.type == 'curtains' && p.color == null) continue;
       if (i.type == 'art' && k > 2) break;
       final color = p.color ?? main;
@@ -677,7 +756,8 @@ class RealScene {
       void t(V3 x, V3 y, V3 z) {
         final n = _unit((y - x).cross(z - x));
         final q = _unit(n + up * .6);
-        _soup.tri(mat, x, y, z, n, q, n, (0, 0), (k * .1, 0), (0, 1));
+        final id = (k % 97).toDouble();
+        _soup.tri(mat, x, y, z, n, q, n, (id, 0), (id + .4, .5), (id + .8, 0));
       }
 
       t(a, b, m);

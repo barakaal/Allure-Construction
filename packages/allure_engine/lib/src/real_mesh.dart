@@ -26,6 +26,8 @@ class RealMesh {
     this.cellOf,
     this.cells,
     this.keys,
+    this.grain,
+    this.rooms,
     this.low,
     this.high,
   );
@@ -45,6 +47,17 @@ class RealMesh {
 
   /// Repère stable de chaque cellule, d'une version du plan à la suivante.
   final Int64List keys;
+
+  /// Par cellule : écart entre mesures voisines, en mètres. La lumière est
+  /// plus finement mesurée au contact des objets, là où naît leur ombre.
+  final Float32List grain;
+
+  /// Par cellule : pièce qu'elle regarde, ou -1. Deux murs dans le même plan,
+  /// l'un dedans, l'autre dehors, ne partagent pas leur lumière.
+  final Int32List rooms;
+
+  /// Face du bâti qui ne regarde aucune pièce : dehors, ou cachée dans un mur.
+  static const hidden = -2;
 
   /// Boîte de la maison, sans le terrain.
   final V3 low, high;
@@ -79,6 +92,21 @@ class RealMesh {
       return math.sqrt(dx * dx + dy * dy);
     }
 
+    /// Finesse voulue au point donné d'un mur, d'un plancher ou d'un plafond.
+    double want(double x, double y, double z) {
+      var d = 9.0;
+      for (final b in s.boxes) {
+        final dx = x - b[0], dy = y - b[1];
+        final u = math.max(0.0, (dx * b[2] + dy * b[3]).abs() - b[4]);
+        if (u >= d) continue;
+        final v = math.max(0.0, (dy * b[2] - dx * b[3]).abs() - b[5]);
+        final w = math.max(0.0, math.max(b[6] - z, z - b[7]));
+        final e = u * u + v * v + w * w;
+        if (e < d * d) d = math.sqrt(e);
+      }
+      return math.min(step, .08 + d * .4);
+    }
+
     // Murs d'abord groupés par porteur, vitrages à la fin.
     final order = List.generate(n, (i) => i);
     int rank(int i) =>
@@ -91,20 +119,27 @@ class RealMesh {
 
     final verts = _Floats(1 << 16), cells = _Floats(1 << 14);
     final index = <int>[], cellOf = <int>[], keys = <int>[];
-    final sum = _Floats(1 << 13); // centre des triangles voisins, et nombre
+    final grain = _Floats(1 << 13);
+    // Centre des triangles voisins, pesé par leur aire.
+    final sum = _Floats(1 << 13);
+    var area = 0.0;
+    // Pièce que regarde le triangle en cours, plus un; 31 dehors ou dans
+    // l'épaisseur d'un mur, 0 pour un objet. Un bout caché et un bout visible ne partagent rien.
+    var place = 0;
     final seen = <(double, double, double, double, double, double, int), int>{};
     final cellAt = <int, int>{};
     final ranges = <MeshRange>[];
     final a = Float64List(8), b = Float64List(8), c = Float64List(8);
 
-    int cell(Float64List v, double cx, double cy, double cz) {
+    int cell(Float64List v, double cx, double cy, double cz, bool shell) {
       final far = away(v[0], v[1]) > 12;
       // Au loin, le terrain ne voit que le ciel : une seule mesure suffit.
       int q(double x) => (x * 20).round() & 0xFFFF;
       int m(double x) => (x * 2).round() + 2;
       final key = far
           ? -1
-          : (q(v[0]) << 41) |
+          : ((place & 31) << 57) |
+                (q(v[0]) << 41) |
                 (q(v[1]) << 25) |
                 (q(v[2]) << 9) |
                 (m(v[3]) * 25 + m(v[4]) * 5 + m(v[5]));
@@ -117,20 +152,29 @@ class RealMesh {
         for (var i = 0; i < 4; i++) {
           sum.add(0);
         }
+        grain.add(shell ? want(v[0], v[1], v[2]) : step * .5);
         return k;
       }();
-      sum.data[id * 4] += cx;
-      sum.data[id * 4 + 1] += cy;
-      sum.data[id * 4 + 2] += cz;
-      sum.data[id * 4 + 3]++;
+      sum.data[id * 4] += cx * area;
+      sum.data[id * 4 + 1] += cy * area;
+      sum.data[id * 4 + 2] += cz * area;
+      sum.data[id * 4 + 3] += area;
       return id;
     }
 
-    int vertex(Float64List v, int mat, Surface m, V3 mid) {
+    int vertex(Float64List v, int mat, Surface m, V3 mid, bool shell) {
       final l = math.sqrt(v[3] * v[3] + v[4] * v[4] + v[5] * v[5]) + 1e-20;
       final nx = v[3] / l, ny = v[4] / l, nz = v[5] / l;
       final fold = foldNormal(nx, ny, nz);
-      return seen[(v[0], v[1], v[2], fold, v[6], v[7], mat)] ??= () {
+      return seen[(
+        v[0],
+        v[1],
+        v[2],
+        fold,
+        v[6],
+        v[7],
+        mat * 64 + place,
+      )] ??= () {
         final id = verts.length ~/ stride;
         verts
           ..add(v[0])
@@ -145,12 +189,19 @@ class RealMesh {
         v[3] = nx;
         v[4] = ny;
         v[5] = nz;
-        cellOf.add(cell(v, mid.x, mid.y, mid.z));
+        cellOf.add(cell(v, mid.x, mid.y, mid.z, shell));
         return id;
       }();
     }
 
-    void emit(Float64List a, Float64List b, Float64List c, int mat, int deep) {
+    void emit(
+      Float64List a,
+      Float64List b,
+      Float64List c,
+      int mat,
+      int deep, {
+      bool shell = false,
+    }) {
       double span(Float64List p, Float64List q) {
         final x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2];
         return math.sqrt(x * x + y * y + z * z);
@@ -160,7 +211,18 @@ class RealMesh {
       // voisins la coupent au même point et rien ne s'ouvre.
       final ab = span(a, b), bc = span(b, c), ca = span(c, a);
       final most = math.max(ab, math.max(bc, ca));
-      if (most > step && deep < 24) {
+      bool long() {
+        if (most > step || !shell || most <= .08) return most > step;
+        final (p, q) = most == ab
+            ? (a, b)
+            : most == bc
+            ? (b, c)
+            : (c, a);
+        return most >
+            want((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2);
+      }
+
+      if (deep < 24 && long()) {
         final m = Float64List(8);
         final (p, q, r) = most == ab
             ? (a, b, c)
@@ -170,20 +232,36 @@ class RealMesh {
         for (var i = 0; i < 8; i++) {
           m[i] = (p[i] + q[i]) / 2;
         }
-        emit(p, m, r, mat, deep + 1);
-        emit(m, q, r, mat, deep + 1);
+        emit(p, m, r, mat, deep + 1, shell: shell);
+        emit(m, q, r, mat, deep + 1, shell: shell);
         return;
       }
       final m = s.surfaces[mat];
+      // Aire du triangle, par la formule de Héron.
+      final p = (ab + bc + ca) / 2;
+      area = math.sqrt(math.max(1e-12, p * (p - ab) * (p - bc) * (p - ca)));
       final mid = V3(
         (a[0] + b[0] + c[0]) / 3,
         (a[1] + b[1] + c[1]) / 3,
         (a[2] + b[2] + c[2]) / 3,
       );
+      // 31 : face du bâti qui ne regarde aucune pièce.
+      final faces = !shell
+          ? -1
+          : s.roomAt(
+              mid.x + a[3] * .02,
+              mid.y + a[4] * .02,
+              mid.z + a[5] * .02 - .01,
+            );
+      place = !shell
+          ? 0
+          : faces < 0
+          ? 31
+          : 1 + faces % 30;
       index
-        ..add(vertex(Float64List.fromList(a), mat, m, mid))
-        ..add(vertex(Float64List.fromList(b), mat, m, mid))
-        ..add(vertex(Float64List.fromList(c), mat, m, mid));
+        ..add(vertex(Float64List.fromList(a), mat, m, mid, shell))
+        ..add(vertex(Float64List.fromList(b), mat, m, mid, shell))
+        ..add(vertex(Float64List.fromList(c), mat, m, mid, shell));
     }
 
     var from = 0;
@@ -256,7 +334,15 @@ class RealMesh {
         b[6 + x] = s.uvs[i * 6 + 2 + x];
         c[6 + x] = s.uvs[i * 6 + 4 + x];
       }
-      emit(a, b, c, s.mats[i], 0);
+      // Un triangle sans épaisseur ne se voit pas, mais fausserait la lumière
+      // des sommets qu'il partage.
+      final ux = tri[i * 9 + 3], uy = tri[i * 9 + 4], uz = tri[i * 9 + 5];
+      final vx = tri[i * 9 + 6], vy = tri[i * 9 + 7], vz = tri[i * 9 + 8];
+      final nx = uy * vz - uz * vy, ny = uz * vx - ux * vz;
+      final nz = ux * vy - uy * vx;
+      if (nx * nx + ny * ny + nz * nz > 1e-14) {
+        emit(a, b, c, s.mats[i], 0, shell: s.shells[i] == 1);
+      }
       if (k + 1 == n || rank(order[k + 1]) != rank(i)) {
         final h = s.hosts[i];
         ranges.add(
@@ -278,16 +364,31 @@ class RealMesh {
     // Le point de mesure s'écarte des arêtes et de la surface, pour ne pas
     // tomber dans le mur voisin.
     final points = cells.done, near = sum.data;
+    final rooms = Int32List(keys.length);
+    int facing(int k) => s.roomAt(
+      points[k * 6] + points[k * 6 + 3] * .02,
+      points[k * 6 + 1] + points[k * 6 + 4] * .02,
+      points[k * 6 + 2] + points[k * 6 + 5] * .02 - .01,
+    );
     for (var k = 0; k < keys.length; k++) {
-      final t = near[k * 4 + 3];
-      final dx = near[k * 4] / t - points[k * 6];
-      final dy = near[k * 4 + 1] / t - points[k * 6 + 1];
-      final dz = near[k * 4 + 2] / t - points[k * 6 + 2];
+      final t = near[k * 4 + 3], o = k * 6;
+      final x = points[o], y = points[o + 1], z = points[o + 2];
+      final dx = near[k * 4] / t - x;
+      final dy = near[k * 4 + 1] / t - y;
+      final dz = near[k * 4 + 2] / t - z;
       final l = math.sqrt(dx * dx + dy * dy + dz * dz);
-      final q = l < 1e-9 ? 0.0 : math.min(.04, l * .4) / l;
-      points[k * 6] += dx * q + points[k * 6 + 3] * .004;
-      points[k * 6 + 1] += dy * q + points[k * 6 + 4] * .004;
-      points[k * 6 + 2] += dz * q + points[k * 6 + 5] * .004;
+      final own = keys[k] < 0 ? 0 : keys[k] >> 57;
+      // Une surface glissée sous le mur voisin se mesure côté pièce : on
+      // avance vers le centre jusqu'à y être.
+      for (final (far, part) in const [(.04, .4), (.08, .8), (9.0, 1.0)]) {
+        final q = l < 1e-9 ? 0.0 : math.min(far, l * part) / l;
+        points[o] = x + dx * q + points[o + 3] * .004;
+        points[o + 1] = y + dy * q + points[o + 4] * .004;
+        points[o + 2] = z + dz * q + points[o + 5] * .004;
+        rooms[k] = facing(k);
+        if (own == 0 || own == 31 || rooms[k] % 30 == own - 1) break;
+      }
+      if (own == 31) rooms[k] = hidden;
     }
     return RealMesh._(
       verts.done,
@@ -296,6 +397,8 @@ class RealMesh {
       Int32List.fromList(cellOf),
       points,
       Int64List.fromList(keys),
+      grain.done,
+      rooms,
       V3(lo[0], lo[1], lo[2]),
       V3(hi[0], hi[1], hi[2]),
     );
@@ -334,37 +437,54 @@ class RealMesh {
   /// Voir [soften]. [trust] : poids de chaque cellule; une cellule enfouie (0)
   /// ne compte pas et se règle sur ses voisines.
   Float32List smooth(Float32List light, double reach, [Float32List? trust]) {
-    final n = cellCount, grid = <int, List<int>>{};
+    final n = cellCount;
     int slot(int x, int y, int z) =>
         ((x & 0x1FFFFF) << 42) | ((y & 0x1FFFFF) << 21) | (z & 0x1FFFFF);
-    int at(double v) => (v / reach).floor();
-    for (var i = 0; i < n; i++) {
-      if (trust != null && trust[i] <= 0) continue;
-      (grid[slot(
-                at(cells[i * 6]),
-                at(cells[i * 6 + 1]),
-                at(cells[i * 6 + 2]),
-              )] ??=
-              [])
-          .add(i);
+    int cut(double v, double step) => (v / step).floor();
+    Map<int, List<int>> sort(double step) {
+      final grid = <int, List<int>>{};
+      for (var i = 0; i < n; i++) {
+        if (trust != null && trust[i] <= 0) continue;
+        (grid[slot(
+                  cut(cells[i * 6], step),
+                  cut(cells[i * 6 + 1], step),
+                  cut(cells[i * 6 + 2], step),
+                )] ??=
+                [])
+            .add(i);
+      }
+      return grid;
     }
-    final out = Float32List(n * 3), r2 = reach * reach, lost = <int>[];
+
+    // Là où les mesures sont serrées, on adoucit sur un rayon plus court pour
+    // garder l'ombre au contact des objets.
+    final grids = [for (var k = 0; k < 4; k++) sort(reach / (1 << k))];
+    final grid = grids.first;
+    int at(double v) => cut(v, reach);
+    final out = Float32List(n * 3), lost = <int>[];
     for (var i = 0; i < n; i++) {
       final x = cells[i * 6], y = cells[i * 6 + 1], z = cells[i * 6 + 2];
       final nx = cells[i * 6 + 3], ny = cells[i * 6 + 4], nz = cells[i * 6 + 5];
-      final gx = at(x), gy = at(y), gz = at(z);
       final own = trust?[i] ?? 1;
+      var level = 0, size = reach;
+      while (level < 3 && size * .5 > grain[i] * 3) {
+        level++;
+        size *= .5;
+      }
+      final near = grids[level], r2 = size * size;
+      final gx = cut(x, size), gy = cut(y, size), gz = cut(z, size);
       var w = 0.0, r = 0.0, g = 0.0, b = 0.0, tests = 0;
       for (var a = gx - 1; a <= gx + 1; a++) {
         for (var c = gy - 1; c <= gy + 1; c++) {
           for (var d = gz - 1; d <= gz + 1; d++) {
-            final list = grid[slot(a, c, d)];
+            final list = near[slot(a, c, d)];
             if (list == null) continue;
             // Un feuillage dense n'a pas besoin de tous ses voisins.
             final skip = 1 + list.length ~/ 24;
             for (var k = i % skip; k < list.length && tests < 400; k += skip) {
               tests++;
               final j = list[k], j6 = j * 6;
+              if (rooms[j] != rooms[i]) continue;
               final dx = cells[j6] - x, dy = cells[j6 + 1] - y;
               final dz = cells[j6 + 2] - z, d2 = dx * dx + dy * dy + dz * dz;
               if (d2 >= r2) continue;
@@ -373,7 +493,7 @@ class RealMesh {
               if (f < .8) continue;
               // Même face : le voisin doit rester dans le plan.
               final off = (dx * nx + dy * ny + dz * nz).abs();
-              if (off > reach * .3) continue;
+              if (off > math.min(.04, size * .3)) continue;
               final q = 1 - d2 / r2, k3 = q * q;
               w += k3;
               r += light[j * 3] * k3;
@@ -383,9 +503,10 @@ class RealMesh {
           }
         }
       }
-      if (own <= 0 && w <= 0) {
+      // Caché dans un mur, il ne prend rien du dehors, même dans son plan.
+      if (own <= 0 && (w <= 0 || rooms[i] == hidden)) {
         lost.add(i);
-        continue;
+        if (w <= 0) continue;
       }
       w += own;
       r += light[i * 3] * own;
@@ -410,6 +531,8 @@ class RealMesh {
               if (list == null) continue;
               for (var k = 0; k < list.length; k += 1 + list.length ~/ 24) {
                 final j = list[k] * 3;
+                // Caché au coin d'une pièce, il en prend la teinte.
+                if (rooms[i] == hidden && rooms[list[k]] < 0) continue;
                 around.add((out[j] + out[j + 1] + out[j + 2], j));
               }
             }
@@ -418,7 +541,11 @@ class RealMesh {
       }
       if (around.isEmpty) continue;
       around.sort((a, b) => a.$1.compareTo(b.$1));
-      final j = around[(around.length * .35).toInt()].$2;
+      // Caché dans un mur, il ne doit surtout pas briller au coin de la pièce.
+      final (l, j) =
+          around[(around.length * (rooms[i] == hidden ? .12 : .35)).toInt()];
+      final own = out[i * 3] + out[i * 3 + 1] + out[i * 3 + 2];
+      if (own > 0 && own < l) continue;
       out.setRange(i * 3, i * 3 + 3, out, j);
     }
     return out;

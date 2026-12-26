@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
+import 'light_cache.dart';
 import 'mesh.dart';
 
 /// Matières du rendu réaliste. Procédurales : aucune image embarquée.
@@ -34,6 +35,9 @@ enum Matter {
   art,
   water,
   stucco,
+
+  /// Tissu d'abat-jour : la lumière le traverse quand la lampe est allumée.
+  shade,
 }
 
 double _linear(int v) {
@@ -96,6 +100,10 @@ class Soup {
   final names = <String>[];
   int _host = 0;
 
+  /// Vrai pour les murs, planchers et plafonds; faux pour les objets.
+  bool shell = true;
+  final shells = <bool>[];
+
   /// Rattache les prochains triangles au mur [id], qu'une vue peut escamoter.
   void attach(String? id) {
     if (id == null) {
@@ -142,6 +150,7 @@ class Soup {
     }
     m.add(mat);
     hosts.add(_host);
+    shells.add(shell);
   }
 }
 
@@ -155,6 +164,7 @@ class TraceScene {
     this.closed = false,
     this.mood = Mood.day,
     this.heights = const [],
+    this.boxes = const [],
   }) : surfaces = s.surfaces,
        names = s.names {
     _build(s);
@@ -174,6 +184,13 @@ class TraceScene {
   /// Bas et haut de chaque pièce; vide = au sol, sur 3 m.
   final List<(double, double)> heights;
 
+  /// Encombrement des objets, pour affiner la lumière à leur contact :
+  /// centre (2), axe (2), demi-côtés (2), bas et haut.
+  final List<Float64List> boxes;
+
+  /// 1 pour les murs, planchers et plafonds, 0 pour les objets.
+  late final Uint8List shells;
+
   /// Par triangle : sommet (3), arêtes (6), puis normales (9) et trame (6).
   late final Float64List tri, normals, uvs;
   late final Int32List mats, hosts;
@@ -182,10 +199,28 @@ class TraceScene {
   final List<String> names;
 
   /// Par nœud : boîte (6); enfant gauche ou premier triangle, et nombre.
-  late final Float64List boxes;
+  late final Float64List nodes;
   late final Int32List first, count;
 
   int get triangles => mats.length;
+
+  /// Pièce qui contient un point, ou -1.
+  int roomAt(double x, double y, double z) {
+    for (var r = 0; r < rooms.length; r++) {
+      final (low, high) = heights.elementAtOrNull(r) ?? (0.0, 3.0);
+      if (z > high || z < low - .02) continue;
+      final p = rooms[r], n = p.length;
+      var odd = false;
+      for (var i = 0, j = n - 2; i < n; j = i, i += 2) {
+        if ((p[i + 1] > y) != (p[j + 1] > y) &&
+            x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) {
+          odd = !odd;
+        }
+      }
+      if (odd) return r;
+    }
+    return -1;
+  }
 
   void _build(Soup s) {
     final n = s.m.length;
@@ -303,7 +338,7 @@ class TraceScene {
           ..add(r);
       }
     }
-    boxes = Float64List.fromList(box);
+    nodes = Float64List.fromList(box);
     first = Int32List.fromList(fst);
     count = Int32List.fromList(cnt);
     tri = Float64List(n * 9);
@@ -311,6 +346,7 @@ class TraceScene {
     uvs = Float64List(n * 6);
     mats = Int32List(n);
     hosts = Int32List(n);
+    shells = Uint8List(n);
     for (var k = 0; k < n; k++) {
       final i = order[k];
       for (var a = 0; a < 3; a++) {
@@ -327,6 +363,7 @@ class TraceScene {
       }
       mats[k] = s.m[i];
       hosts[k] = s.hosts[i];
+      shells[k] = s.shells[i] ? 1 : 0;
     }
   }
 }
@@ -545,7 +582,7 @@ class Tracer {
     double far, {
     bool any = false,
   }) {
-    final s = scene, box = s.boxes, tri = s.tri;
+    final s = scene, box = s.nodes, tri = s.tri;
     final mask = _mask, hosts = s.hosts;
     _t = far;
     _hit = -1;
@@ -580,7 +617,9 @@ class Tracer {
           if (mask != null && mask[hosts[k]] != 0) continue;
           if (any) {
             final m = s.surfaces[s.mats[k]].matter;
-            if (m == Matter.glass || m == Matter.glow) continue;
+            if (m == Matter.glass || m == Matter.glow || m == Matter.shade) {
+              continue;
+            }
             return true;
           }
           _t = t;
@@ -624,7 +663,7 @@ class Tracer {
     if (z < 0) {
       final k = evening ? .1 : .3;
       _kr = .5 * k;
-      _kg = .5 * k;
+      _kg = .48 * k;
       _kb = .42 * k;
       return;
     }
@@ -636,9 +675,9 @@ class Tracer {
       _kg = .2 + .4 * h + .25 * g * h;
       _kb = .42 + .22 * h;
     } else {
-      _kr = .3 + .62 * h;
-      _kg = .5 + .46 * h;
-      _kb = .92 + .1 * h;
+      _kr = .38 + .56 * h;
+      _kg = .54 + .42 * h;
+      _kb = .86 + .14 * h;
     }
     if (detail && z < .11) {
       // Lisière d'arbres au loin, voilée par la distance.
@@ -743,7 +782,7 @@ class Tracer {
         _rough = .3;
         _coat = .8;
         _grain(u, v, seed, 1);
-      case Matter.fabric:
+      case Matter.fabric || Matter.shade:
         _coat = 0;
         final a = _noise(u * 420 + seed, v * 420), b = _fbm(u * 26, v * 26, 3);
         final weave =
@@ -884,14 +923,19 @@ class Tracer {
       case Matter.grass:
         _coat = 0;
         final a = _fbm(u * .35, v * .35, 4), b = _noise(u * 70, v * 70);
-        _r = .05 + .05 * a + .03 * b;
-        _g = .085 + .05 * a + .045 * b;
-        _b = .025 + .02 * b;
+        _r = .05 + .045 * a + .03 * b;
+        _g = .072 + .04 * a + .038 * b;
+        _b = .026 + .01 * a + .018 * b;
         _height = b * .02;
       case Matter.leaf:
         _coat = .5;
         _rough = .35;
-        _tone(.75 + .5 * _hash(seed, (u * 40).floor()));
+        final id = u.floor(), t = u - id;
+        // Nervures claires et teinte propre à chaque feuille.
+        final vein =
+            math.max(0.0, 1 - v.abs() * 14) +
+            .35 * math.max(0.0, math.sin((t * 9 - v.abs() * 1.6) * 6.28) - .8);
+        _tone(.78 + .4 * _hash(seed, id) + .35 * vein);
       case Matter.screen:
         _rough = .06;
         _tone(.12);
@@ -931,22 +975,7 @@ class Tracer {
   }
 
   // ----------------------------------------------------------------- Chemins
-  int _roomAt(double x, double y, double z) {
-    for (var r = 0; r < scene.rooms.length; r++) {
-      final (low, high) = scene.heights.elementAtOrNull(r) ?? (0.0, 3.0);
-      if (z > high || z < low - .02) continue;
-      final p = scene.rooms[r], n = p.length;
-      var odd = false;
-      for (var i = 0, j = n - 2; i < n; j = i, i += 2) {
-        if ((p[i + 1] > y) != (p[j + 1] > y) &&
-            x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) {
-          odd = !odd;
-        }
-      }
-      if (odd) return r;
-    }
-    return -1;
-  }
+  int _roomAt(double x, double y, double z) => scene.roomAt(x, y, z);
 
   double _lr = 0, _lg = 0, _lb = 0;
 
@@ -1109,7 +1138,10 @@ class Tracer {
   bool _behind(double dx, double dy, double dz) {
     final k = _hit * 9, n = scene.normals;
     final m = scene.surfaces[scene.mats[_hit]].matter;
-    if (m == Matter.glass || m == Matter.leaf || m == Matter.grass) {
+    if (m == Matter.glass ||
+        m == Matter.leaf ||
+        m == Matter.shade ||
+        m == Matter.grass) {
       return false;
     }
     return n[k] * dx + n[k + 1] * dy + n[k + 2] * dz > 0;
@@ -1147,6 +1179,197 @@ class Tracer {
         continue;
       }
       _path(at, dx, dy, dz, -1, indoors: indoors);
+      final top = math.max(_lr, math.max(_lg, _lb));
+      if (top.isNaN) continue;
+      final k = top > most ? most / top : 1.0;
+      r += _lr * k;
+      g += _lg * k;
+      b += _lb * k;
+    }
+    return V3(r, g, b) * (1 / samples);
+  }
+
+  static double _part(double v) => v - v.floorToDouble();
+
+  /// Même mesure que [gather], en relisant dans [cache] la lumière de ce que
+  /// touche chaque rayon. Les tirages se suivent régulièrement à partir du
+  /// rang [from] : ils couvrent l'hémisphère sans amas ni trou.
+  V3 collect(
+    V3 p,
+    V3 n,
+    int samples,
+    int seed,
+    LightCache cache, {
+    int from = 0,
+    double most = 4,
+  }) {
+    buried = 0;
+    var z = (seed * 2654435761 + 1) & 0xFFFFFFFF;
+    z = ((z ^ (z >> 15)) * 2246822519) & 0xFFFFFFFF;
+    _seed = z ^ (z >> 13);
+    if (_seed == 0) _seed = 1;
+    final s = scene, room = s.rooms.isEmpty ? -1 : _roomAt(p.x, p.y, p.z);
+    final indoors = s.closed && room >= 0, warm = s.mood == Mood.evening;
+    final doors = [
+      if (indoors)
+        for (var i = 0; i < s.portals.length; i++)
+          if (s.portals[i].room == room) i,
+    ];
+    if (indoors && doors.isEmpty) {
+      doors.addAll([for (var i = 0; i < s.portals.length; i++) i]);
+    }
+    final lamps = [
+      for (var i = 0; i < s.lamps.length; i++)
+        if (s.lamps[i].room == room) i,
+    ];
+    if (lamps.isEmpty && (indoors || !s.closed)) {
+      lamps.addAll([for (var i = 0; i < s.lamps.length; i++) i]);
+    }
+    final spots = [
+      if (indoors)
+        for (var i = 0; i < _spots.length; i++)
+          if (_spots[i].$4 == room) i,
+    ];
+    if (indoors && spots.isEmpty) {
+      spots.addAll([for (var i = 0; i < _spots.length; i++) i]);
+    }
+    // Repère de la surface.
+    final flat = n.z.abs() < .9;
+    final tl = flat
+        ? 1 / math.sqrt(n.x * n.x + n.y * n.y)
+        : 1 / math.sqrt(n.z * n.z + n.y * n.y);
+    final tx = flat ? -n.y * tl : 0.0;
+    final ty = flat ? n.x * tl : -n.z * tl;
+    final tz = flat ? 0.0 : n.y * tl;
+    final bx = n.y * tz - n.z * ty, by = n.z * tx - n.x * tz;
+    final bz = n.x * ty - n.y * tx;
+    final o1 = _rand(), o2 = _rand(), o3 = _rand(), o4 = _rand();
+    final o5 = _rand(), o6 = _rand(), o7 = _rand();
+    final e = s.tri;
+    var r = 0.0, g = 0.0, b = 0.0;
+    for (var q = 0; q < samples; q++) {
+      final i = from + q;
+      _lr = _lg = _lb = 0;
+      final a1 = _part(o3 + i * .7548776662466927);
+      final a2 = _part(o4 + i * .5698402909980532);
+      if (doors.isNotEmpty) {
+        // Jusqu'à trois baies à la fois, chacune à son tour au-delà.
+        final all = math.min(3, doors.length);
+        for (var k = 0; k < all; k++) {
+          final w = s.portals[doors[(i * all + k) % doors.length]];
+          final wx = w.origin.x + w.across.x * a1 - p.x;
+          final wy = w.origin.y + w.across.y * a1 - p.y;
+          final wz = w.origin.z + w.height * a2 - p.z;
+          final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2);
+          final lx = wx / d, ly = wy / d, lz = wz / d;
+          final c = n.x * lx + n.y * ly + n.z * lz;
+          if (c <= 0) continue;
+          final o = (w.normal.x * lx + w.normal.y * ly).abs();
+          if (_cast(p.x, p.y, p.z, lx, ly, lz, d + .5, any: true)) continue;
+          _sky(lx, ly, lz, false);
+          final l =
+              c * o * w.area * doors.length / all / math.max(.12, d2) / math.pi;
+          _add(_kr * l, _kg * l, _kb * l);
+        }
+      }
+      if (spots.isNotEmpty) {
+        final (at, up, power, _) =
+            _spots[spots[(_part(o5 + i * .6180339887498949) * spots.length)
+                .toInt()]];
+        final wx = at.x - p.x, wy = at.y - p.y, wz = at.z - p.z;
+        final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2) + 1e-9;
+        final lx = wx / d, ly = wy / d, lz = wz / d;
+        final c = n.x * lx + n.y * ly + n.z * lz;
+        final o = -(up.x * lx + up.y * ly + up.z * lz);
+        if (c > 0 &&
+            o > 0 &&
+            !_cast(p.x, p.y, p.z, lx, ly, lz, d - .002, any: true)) {
+          final l = c * o * spots.length / math.max(.06, d2) / math.pi;
+          _add(power.x * l, power.y * l, power.z * l);
+        }
+      }
+      if (lamps.isNotEmpty) {
+        final w = s.lamps[lamps[i % lamps.length]];
+        // Point régulier sur la sphère de la lampe.
+        final h = 2 * _part(o6 + i * .7548776662466927) - 1;
+        final a = 2 * math.pi * _part(o7 + i * .5698402909980532);
+        final f = math.sqrt(math.max(0.0, 1 - h * h)) * w.radius;
+        final wx = w.at.x + math.cos(a) * f - p.x;
+        final wy = w.at.y + math.sin(a) * f - p.y;
+        final wz = w.at.z + h * w.radius - p.z;
+        final d2 = wx * wx + wy * wy + wz * wz, d = math.sqrt(d2);
+        final lx = wx / d, ly = wy / d, lz = wz / d;
+        final c = n.x * lx + n.y * ly + n.z * lz;
+        final cone = w.down ? math.max(0.0, lz) : 1.0;
+        if (c > 0 &&
+            cone > 0 &&
+            !_cast(p.x, p.y, p.z, lx, ly, lz, d, any: true)) {
+          final l = c * cone * w.power * lamps.length / math.max(.04, d2);
+          _add(l, l * .8, l * .56);
+        }
+      }
+      // Rebond : direction pesée par le cosinus.
+      final u = _part(o1 + i * .7548776662466927);
+      final a = 2 * math.pi * _part(o2 + i * .5698402909980532);
+      final h = math.sqrt(1 - u), f = math.sqrt(u);
+      final cx = f * math.cos(a), cy = f * math.sin(a);
+      final dx = tx * cx + bx * cy + n.x * h;
+      final dy = ty * cx + by * cy + n.y * h;
+      final dz = tz * cx + bz * cy + n.z * h;
+      var ox = p.x, oy = p.y, oz = p.z;
+      for (var step = 0; step < 5; step++) {
+        if (!_cast(ox, oy, oz, dx, dy, dz, 1e9)) {
+          if (!indoors) {
+            _sky(dx, dy, dz, false);
+            _add(_kr, _kg, _kb);
+          }
+          break;
+        }
+        final m = s.surfaces[s.mats[_hit]], t = _t;
+        if (step == 0 && _behind(dx, dy, dz)) {
+          buried += 1 / samples;
+          _lr = _lg = _lb = 0;
+          break;
+        }
+        ox += dx * t;
+        oy += dy * t;
+        oz += dz * t;
+        if (m.matter == Matter.glass) {
+          ox += dx * 1e-4;
+          oy += dy * 1e-4;
+          oz += dz * 1e-4;
+          continue;
+        }
+        if (m.matter == Matter.glow || m.matter == Matter.shade) break;
+        if (indoors && m.matter == Matter.grass) break;
+        final k = _hit * 9;
+        var gx = e[k + 4] * e[k + 8] - e[k + 5] * e[k + 7];
+        var gy = e[k + 5] * e[k + 6] - e[k + 3] * e[k + 8];
+        var gz = e[k + 3] * e[k + 7] - e[k + 4] * e[k + 6];
+        var l = 1 / math.sqrt(gx * gx + gy * gy + gz * gz + 1e-40);
+        if (gx * dx + gy * dy + gz * dz > 0) l = -l;
+        gx *= l;
+        gy *= l;
+        gz *= l;
+        ox += gx * 1e-4;
+        oy += gy * 1e-4;
+        oz += gz * 1e-4;
+        final there = s.rooms.isEmpty ? -1 : _roomAt(ox, oy, oz);
+        cache.read(ox, oy, oz, gx, gy, gz, there);
+        var er = cache.r, eg = cache.g, eb = cache.b;
+        if (_sun > 0 && !(s.closed && there >= 0)) {
+          final c = gx * _sx + gy * _sy + gz * _sz;
+          if (c > 0 && !_cast(ox, oy, oz, _sx, _sy, _sz, 1e9, any: true)) {
+            er += _sun * c;
+            eg += _sun * c * (warm ? .62 : .94);
+            eb += _sun * c * (warm ? .3 : .84);
+          }
+        }
+        final metal = m.matter == Matter.metal || m.matter == Matter.mirror;
+        final j = m.matter == Matter.grass ? .7 : (metal ? .8 : .88);
+        _add(m.r * j * er, m.g * j * eg, m.b * j * eb);
+        break;
+      }
       final top = math.max(_lr, math.max(_lg, _lb));
       if (top.isNaN) continue;
       final k = top > most ? most / top : 1.0;
@@ -1233,11 +1456,17 @@ class Tracer {
       // Le dehors vu d'une pièce est déjà compté par ses baies : le recompter
       // ici ajouterait surtout du bruit.
       if (indoors && !sharp && m.matter == Matter.grass) break;
-      if (m.matter == Matter.glow) {
+      if (m.matter == Matter.glow ||
+          (m.matter == Matter.shade && s.lamps.isNotEmpty)) {
         if (!seen) _first(px, far, 1, 1, 1, gx, gy, gz);
         if (sharp) {
           final on = s.lamps.isNotEmpty;
-          final l = on ? (s.mood == Mood.day ? 2.2 : 1.9) : .7;
+          var l = on ? (s.mood == Mood.day ? 2.2 : 1.9) : .7;
+          if (m.matter == Matter.shade) {
+            // Plus clair à hauteur de l'ampoule.
+            final h = uv[i6] * bw + uv[i6 + 2] * bu + uv[i6 + 4] * bv - .45;
+            l *= .3 + .75 * math.exp(-h * h * 9);
+          }
           _lr += tr * m.r * l;
           _lg += tg * m.g * l;
           _lb += tb * m.b * l;

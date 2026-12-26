@@ -38,7 +38,7 @@ vec3 sky(vec3 d, bool detail) {
     return (d.z > 0.0 ? 0.012 : 0.004) * vec3(0.5, 0.7, 1.4);
   }
   bool evening = light.warm.w > 0.5;
-  if (d.z < 0.0) return vec3(0.5, 0.5, 0.42) * (evening ? 0.1 : 0.3);
+  if (d.z < 0.0) return vec3(0.5, 0.48, 0.42) * (evening ? 0.1 : 0.3);
   float h = 1.0 - d.z;
   h *= h;
   h *= h;
@@ -48,7 +48,7 @@ vec3 sky(vec3 d, bool detail) {
     float g = s * s * s * h;
     c = vec3(0.16 + 0.75 * h + 0.7 * g, 0.2 + 0.4 * h + 0.25 * g, 0.42 + 0.22 * h);
   } else {
-    c = vec3(0.3 + 0.62 * h, 0.5 + 0.46 * h, 0.92 + 0.1 * h);
+    c = vec3(0.38 + 0.56 * h, 0.54 + 0.42 * h, 0.86 + 0.14 * h);
   }
   if (!detail) return c;
   if (d.z > 0.02) {
