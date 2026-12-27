@@ -443,7 +443,42 @@ Demandes du propriétaire : des prix de référence de quincailleries du Québec
 | `dart test` (moteur) | 296 réussis |
 | `flutter test` (application, données, migrations) | 89 réussis, 1 ignoré |
 | Contrôle visuel | Page Achats, fenêtre de prix, structure avant et après intégration : regardés |
-| Téléphone | 2ca48c5 installée et ouverte, projet conservé; cette version-ci **non installée** |
+| Téléphone | ffbb9b2 installée et ouverte sur le Z Fold par-dessus l'ancienne |
 
 ### Prochaine action
 Installer sur le téléphone, puis mesurer la fluidité.
+
+## Session du 2026-12-27 (suite) — scan caméra plus facile
+Demande du propriétaire : « vérifie le scan caméra et améliore-le, parfois c'est dur de prendre les mesures ».
+
+### Causes trouvées dans le code Android
+- Le premier coin n'était accepté que si ARCore avait déjà vu le plancher exactement sous le viseur, rare dans un coin.
+- Le point était pris sur une seule image : toucher le bouton suffisait à le déplacer.
+- Une hauteur mal visée ne disait rien; un suivi perdu n'expliquait pas pourquoi.
+
+### Changements
+- Plancher vu prolongé jusqu'aux murs; un dessus de table est écarté dès que le plancher est aperçu.
+- Mesure = médiane d'une visée tenue immobile; anneau vert quand elle se tient; vibration quand elle est prise; message si la main bouge plus de 3 s.
+- Loupe ×3 à côté du viseur; angle affiché à chaque coin; invitation à s'approcher au-delà de 4 m.
+- Aimant : se cale sur la rencontre de deux murs vus (20 cm au plus), toujours signalé, désactivable; aucun angle droit supposé.
+- Un grand bouton suit la visée : ajouter le coin, refermer au coin 1, prendre la hauteur au-dessus de n'importe quel coin.
+- Raisons affichées : trop sombre, trop vite, surface trop unie.
+
+### Fichiers
+`ArMath.kt`, `ArMeasureActivity.kt`, `CameraBackground.kt`, `ArMathTest.kt`, `scan_page.dart`, textes.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 296 réussis |
+| `flutter test` (application, données, migrations) | 89 réussis, 1 ignoré |
+| Calculs de visée (JUnit) | 7 réussis |
+| Compilation de l'écran avec des doublures ARCore | Réussie, sauf une annotation antérieure retirée de la copie d'essai |
+| Mesure réelle avec la caméra | **Non essayée** : aucune précision annoncée |
+
+### Limites
+Les seuils (immobilité, 20 cm, 4 m) sont des choix d'usage à régler sur l'appareil. L'écran iPhone garde l'ancienne visée.
+
+### Prochaine action
+Installer, puis relever une pièce mesurée au ruban et noter les écarts.

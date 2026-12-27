@@ -13,12 +13,15 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -30,6 +33,7 @@ import com.google.ar.core.Frame
 import com.google.ar.core.Plane
 import com.google.ar.core.Pose
 import com.google.ar.core.Session
+import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
@@ -38,7 +42,10 @@ import javax.microedition.khronos.opengles.GL10
 /**
  * Mesure guidée ARCore : coins successifs au plancher, hauteur et retour au
  * premier coin. L'image reste sur l'appareil; seules des coordonnées sortent.
- * Aucune précision n'est annoncée ni garantie.
+ *
+ * Le plancher vu est prolongé jusqu'aux murs : un coin se vise sans attendre
+ * que la caméra y ait détecté le sol. Chaque mesure est la médiane d'une visée
+ * tenue immobile. Aucune précision n'est annoncée ni garantie.
  */
 class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     private lateinit var surface: GLSurfaceView
@@ -57,14 +64,32 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     private var session: Session? = null
     private val background = CameraBackground()
 
-    /** Gestes de l'utilisateur, exécutés sur le fil OpenGL avec l'image courante. */
-    private val actions = ConcurrentLinkedQueue<(Frame) -> Unit>()
+    /** Gestes de l'utilisateur, exécutés sur le fil OpenGL. */
+    private val actions = ConcurrentLinkedQueue<() -> Unit>()
+
+    /** Ce que prend le grand bouton, selon ce qui est visé. */
+    private enum class Shot { CORNER, LOOP, HEIGHT }
+
+    /** Aimant vers la rencontre des murs vus; l'utilisateur peut le couper. */
+    @Volatile
+    private var magnet = true
 
     // État réservé au fil OpenGL.
     private val anchors = mutableListOf<Anchor>()
     private var returnAnchor: Anchor? = null
     private var height: Double? = null
     private var interrupted = false
+
+    private val aimed = Steady()
+    private val raised = Steady()
+    private var raisedOver = -1
+    private var primary: Shot? = null
+
+    /** Mesure demandée, prise dès que la visée se tient. */
+    private var wanted: Shot? = null
+    private var wantedAt = 0L
+    private var notice = ""
+    private var noticeUntil = 0L
     private var textureBound = false
     private var width = 1
     private var heightPx = 1
@@ -100,11 +125,24 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             isAllCaps = false
             setOnClickListener { onTap() }
         }
-        add = button("addCorner") { actions += ::addCorner }
-        undo = button("undo") { actions += { _ -> undoLast() } }
-        ceiling = button("ceiling") { actions += ::measureHeight }
-        loop = button("closeLoop") { actions += ::closeLoop }
-        done = button("done") { actions += { _ -> finishWithResult() } }
+        add = button("addCorner") { actions += { primary?.let(::want) } }
+        undo = button("undo") { actions += ::undoLast }
+        ceiling = button("ceiling") { actions += { want(Shot.HEIGHT) } }
+        loop = button("closeLoop") {
+            // Près du coin 1, le grand bouton referme : celui-ci ajoute un coin.
+            actions += { want(if (primary == Shot.LOOP) Shot.CORNER else Shot.LOOP) }
+        }
+        done = button("done") { actions += ::finishWithResult }
+        add.textSize = 18f
+        add.minHeight = pad * 5
+        val snap = CheckBox(this).apply {
+            text = label("magnet")
+            isChecked = magnet
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            minHeight = pad * 4
+            setOnCheckedChangeListener { _, on -> magnet = on }
+        }
         val close = button("close") {
             setResult(RESULT_CANCELED)
             finish()
@@ -124,6 +162,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             setPadding(pad, pad / 2, pad, pad / 2)
             addView(add, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(row(undo, ceiling, loop))
+            addView(snap)
             addView(row(close, done))
         }
         val root = FrameLayout(this).apply {
@@ -163,7 +202,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
                 session = Session(this).also { s ->
                     s.configure(
                         Config(s).apply {
-                            planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+                            planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
                             focusMode = Config.FocusMode.AUTO
                             updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
                             if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
@@ -240,12 +279,23 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         val camera = frame.camera
         if (camera.trackingState != TrackingState.TRACKING) {
             actions.clear()
+            aimed.clear()
+            raised.clear()
+            wanted = null
             if (anchors.isNotEmpty()) interrupted = true
-            show(UiState(label("searching"), corners = anchors.size))
+            val why = when (camera.trackingFailureReason) {
+                TrackingFailureReason.INSUFFICIENT_LIGHT -> "tooDark"
+                TrackingFailureReason.EXCESSIVE_MOTION -> "tooFast"
+                TrackingFailureReason.INSUFFICIENT_FEATURES -> "tooPlain"
+                else -> "searching"
+            }
+            show(UiState(label(why), corners = anchors.size))
             return
         }
-        while (true) (actions.poll() ?: break)(frame)
-        render(frame, camera)
+        val aim = look(camera)
+        while (true) (actions.poll() ?: break)()
+        take(aim)
+        render(frame, camera, aim)
     }
 
     private fun matrix(camera: Camera): FloatArray {
@@ -272,43 +322,129 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
 
     private fun Anchor.position() = pose.let { Vec(it.tx().toDouble(), it.ty().toDouble(), it.tz().toDouble()) }
 
-    /**
-     * Point visé au plancher. Le premier coin exige un plan horizontal détecté;
-     * les suivants utilisent ce même niveau, même derrière un meuble bas.
-     */
-    private fun target(frame: Frame): Vec? {
-        val first = anchors.firstOrNull()
-        if (first != null) return ray(frame.camera)?.atFloor(first.position().y)
-        return frame.hitTest(width / 2f, heightPx / 2f).firstOrNull { hit ->
-            val plane = hit.trackable as? Plane
-            plane != null &&
-                plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                plane.isPoseInPolygon(hit.hitPose)
-        }?.hitPose?.let { Vec(it.tx().toDouble(), it.ty().toDouble(), it.tz().toDouble()) }
+    private fun Pose.vec() = Vec(tx().toDouble(), ty().toDouble(), tz().toDouble())
+
+    /** Ce que vise le réticule dans l'image courante. */
+    private class Aim(
+        val eye: Vec,
+        val floorSeen: Boolean,
+        /** Point du plancher sous le réticule, avant l'aimant. */
+        val point: Vec?,
+        val walls: List<Wall>,
+        /** Coin dont la verticale est visée, et hauteur au-dessus de lui. */
+        val over: Int,
+        val rise: Double?,
+    ) {
+        val corner = point?.let { wallCorner(walls, it) }
+        val target = corner ?: point
+
+        /** Le tremblement de la main porte d'autant plus loin que le point l'est. */
+        fun tolerance(p: Vec) = 0.01 + 0.01 * eye.distance(p)
     }
 
-    private fun anchor(p: Vec): Anchor? =
-        session?.createAnchor(Pose.makeTranslation(p.x.toFloat(), p.y.toFloat(), p.z.toFloat()))
-
-    private fun addCorner(frame: Frame) {
-        if (returnAnchor != null) return
-        target(frame)?.let(::anchor)?.let { anchors += it }
+    private fun look(camera: Camera): Aim {
+        val eye = camera.pose.vec()
+        val ray = ray(camera)
+        val planes = session?.getAllTrackables(Plane::class.java).orEmpty().filter {
+            it.trackingState == TrackingState.TRACKING && it.subsumedBy == null
+        }
+        // Le premier coin fixe le niveau : les suivants y restent.
+        val floor = anchors.firstOrNull()?.position()?.y ?: floorLevel(
+            planes.filter { it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }
+                .map { Level(it.centerPose.ty().toDouble(), (it.extentX * it.extentZ).toDouble()) },
+            eye.y,
+        )
+        val point = floor?.let { ray?.atFloor(it) }
+        val walls = if (!magnet || point == null) {
+            emptyList()
+        } else {
+            planes.filter { it.type == Plane.Type.VERTICAL && it.extentX * it.extentZ > 0.25f }.map {
+                val n = it.centerPose.yAxis
+                Wall(it.centerPose.vec(), Vec(n[0].toDouble(), 0.0, n[2].toDouble()).unit())
+            }
+        }
+        // Hauteur : la verticale du coin que le rayon frôle de plus près.
+        val up = if (ray != null && ray.direction.y > 0) {
+            anchors.indices.mapNotNull { i ->
+                val base = anchors[i].position()
+                ray.heightAbove(base)?.let { Triple(i, it, ray.missOf(base)) }
+            }.minByOrNull { it.third }
+        } else {
+            null
+        }
+        val aim = Aim(eye, floor != null, point, walls, up?.first ?: -1, up?.second)
+        aimed.add(point)
+        if (aim.over != raisedOver) raised.clear()
+        raisedOver = aim.over
+        raised.add(aim.rise?.let { Vec(0.0, it, 0.0) })
+        primary = when {
+            aim.rise != null -> Shot.HEIGHT
+            returnAnchor != null || aim.target == null -> null
+            anchors.size >= 3 && aim.target.distance(anchors[0].position()) < NEAR_FIRST -> Shot.LOOP
+            else -> Shot.CORNER
+        }
+        return aim
     }
 
-    private fun closeLoop(frame: Frame) {
-        if (anchors.size < 3) return
-        target(frame)?.let(::anchor)?.let {
-            returnAnchor?.detach()
-            returnAnchor = it
+    private fun say(key: String) {
+        notice = label(key)
+        noticeUntil = SystemClock.uptimeMillis() + 3000
+    }
+
+    private fun want(shot: Shot) {
+        noticeUntil = 0
+        wanted = shot
+        wantedAt = SystemClock.uptimeMillis()
+    }
+
+    /** Prend la mesure demandée dès que la visée se tient, sinon dit pourquoi. */
+    private fun take(aim: Aim) {
+        val shot = wanted ?: return
+        val taken = if (shot == Shot.HEIGHT) {
+            if (aim.rise == null) {
+                wanted = null
+                return say("aimCeiling")
+            }
+            val base = anchors[aim.over].position()
+            raised.value(aim.tolerance(base))?.let {
+                height = it.y
+                true
+            }
+        } else {
+            if (aim.point == null) {
+                wanted = null
+                return say(if (aim.floorSeen) "aimFloor" else "scanFloor")
+            }
+            aimed.value(aim.tolerance(aim.point))?.let { corner(shot, wallCorner(aim.walls, it) ?: it) }
+        }
+        if (taken == null) {
+            if (SystemClock.uptimeMillis() - wantedAt > 3000) {
+                wanted = null
+                say("unstable")
+            }
+            return
+        }
+        wanted = null
+        if (taken) {
+            runOnUiThread { guides.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
         }
     }
 
-    private fun measureHeight(frame: Frame) {
-        val base = anchors.lastOrNull()?.position() ?: return
-        ray(frame.camera)?.heightAbove(base)?.let { height = it }
+    private fun corner(shot: Shot, p: Vec): Boolean {
+        if (returnAnchor != null) return false
+        if (shot == Shot.CORNER && anchors.any { it.position().distance(p) < 0.08 }) {
+            say("tooClose")
+            return false
+        }
+        if (shot == Shot.LOOP && anchors.size < 3) return false
+        val a = session?.createAnchor(Pose.makeTranslation(p.x.toFloat(), p.y.toFloat(), p.z.toFloat()))
+            ?: return false
+        if (shot == Shot.LOOP) returnAnchor = a else anchors += a
+        return true
     }
 
     private fun undoLast() {
+        wanted = null
         val back = returnAnchor
         if (back != null) {
             back.detach()
@@ -339,7 +475,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         }
     }
 
-    private fun render(frame: Frame, camera: Camera) {
+    private fun render(frame: Frame, camera: Camera, aim: Aim) {
         val m = matrix(camera)
         fun project(p: Vec): PointF? {
             val out = FloatArray(4)
@@ -349,13 +485,26 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         }
         val points = anchors.map { it.position() }
         val back = returnAnchor?.position()
-        val aim = if (back == null) target(frame) else null
-        val path = points + listOfNotNull(back ?: aim)
+        val live = if (back == null && aim.rise == null) aim.target else null
+        val path = points + listOfNotNull(back ?: live)
         val segments = path.zipWithNext { a, b ->
-            val d = b - a
-            Segment(project(a), project(b), formatLength(kotlin.math.sqrt(d.dot(d)), imperial))
+            Segment(project(a), project(b), formatLength(a.distance(b), imperial))
+        }.toMutableList()
+        if (aim.rise != null) {
+            val base = points[aim.over]
+            val top = Vec(base.x, base.y + aim.rise, base.z)
+            segments += Segment(project(base), project(top), formatLength(aim.rise, imperial))
         }
+        val angles = path.indices.map { i ->
+            if (i == 0 || i == path.lastIndex) null else cornerAngle(path[i - 1], path[i], path[i + 1])
+        }
+        val now = SystemClock.uptimeMillis()
         val hint = when {
+            now < noticeUntil -> notice
+            wanted != null -> label("holdStill")
+            !aim.floorSeen -> label("scanFloor")
+            aim.rise != null -> label("ceilingReady")
+            live != null && aim.eye.distance(live) > FAR -> label("tooFar")
             points.isEmpty() -> label("aimFloor")
             points.size < 3 -> label("aimNext")
             back == null -> label("closure")
@@ -363,14 +512,36 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             else -> label("done")
         }
         val measured = height?.let { "\n" + label("height") + formatLength(it, imperial) } ?: ""
+        val steady = when {
+            aim.rise != null -> raised.value(aim.tolerance(points[aim.over])) != null
+            aim.point != null -> aimed.value(aim.tolerance(aim.point)) != null
+            else -> false
+        }
+        // Loupe : le coin visé, agrandi, à côté du réticule.
+        val density = resources.displayMetrics.density
+        val side = LOUPE * density
+        val loupe = if (live == null && aim.rise == null) {
+            null
+        } else {
+            PointF(width - side / 2 - 12 * density, heightPx / 2f - 40 * density - side / 2)
+        }
+        loupe?.let {
+            background.magnify(
+                frame, width, heightPx, it.x.toInt(), (heightPx - it.y).toInt(), side.toInt(), 3f,
+            )
+        }
         show(
             UiState(
                 hint + measured,
                 corners = points.size,
                 closed = back != null,
-                aiming = aim != null,
+                shot = primary,
                 tracking = true,
+                steady = steady,
+                snapped = if (live != null) aim.corner?.let(::project) else null,
+                loupe = loupe,
                 points = points.map(::project),
+                angles = angles.map { it?.let { a -> "${Math.round(a)}°" } },
                 segments = segments,
             ),
         )
@@ -384,31 +555,51 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         val message: String,
         val corners: Int = 0,
         val closed: Boolean = false,
-        val aiming: Boolean = false,
+        val shot: Shot? = null,
         val tracking: Boolean = false,
+        /** La main se tient : la mesure peut être prise tout de suite. */
+        val steady: Boolean = false,
+        val snapped: PointF? = null,
+        val loupe: PointF? = null,
         val points: List<PointF?> = emptyList(),
+        val angles: List<String?> = emptyList(),
         val segments: List<Segment> = emptyList(),
     )
+
+    private fun Button.name(key: String) = label(key).let { if (text.toString() != it) text = it }
 
     private fun show(state: UiState) = runOnUiThread {
         // Ne réécrire que les changements : le lecteur d'écran annonce ce texte.
         if (status.text.toString() != state.message) status.text = state.message
-        add.isEnabled = state.aiming && !state.closed
+        add.name(
+            when (state.shot) {
+                Shot.HEIGHT -> "takeHeight"
+                Shot.LOOP -> "closeLoop"
+                else -> "addCorner"
+            },
+        )
+        loop.name(if (state.shot == Shot.LOOP) "addCorner" else "closeLoop")
+        add.isEnabled = state.shot != null
         undo.isEnabled = state.corners > 0
         ceiling.isEnabled = state.tracking && state.corners > 0
-        loop.isEnabled = state.aiming && state.corners >= 3
+        loop.isEnabled = state.tracking && !state.closed && state.corners >= 3
         done.isEnabled = state.tracking && state.corners >= 3
         guides.state = state
         guides.invalidate()
     }
 
-    private class Overlay(context: Context) : View(context) {
+    private inner class Overlay(context: Context) : View(context) {
         var state: UiState? = null
         private val density = resources.displayMetrics.density
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = AMBER
             strokeWidth = 4 * density
             style = Paint.Style.STROKE
+        }
+        private val hair = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            strokeWidth = 1.5f * density
+            setShadowLayer(2 * density, 0f, 0f, Color.BLACK)
         }
         private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -430,14 +621,31 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
                 if (p == null) continue
                 canvas.drawCircle(p.x, p.y, 7 * density, dot)
                 canvas.drawText("${i + 1}", p.x, p.y - 14 * density, text)
+                s.angles.getOrNull(i)?.let { canvas.drawText(it, p.x, p.y + 26 * density, text) }
             }
             if (!s.tracking) return
             val x = width / 2f
             val y = height / 2f
-            line.alpha = if (s.aiming) 255 else 90
-            canvas.drawCircle(x, y, 16 * density, line)
-            canvas.drawCircle(x, y, 2 * density, dot)
+            line.color = if (s.steady) GREEN else AMBER
+            line.alpha = if (s.shot != null) 255 else 90
+            canvas.drawCircle(x, y, 18 * density, line)
+            cross(canvas, x, y, 9 * density)
+            s.snapped?.let {
+                canvas.drawCircle(it.x, it.y, 9 * density, line)
+                canvas.drawText(label("cornerFound"), x, y + 46 * density, text)
+            }
+            s.loupe?.let {
+                val r = LOUPE * density / 2
+                canvas.drawRect(it.x - r, it.y - r, it.x + r, it.y + r, line)
+                cross(canvas, it.x, it.y, 14 * density)
+            }
+            line.color = AMBER
             line.alpha = 255
+        }
+
+        private fun cross(canvas: Canvas, x: Float, y: Float, r: Float) {
+            canvas.drawLine(x - r, y, x + r, y, hair)
+            canvas.drawLine(x, y - r, x, y + r, hair)
         }
     }
 
@@ -450,6 +658,14 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         const val QUALITY = "quality"
         const val ERROR = "error"
         private const val PANEL = 0xCC16283B.toInt()
+        private const val GREEN = 0xFF66E08A.toInt()
+
+        /** À moins de cette distance du coin 1, en mètres, on propose de refermer. */
+        private const val NEAR_FIRST = 0.35
+
+        /** Au-delà, en mètres, on invite à s'approcher : choix d'usage. */
+        private const val FAR = 4.0
+        private const val LOUPE = 116
         private const val AMBER = 0xFFFFB347.toInt()
     }
 }

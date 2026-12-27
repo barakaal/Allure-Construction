@@ -542,5 +542,17 @@
   "searchAt": "Look for this product at",
   "@useStorePrice": {"placeholders": {"store": {"type": "String"}}},
   "buildStairsIn": "{n, plural, =1{Build the staircase into the structure} other{Build the {n} staircases into the structure}}",
-  "@buildStairsIn": {"placeholders": {"n": {"type": "int"}}}
+  "@buildStairsIn": {"placeholders": {"n": {"type": "int"}}},
+  "scanFindFloor": "Slowly sweep the floor with the camera",
+  "scanTakeHeight": "Take the height",
+  "scanCeilingReady": "Aim at the ceiling edge right above the corner",
+  "scanHoldStill": "Hold the phone still…",
+  "scanUnstable": "The aim moves too much. Steady your elbows or step closer, then try again.",
+  "scanTooFar": "This point is far: step closer to aim better",
+  "scanTooClose": "This corner is already recorded",
+  "scanCornerFound": "Wall corner found",
+  "scanMagnet": "Magnet: snap to the corner of seen walls",
+  "scanTooDark": "Too dark: turn on a light",
+  "scanTooFast": "Too fast: move more slowly",
+  "scanTooPlain": "Surface too plain: include furniture, a baseboard or a rug"
 }

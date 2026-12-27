@@ -758,5 +758,17 @@
   "searchAt": "Chercher ce produit chez",
   "@useStorePrice": {"placeholders": {"store": {"type": "String"}}},
   "buildStairsIn": "{n, plural, =1{Intégrer l’escalier à la structure} other{Intégrer les {n} escaliers à la structure}}",
-  "@buildStairsIn": {"placeholders": {"n": {"type": "int"}}}
+  "@buildStairsIn": {"placeholders": {"n": {"type": "int"}}},
+  "scanFindFloor": "Balayez lentement le plancher avec la caméra",
+  "scanTakeHeight": "Prendre la hauteur",
+  "scanCeilingReady": "Visez l’arête du plafond juste au-dessus du coin",
+  "scanHoldStill": "Tenez le téléphone immobile…",
+  "scanUnstable": "La visée bouge trop. Appuyez les coudes ou approchez-vous, puis reprenez.",
+  "scanTooFar": "Ce point est loin : approchez-vous pour mieux viser",
+  "scanTooClose": "Ce coin est déjà relevé",
+  "scanCornerFound": "Coin des murs trouvé",
+  "scanMagnet": "Aimant : se caler sur le coin des murs vus",
+  "scanTooDark": "Trop sombre : allumez une lumière",
+  "scanTooFast": "Trop vite : bougez plus lentement",
+  "scanTooPlain": "Surface trop unie : visez aussi un meuble, une plinthe ou un tapis"
 }
