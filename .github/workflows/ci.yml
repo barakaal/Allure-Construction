@@ -37,7 +37,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # L'analyse Android appelle List.removeLast, absent de Java 17.
+          java-version: '21'
       - *flutter
       # Clé de débogage conservée d'une exécution à l'autre : une mise à jour
       # s'installe par-dessus la précédente sans perdre les projets.

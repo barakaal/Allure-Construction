@@ -511,6 +511,7 @@ Demande du propriétaire : trouver sur Internet les références des réglages; 
 | Recherche dans la page (Chromium, page d'essai) | Accents, casse, retour au début, page protégée : conformes |
 | Contrôle visuel | Liste des références et surlignage : regardés |
 | Vue web sur téléphone | **Non essayée** |
+| Compilation Android sur GitHub (2e39c7f) | **Échouée** : l'analyse `lintVital` plante sous Java 17 (`List.removeLast` absent) sur `webview_flutter_android`. Corrigé en compilant avec Java 21, analyse conservée |
 
 ### Prochaine action
 Installer, ouvrir chaque lien sur le téléphone, puis relever une pièce au ruban.
