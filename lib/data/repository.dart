@@ -537,6 +537,26 @@ class ProjectRepository {
         ),
       );
 
+  // ---- Journal d'essais du scan, propre à l'appareil et non à un projet
+
+  static const _trial = 'trial.';
+
+  Stream<List<ScanTrial>> watchTrials() =>
+      (db.select(
+        db.settings,
+      )..where((s) => s.key.like('$_trial%'))).watch().map(
+        (rows) =>
+            [for (final s in rows) ScanTrial.fromJson(_map(s.value))]
+              ..sort((a, b) => b.at.compareTo(a.at)),
+      );
+
+  /// Reprendre une même mesure remplace son essai au lieu de le doubler.
+  Future<void> saveTrial(ScanTrial t) =>
+      saveSetting('$_trial${t.id}', jsonEncode(t.toJson()));
+
+  Future<void> deleteTrial(String id) =>
+      (db.delete(db.settings)..where((s) => s.key.equals('$_trial$id'))).go();
+
   // ---- Réglages
 
   Future<Map<String, String>> loadSettings() async => {

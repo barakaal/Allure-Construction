@@ -84,6 +84,28 @@ class SettingsPage extends ConsumerWidget {
           Notice(l.referencesNotice, icon: Icons.gavel),
           Text(l.rulesRead(rulesRead)),
           for (final r in ruleBook.rules) _RuleCard(r),
+          SectionTitle(l.privacy),
+          for (final (icon, text) in [
+            (Icons.phonelink_lock, l.privacyLocal),
+            (Icons.photo_camera_outlined, l.privacyCamera),
+            (Icons.view_in_ar, l.privacyArcore),
+            (Icons.public, l.privacyWeb),
+            (Icons.backup_outlined, l.privacyBackup),
+          ])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(icon),
+              title: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+          TextButton.icon(
+            onPressed: () => showWebPage(
+              context,
+              title: l.privacyArcoreLink,
+              uri: Uri.https('policies.google.com', '/privacy'),
+            ),
+            icon: const Icon(Icons.open_in_new),
+            label: Text(l.privacyArcoreLink),
+          ),
           SectionTitle(l.about),
           Text(l.aboutText),
           TextButton(

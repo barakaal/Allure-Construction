@@ -305,6 +305,132 @@ void main() {
     await h.stop();
   });
 
+  testWidgets('deux points, portes relevées et journal d’essais', (t) async {
+    const channel = MethodChannel(ScanBridge.channelName);
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'capabilities') {
+        return {'support': 'guidedPoints', 'device': 'fixture'};
+      }
+      final args = call.arguments as Map;
+      const head = {
+        'schema': 'allure.capture',
+        'version': 1,
+        'source': 'fixture',
+        'device': 'fixture',
+        'quality': 'normal',
+      };
+      // Tous les textes de l'écran natif sont fournis.
+      expect(
+        (args['labels'] as Map).keys,
+        containsAll(['firstPoint', 'openingLow', 'closeFirst', 'takePoint']),
+      );
+      if (args['mode'] == 'twoPoints') return {...head, 'distance': 3.03};
+      return {
+        ...head,
+        'corners': [
+          [0.0, 0.0],
+          [4.0, 0.0],
+          [4.0, 3.0],
+          [0.0, 3.0],
+        ],
+        'returnPoint': [0.02, 0.0],
+        'height': 2.4,
+        'openings': [
+          {
+            'kind': 'door',
+            'a': [1.0, 0.0],
+            'b': [1.9, 0.0],
+            'sill': 0.0,
+            'height': 2.0,
+          },
+          {
+            'kind': 'window',
+            'a': [4.0, 1.0],
+            'b': [4.0, 2.2],
+            'sill': 0.9,
+            'height': 1.2,
+          },
+        ],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    late (String, String) ids;
+    final h = await Harness.start(
+      t,
+      settings: const AppSettings(language: 'fr', imperial: false),
+      seed: (r) async {
+        final p = await r.createProject('P');
+        ids = (p, await r.createPlan(p, 'RDC'));
+      },
+    );
+    await h.tapText('P');
+    await h.tapText('RDC');
+    await h.menu('Allure Scan (relevé)');
+    await h.tapText('Mesurer une distance (deux points)');
+    // La longueur au ruban corrigée remplace l'essai, sans le doubler.
+    for (final tape in ['2', '3']) {
+      await h.tap(find.text('Distance mesurée : 3,03 m'));
+      await h.enter('real', tape);
+      await h.tapText('OK');
+    }
+    await h.see(find.text('Ajouté au journal d’essais'));
+    await h.tapText('Pointer les coins à la caméra');
+    await h.tap(find.byTooltip('Journal d’essais'));
+    final trials = await h.run(() => h.repo.watchTrials().first);
+    expect(
+      {for (final x in trials) x.kind},
+      {TrialKind.distance, TrialKind.closure},
+    );
+    expect(trials.length, 2);
+    await h.see(find.textContaining('Erreur maximale : 30 mm (1 %)'));
+    await h.see(find.textContaining('Erreur maximale : 20 mm'));
+    await h.tapText('Partager le tableau (CSV)');
+    expect(
+      utf8.decode(h.gateway.shared['allure-scan-essais.csv']!),
+      contains(';3000;3030;30;1;ok'),
+    );
+    await h.tap(find.byTooltip('Supprimer').first);
+    expect((await h.run(() => h.repo.watchTrials().first)).length, 1);
+    await h.tap(find.byType(BackButton));
+    await h.tapText('Créer une pièce brouillon');
+    final plan = (await h.run(() => h.repo.loadPlan(ids.$2)))!.plan;
+    expect(
+      {for (final o in plan.openings.values) o.kind},
+      {OpeningKind.door, OpeningKind.window},
+    );
+    await h.stop();
+  });
+
+  testWidgets('mesure ratée : notée comme échec, annulation ignorée', (
+    t,
+  ) async {
+    const channel = MethodChannel(ScanBridge.channelName);
+    final messenger = t.binding.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'capabilities') {
+        return {'support': 'guidedPoints', 'device': 'fixture'};
+      }
+      if (calls++ == 0) return null;
+      throw PlatformException(code: 'failed');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final h = await Harness.start(
+      t,
+      seed: (r) async => r.createPlan(await r.createProject('P'), 'RDC'),
+    );
+    await h.tapText('P');
+    await h.tapText('RDC');
+    await h.menu('Allure Scan (relevé)');
+    await h.tapText('Mesurer une distance (deux points)');
+    expect(await h.run(() => h.repo.watchTrials().first), isEmpty);
+    await h.tapText('Mesurer une distance (deux points)');
+    final [x] = await h.run(() => h.repo.watchTrials().first);
+    expect((x.failed, x.device), (true, 'fixture'));
+    await h.stop();
+  });
+
   testWidgets('comparer un relevé : accepter un changement', (t) async {
     late (String, String) ids;
     final h = await Harness.start(

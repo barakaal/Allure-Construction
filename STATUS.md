@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit; éditeur visuel, maison à plusieurs niveaux, réseaux schématiques et mode réel ajoutés; 3D « dessin » confirmée fluide sur le téléphone du propriétaire, mode réel jamais essayé sur téléphone; essais de mesure AR non commencés (3D et 9).
+Phase actuelle : code des phases 0 à 6 et 3A à 3D écrit; éditeur visuel, maison à plusieurs niveaux, réseaux schématiques et mode réel ajoutés; 3D « dessin » confirmée fluide sur le téléphone du propriétaire, mode réel jamais essayé sur téléphone; essais de mesure AR non commencés (3D et 9).
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -519,3 +519,39 @@ Demande du propriétaire : trouver sur Internet les références des réglages; 
 
 ### Prochaine action
 Relever une pièce mesurée au ruban et noter les écarts du scan.
+
+## Session du 2026-12-27 (suite) — sécurité, confidentialité et fin du code de la phase 3
+Demande du propriétaire : commencer la revue de sécurité et de confidentialité, et poursuivre la phase 3 jusqu'à la fin. La PR 2 est fusionnée dans `main`; 3329651 est installé sur le Z Fold.
+
+### Changements
+- **Sécurité** : constats, corrections et points restants dans `docs/SECURITY-PRIVACY.md`. Section « Confidentialité » dans les réglages, avis ARCore sur l'accueil.
+- **Deux points** : distance entre deux points de n'importe quelle surface vue.
+- **Portes et fenêtres** : après la fermeture au coin 1, un coin bas puis le coin haut opposé donnent position, largeur, allège et hauteur. Le point est lu sur les murs déjà relevés : une ouverture vide se vise aussi.
+- **iPhone** : la visée stabilisée, l'aimant sur le coin des murs, le plancher prolongé et les nouveautés ci-dessus rejoignent Android.
+- **Aperçu coté** du relevé, avec ses ouvertures.
+- **Journal d'essais** : longueur au ruban contre valeur brute de la caméra, par appareil et condition; erreurs absolue et relative, tendance, dérive, échecs, partage en CSV. Recaler un côté ou une hauteur y ajoute l'essai.
+
+### Décisions
+- Le journal est gardé dans la table des réglages : aucune migration. Il ne fait pas partie des sauvegardes de projet.
+- Une annulation n'est pas un échec. Le bilan constate des essais; aucun seuil ni aucune précision n'est annoncé.
+- Une ouverture n'est relevée qu'une fois le contour refermé, pour que ses murs ne bougent plus.
+
+### Fichiers
+`trial.dart`, `capture.dart`, `numeric.dart`, `ArMath.kt`, `ArMeasureActivity.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `res/xml/`, `ArMeasureController.swift`, `ScanPlugin.swift`, `scan_bridge.dart`, `scan_page.dart`, `trials_page.dart`, `settings_page.dart`, `home_page.dart`, `web_page.dart`, `file_gateway.dart`, `repository.dart`, `providers.dart`, textes, `ci.yml`; essais `trial_test.dart`, `flow_test.dart`, `repository_test.dart`, `ArMathTest.kt`.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 300 réussis |
+| `flutter test` (application, données, migrations) | 92 réussis, 1 ignoré |
+| Calculs de visée Android (JUnit) | 8 réussis |
+| Écran de mesure Android compilé avec des ébauches d'ARCore | Réussi |
+| Code iPhone, types vérifiés avec le SDK iOS 26.5 sur un Mac | Aucune erreur |
+| Calculs de visée iPhone exécutés sur un Mac | Tous justes |
+| Compilation iPhone sur GitHub | **Jamais faite sur ce code** : la tâche de `main` a été annulée, faute de machine disponible |
+| Contrôle visuel | Accueil, scan, aperçu coté, journal, confidentialité : regardés |
+| Nouvelles mesures avec une vraie caméra, Android ou iPhone | **Non essayées** |
+
+### Prochaine action
+Phase 3D : essais physiques au ruban, notés dans le journal d'essais. La phase 3 n'est pas terminée avant eux.

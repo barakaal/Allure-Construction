@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:allure_engine/allure_engine.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -144,6 +145,18 @@ class _Projects extends ConsumerWidget {
           AsyncError() => [Notice(l.loadError, error: true)],
           _ => [const Center(child: CircularProgressIndicator())],
         },
+        const SizedBox(height: 16),
+        // Avis exigé par Google dès l'accueil pour toute application ARCore.
+        if (defaultTargetPlatform == TargetPlatform.android)
+          Text(
+            l.privacyArcore,
+            style: t.bodySmall,
+            textAlign: TextAlign.center,
+          ),
+        TextButton(
+          onPressed: () => context.go('/settings'),
+          child: Text(l.privacy),
+        ),
         const SizedBox(height: 80),
       ],
     );

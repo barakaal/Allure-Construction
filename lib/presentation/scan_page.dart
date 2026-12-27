@@ -12,6 +12,7 @@ import 'format.dart';
 import 'param_form.dart';
 import 'plan_panel.dart';
 import 'plan_painter.dart';
+import 'trials_page.dart';
 import 'widgets.dart';
 
 /// Tolérance de comparaison proposée par défaut : hypothèse modifiable, sans
@@ -53,6 +54,14 @@ class _ScanPageState extends ConsumerState<ScanPage> {
   /// Relevé par caméra; remplace les côtés au ruban tant qu'il est présent.
   Capture? _capture;
   (int, Quantity)? _reference;
+
+  /// Identifiant de la mesure en cours, pour le journal d'essais.
+  String _shot = newId();
+
+  /// Mesures de la page déjà comparées au ruban.
+  final _logged = <String>{};
+  PointDistance? _distance;
+  TrialCondition _condition = TrialCondition.normal;
   int _formVersion = 0;
 
   @override
@@ -84,55 +93,92 @@ class _ScanPageState extends ConsumerState<ScanPage> {
     );
   }
 
-  Future<void> _scan(ScanSupport mode, bool imperial) async {
+  Map<String, String> _labels() {
+    final l = context.l;
+    return {
+      'close': l.cancel,
+      'aimFloor': l.scanAimFloor,
+      'aimNext': l.scanAimNext,
+      'searching': l.scanSearching,
+      'addCorner': l.scanAddCorner,
+      'undo': l.undo,
+      'ceiling': l.scanCeiling,
+      'aimCeiling': l.scanAimCeiling,
+      'closeLoop': l.scanCloseLoop,
+      'done': l.scanDone,
+      'height': l.scanHeight,
+      'closure': l.scanClosure,
+      'indicative': l.scanIndicative,
+      'scanFloor': l.scanFindFloor,
+      'takeHeight': l.scanTakeHeight,
+      'ceilingReady': l.scanCeilingReady,
+      'holdStill': l.scanHoldStill,
+      'unstable': l.scanUnstable,
+      'tooFar': l.scanTooFar,
+      'tooClose': l.scanTooClose,
+      'cornerFound': l.scanCornerFound,
+      'magnet': l.scanMagnet,
+      'tooDark': l.scanTooDark,
+      'tooFast': l.scanTooFast,
+      'tooPlain': l.scanTooPlain,
+      'firstPoint': l.scanFirstPoint,
+      'secondPoint': l.scanSecondPoint,
+      'aimPoint': l.scanAimPoint,
+      'takePoint': l.scanTakePoint,
+      'door': l.scanDoor,
+      'window': l.scanWindow,
+      'aimWall': l.scanAimWall,
+      'openingLow': l.scanOpeningLow,
+      'openingHigh': l.scanOpeningHigh,
+      'badOpening': l.scanBadOpening,
+      'closeFirst': l.scanCloseFirst,
+      'addOpenings': l.scanAddOpenings,
+    };
+  }
+
+  /// Ajoute un essai au journal. [measured] nul : la mesure a échoué.
+  Future<void> _log(
+    TrialKind kind,
+    String part, {
+    Quantity? measured,
+    Quantity? reference,
+    Provenance source = Provenance.ar,
+    String? device,
+  }) => ref
+      .read(repositoryProvider)
+      .saveTrial(
+        ScanTrial(
+          id: '$_shot-$part',
+          at: DateTime.now(),
+          device:
+              device ?? ref.read(scanCapabilitiesProvider).value?.device ?? '',
+          source: source,
+          kind: kind,
+          condition: _condition,
+          measured: measured,
+          reference: reference,
+        ),
+      );
+
+  /// Ouvre la caméra; un échec, contrairement à une annulation, est noté.
+  Future<void> _camera(
+    TrialKind kind,
+    Provenance source,
+    Future<void> Function() measure,
+  ) async {
     final l = context.l;
     ScaffoldMessenger.of(context).clearSnackBars();
+    _shot = newId();
     try {
-      final c = await ref
-          .read(scanBridgeProvider)
-          .capture(
-            mode,
-            imperial: imperial,
-            labels: {
-              'close': l.cancel,
-              'aimFloor': l.scanAimFloor,
-              'aimNext': l.scanAimNext,
-              'searching': l.scanSearching,
-              'addCorner': l.scanAddCorner,
-              'undo': l.undo,
-              'ceiling': l.scanCeiling,
-              'aimCeiling': l.scanAimCeiling,
-              'closeLoop': l.scanCloseLoop,
-              'done': l.scanDone,
-              'height': l.scanHeight,
-              'closure': l.scanClosure,
-              'indicative': l.scanIndicative,
-              'scanFloor': l.scanFindFloor,
-              'takeHeight': l.scanTakeHeight,
-              'ceilingReady': l.scanCeilingReady,
-              'holdStill': l.scanHoldStill,
-              'unstable': l.scanUnstable,
-              'tooFar': l.scanTooFar,
-              'tooClose': l.scanTooClose,
-              'cornerFound': l.scanCornerFound,
-              'magnet': l.scanMagnet,
-              'tooDark': l.scanTooDark,
-              'tooFast': l.scanTooFast,
-              'tooPlain': l.scanTooPlain,
-            },
-          );
-      if (c == null || !mounted) return;
-      setState(() {
-        _capture = c;
-        _reference = null;
-        _distribute = false;
-        _useHeight(c.height);
-      });
+      await measure();
     } on EngineException catch (e) {
+      await _log(kind, 'failed', source: source);
       if (mounted) _message(context.bi(e.message));
     } on FormatException {
+      await _log(kind, 'failed', source: source);
       if (mounted) _message(l.scanFailed);
     } on PlatformException catch (e) {
+      if (e.code == 'failed') await _log(kind, 'failed', source: source);
       if (!mounted) return;
       _message(switch (e.code) {
         'permission_denied' => l.scanPermissionDenied,
@@ -140,6 +186,85 @@ class _ScanPageState extends ConsumerState<ScanPage> {
         _ => l.scanFailed,
       });
     }
+  }
+
+  Future<void> _twoPoints(bool imperial) =>
+      _camera(TrialKind.distance, Provenance.ar, () async {
+        final d = await ref
+            .read(scanBridgeProvider)
+            .distance(imperial: imperial, labels: _labels());
+        if (d != null && mounted) setState(() => _distance = d);
+      });
+
+  Future<void> _scan(ScanSupport mode, bool imperial) => _camera(
+    TrialKind.side,
+    mode == ScanSupport.roomCapture ? Provenance.lidar : Provenance.ar,
+    () async {
+      final c = await ref
+          .read(scanBridgeProvider)
+          .capture(mode, imperial: imperial, labels: _labels());
+      if (c == null || !mounted) return;
+      final back = c.returnPoint;
+      if (back != null) {
+        var path = (back - c.corners.last).norm;
+        for (var i = 1; i < c.corners.length; i++) {
+          path += (c.corners[i] - c.corners[i - 1]).norm;
+        }
+        await _log(
+          TrialKind.closure,
+          'closure',
+          measured: Quantity((back - c.corners.first).norm, Dimension.linear),
+          reference: Quantity(path, Dimension.linear),
+          source: c.provenance,
+          device: c.device,
+        );
+        if (!mounted) return;
+      }
+      setState(() {
+        _distance = null;
+        _capture = c;
+        _reference = null;
+        _distribute = false;
+        _useHeight(c.height);
+      });
+    },
+  );
+
+  /// Demande la longueur au ruban d'une mesure et la note au journal.
+  Future<void> _compareTape(
+    Fmt fmt,
+    String title,
+    TrialKind kind,
+    String part,
+    Quantity measured, {
+    required Provenance source,
+    required String device,
+    void Function(Quantity real)? then,
+  }) async {
+    Quantity? real;
+    await showParamDialog(
+      context,
+      title: title,
+      fmt: fmt,
+      specs: [
+        lengthParam('real', 'Longueur réelle au ruban', 'Actual tape length'),
+      ],
+      onSubmit: (v) => real = v['real']! as Quantity,
+    );
+    final tape = real;
+    if (tape == null) return;
+    await _log(
+      kind,
+      part,
+      measured: measured,
+      reference: tape,
+      source: source,
+      device: device,
+    );
+    if (!mounted) return;
+    // Dit sous la mesure : le bas de l'écran reste libre pour les boutons.
+    setState(() => _logged.add('$_shot-$part'));
+    then?.call(tape);
   }
 
   void _message(String text) => ScaffoldMessenger.of(context)
@@ -154,24 +279,29 @@ class _ScanPageState extends ConsumerState<ScanPage> {
     _formVersion++;
   }
 
-  Future<void> _calibrate(Fmt fmt, int side, Quantity measured) =>
-      showParamDialog(
-        context,
-        title: context.l.calibrateSide(side + 1),
-        fmt: fmt,
-        specs: [
-          lengthParam('real', 'Longueur réelle au ruban', 'Actual tape length'),
-        ],
-        initial: {'real': measured},
-        onSubmit: (v) => setState(() {
-          final real = v['real']! as Quantity, c = _capture!;
-          final raw = c
-              .toSurvey(id: _id, takenAt: _started, height: measured)
-              .sideLength(side);
-          _reference = (side, real);
-          _useHeight(c.height?.scale((real / raw).si));
-        }),
-      );
+  Future<void> _calibrate(Fmt fmt, int side) {
+    final c = _capture!;
+    final raw = c
+        .toSurvey(
+          id: _id,
+          takenAt: _started,
+          height: Quantity.of(1, Unit.metre),
+        )
+        .sideLength(side);
+    return _compareTape(
+      fmt,
+      context.l.calibrateSide(side + 1),
+      TrialKind.side,
+      'side-${side + 1}',
+      raw,
+      source: c.provenance,
+      device: c.device,
+      then: (real) => setState(() {
+        _reference = (side, real);
+        _useHeight(c.height?.scale((real / raw).si));
+      }),
+    );
+  }
 
   Future<void> _editSide(Fmt fmt, [int? index]) async {
     final old = index == null ? null : _sides[index];
@@ -234,7 +364,18 @@ class _ScanPageState extends ConsumerState<ScanPage> {
     final ready =
         survey != null && plan != null && !issues.any((i) => i.blocking);
     return Scaffold(
-      appBar: AppBar(title: Text(l.scan)),
+      appBar: AppBar(
+        title: Text(l.scan),
+        actions: [
+          IconButton(
+            tooltip: l.trials,
+            icon: const Icon(Icons.fact_check_outlined),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const TrialsPage())),
+          ),
+        ],
+      ),
       body: PageBody(
         children: [
           if (support == ScanSupport.manualOnly)
@@ -254,6 +395,43 @@ class _ScanPageState extends ConsumerState<ScanPage> {
               label: Text(l.scanCorners),
             ),
             const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => _twoPoints(fmt.imperial),
+              icon: const Icon(Icons.linear_scale),
+              label: Text(l.scanTwoPoints),
+            ),
+            if (_distance case final d?)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('${l.scanLastDistance} : ${fmt.length(d.length)}'),
+                subtitle: Text(
+                  _logged.contains('$_shot-distance')
+                      ? l.trialLogged
+                      : l.scanTapToCompare,
+                ),
+                trailing: const Icon(Icons.straighten),
+                onTap: () => _compareTape(
+                  fmt,
+                  l.scanLastDistance,
+                  TrialKind.distance,
+                  'distance',
+                  d.length,
+                  source: d.provenance,
+                  device: d.device,
+                ),
+              ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<TrialCondition>(
+              initialValue: _condition,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: l.trialCondition),
+              items: [
+                for (final c in TrialCondition.values)
+                  DropdownMenuItem(value: c, child: Text(context.bi(c.label))),
+              ],
+              onChanged: (v) => setState(() => _condition = v!),
+            ),
+            const SizedBox(height: 8),
           ],
           if (_capture != null && raw != null) ...[
             SectionTitle(l.scanMeasured),
@@ -266,7 +444,30 @@ class _ScanPageState extends ConsumerState<ScanPage> {
                 title: Text(fmt.length(raw.sideLength(i))),
                 subtitle: _reference?.$1 == i ? Text(l.calibrated) : null,
                 trailing: const Icon(Icons.straighten),
-                onTap: () => _calibrate(fmt, i, raw.sideLength(i)),
+                onTap: () => _calibrate(fmt, i),
+              ),
+            if (_capture!.height case final h?)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(child: Icon(Icons.height)),
+                title: Text(fmt.length(h)),
+                subtitle: Text(
+                  [
+                    l.scanCeilingMeasured,
+                    if (_logged.contains('$_shot-height')) l.trialLogged,
+                  ].join(' · '),
+                ),
+                trailing: const Icon(Icons.straighten),
+                onTap: () => _compareTape(
+                  fmt,
+                  l.scanCeilingMeasured,
+                  TrialKind.height,
+                  'height',
+                  h,
+                  source: _capture!.provenance,
+                  device: _capture!.device,
+                  then: (real) => setState(() => _useHeight(real)),
+                ),
               ),
             Text(l.calibrateHint),
             TextButton.icon(
@@ -341,6 +542,7 @@ class _ScanPageState extends ConsumerState<ScanPage> {
                     survey,
                     Theme.of(context).colorScheme.onSurface,
                     Theme.of(context).colorScheme.secondary,
+                    length: fmt.length,
                   ),
                 ),
               ),
@@ -420,7 +622,10 @@ class _ScanPageState extends ConsumerState<ScanPage> {
 }
 
 class SurveyPainter extends CustomPainter {
-  SurveyPainter(this.survey, this.color, this.accent);
+  SurveyPainter(this.survey, this.color, this.accent, {this.length});
+
+  /// Met les cotes en forme; sans elle, seuls les numéros sont dessinés.
+  final String Function(Quantity)? length;
   final Survey survey;
   final Color color, accent;
 
@@ -454,17 +659,49 @@ class SurveyPainter extends CustomPainter {
         ..color = accent
         ..strokeWidth = 3,
     );
-    for (final (i, p) in pts.indexed) {
+    // Portes et fenêtres relevées, à leur place sur le côté.
+    for (final o in survey.openings) {
+      final a = pts[o.side], b = pts[(o.side + 1) % pts.length];
+      final along = (b - a) / (b - a).distance;
+      final from = a + along * o.offset.si.toDouble();
+      canvas.drawLine(
+        v.toScreen(from),
+        v.toScreen(from + along * o.width.si.toDouble()),
+        Paint()
+          ..color = accent
+          ..strokeWidth = o.kind == OpeningKind.window ? 5 : 9,
+      );
+    }
+    void write(String text, Offset at, Color color, {bool centred = false}) {
       final t = TextPainter(
         text: TextSpan(
-          text: '${i + 1}',
-          style: TextStyle(color: accent, fontWeight: FontWeight.bold),
+          text: text,
+          style: TextStyle(color: color, fontWeight: FontWeight.bold),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
       t
-        ..paint(canvas, v.toScreen(p) + const Offset(4, 4))
+        ..paint(canvas, centred ? at - t.size.center(Offset.zero) : at)
         ..dispose();
+    }
+
+    for (final (i, p) in pts.indexed) {
+      write('${i + 1}', v.toScreen(p) + const Offset(4, 4), accent);
+    }
+    final format = length;
+    if (format == null) return;
+    // Cotes à l'intérieur du contour, à côté du milieu de chaque trait.
+    final middle = v.toScreen(box.center);
+    for (var i = 0; i < pts.length; i++) {
+      final at = v.toScreen((pts[i] + pts[(i + 1) % pts.length]) / 2);
+      final inward = middle - at;
+      if (inward.distance < 48) continue;
+      write(
+        format(survey.sideLength(i)),
+        at + inward / inward.distance * 26,
+        color,
+        centred: true,
+      );
     }
   }
 

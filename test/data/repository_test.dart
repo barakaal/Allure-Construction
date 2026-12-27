@@ -274,6 +274,14 @@ void main() {
         {...j, 'version': 2},
         {...j, 'plans': 3},
         {...j, 'plans': <Object>[]},
+        // Nombre piégé : son calcul bloquerait l'application.
+        {
+          ...j,
+          'project': {
+            ...j['project']! as Map<String, Object?>,
+            'delivery': '1e2000000',
+          },
+        },
         {
           ...j,
           'estimates': [

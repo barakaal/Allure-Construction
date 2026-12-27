@@ -50,11 +50,26 @@ class ScanBridge {
     required bool imperial,
     required Map<String, String> labels,
   }) async {
-    final m = await channel.invokeMethod<Map<Object?, Object?>>('capture', {
-      'mode': mode.name,
-      'imperial': imperial,
-      'labels': labels,
-    });
+    final m = await _open(mode.name, imperial, labels);
     return m == null ? null : Capture.fromJson(m);
   }
+
+  /// Distance entre deux points visés; `null` si l'utilisateur annule.
+  Future<PointDistance?> distance({
+    required bool imperial,
+    required Map<String, String> labels,
+  }) async {
+    final m = await _open('twoPoints', imperial, labels);
+    return m == null ? null : PointDistance.fromJson(m);
+  }
+
+  Future<Map<Object?, Object?>?> _open(
+    String mode,
+    bool imperial,
+    Map<String, String> labels,
+  ) => channel.invokeMethod('capture', {
+    'mode': mode,
+    'imperial': imperial,
+    'labels': labels,
+  });
 }
