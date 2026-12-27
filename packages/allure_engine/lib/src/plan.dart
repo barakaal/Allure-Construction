@@ -965,6 +965,64 @@ class Plan {
     return _edit((d) => d.openings.remove(id));
   }
 
+  /// Reprend les pièces, ouvertures et objets d'un autre plan, décalés de
+  /// [shift]. Les identifiants de ce plan-ci ne changent pas.
+  Plan absorb(Plan other, Pt shift) => _edit((d) {
+    final ids = <String, String>{};
+    String own(String kind, String id) => ids['$kind:$id'] ??= d.id(kind);
+    for (final e in other.nodes.entries) {
+      d.nodes[own('n', e.key)] = e.value + shift;
+    }
+    for (final w in other.walls.values) {
+      final id = own('w', w.id);
+      d.walls[id] = Wall(
+        id: id,
+        a: own('n', w.a),
+        b: own('n', w.b),
+        thickness: w.thickness,
+        height: w.height,
+        loadBearing: w.loadBearing,
+        locked: w.locked,
+      );
+    }
+    for (final o in other.openings.values) {
+      final id = own('o', o.id);
+      d.openings[id] = Opening(
+        id: id,
+        wallId: own('w', o.wallId),
+        kind: o.kind,
+        offset: o.offset,
+        width: o.width,
+        height: o.height,
+        sill: o.sill,
+        style: o.style,
+        hingeAtEnd: o.hingeAtEnd,
+        swingLeft: o.swingLeft,
+      );
+    }
+    for (final r in other.rooms.values) {
+      final id = own('r', r.id);
+      d.rooms[id] = Room(
+        id: id,
+        name: r.name,
+        nodeIds: [for (final n in r.nodeIds) own('n', n)],
+        ceilingHeight: r.ceilingHeight,
+        status: r.status,
+        provenance: r.provenance,
+        floor: r.floor,
+        paint: r.paint,
+      );
+    }
+    for (final x in other.items.values) {
+      final id = own('i', x.id);
+      d.items[id] = x.copyWith(
+        id: id,
+        at: x.at + shift,
+        wallId: () => x.wallId == null ? null : own('w', x.wallId!),
+      );
+    }
+  });
+
   /// Ajoute un objet; son identifiant est attribué par le plan.
   Plan addItem(Item i) => _edit((d) {
     final id = d.id('i');

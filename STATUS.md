@@ -392,3 +392,32 @@ Loin de tout meuble, un objet de surface dont la hauteur n'a pas été réglée 
 
 ### Prochaine action
 Installer cette version sur le téléphone avec l'accord du propriétaire, puis mesurer la fluidité.
+
+## Session du 2026-12-27 — étages superposés, une maison par projet
+Demande du propriétaire : les étages en 3D l'un sur l'autre et non côte à côte; ne plus voir chaque pièce listée comme un plan indépendant.
+
+### Changements
+- La maison en 3D s'ouvre avec ses étages l'un au-dessus de l'autre, nommés; toucher une pièce y fait entrer. « Toute la maison » les referme; « Côte à côte » reste offert, en dernier.
+- Un projet montre une seule carte « Maison » : maquette de la maison entière, total des étages et pièces, puis ses étages en lignes. Les plans à part sont dessous, sous leur propre titre. L'accueil montre aussi la maison entière.
+- « Mettre sur l'étage … » (menu d'un plan) : une pièce dessinée dans son propre plan rejoint un étage et partage le mur; plusieurs pièces se posent à un mètre. Confirmation exigée, état d'avant de l'étage archivé.
+
+### Fichiers
+`packages/allure_engine/lib/src/plan.dart` (`absorb`), `building.dart` (`joinPlans`), `lib/data/repository.dart` (`joinPlan`), `house_page.dart`, `project_page.dart`, `plan_thumb.dart`, `home_page.dart`, textes; essais `join_test.dart`, `house_test.dart`.
+
+### Limites
+- Les étages superposés n'existent qu'en dessin : le mode réel montre la maison refermée.
+- L'onglet Matériaux garde une liste par étage.
+- Après une réunion, les calculs enregistrés du plan retiré sont marqués périmés.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 295 réussis |
+| `flutter test` (application, données, migrations) | 87 réussis, 1 ignoré (lancé à part) |
+| `gpu_test.dart` sur puce graphique simulée | 1 réussi |
+| Contrôle visuel | Accueil, projet, étages superposés, maison refermée, côte à côte : regardés |
+| Téléphone | Version précédente installée et ouverte; celle-ci **non testée** |
+
+### Prochaine action
+Installer cette version sur le téléphone, puis mesurer la fluidité.

@@ -171,13 +171,14 @@ class HouseScene {
     aspect: aspect,
   );
 
-  /// Cadre serré du plan réuni : il remplit l'écran, noms compris.
+  /// Cadre serré : les étages remplissent l'écran, noms compris.
   Camera3 fill(double aspect, Size size) {
     var c = fit(aspect);
-    final top = slices.single.level.plan.ceiling.toDouble();
     final pts = [
-      for (final n in slices.single.level.plan.nodes.values)
-        for (final z in [0.0, top]) V3(n.x.toDouble(), n.y.toDouble(), z),
+      for (final s in slices)
+        for (final n in s.level.plan.nodes.values)
+          for (final z in [0.0, s.level.plan.ceiling.toDouble()])
+            V3(n.x.toDouble(), n.y.toDouble(), baseOf(s) + z),
     ];
     for (var k = 0; k < 5; k++) {
       final p = [for (final q in pts) ?c.project(q, size)];
@@ -190,7 +191,8 @@ class HouseScene {
       final free = Rect.fromLTRB(
         12,
         size.height * .1,
-        size.width - 12,
+        // Les étages superposés montent jusqu'aux boutons de droite.
+        size.width - (view.apart ? 64 : 12),
         size.height * .93,
       );
       c = c
@@ -240,7 +242,7 @@ class _HousePageState extends ConsumerState<HousePage>
     with TickerProviderStateMixin {
   HouseView _view = const HouseView();
 
-  /// Première ouverture : une maison à étages se montre sur un seul plan.
+  /// Première ouverture : les étages d'une maison, l'un au-dessus de l'autre.
   bool _fresh = true;
   HouseScene? _scene;
   String _key = '';
@@ -274,7 +276,7 @@ class _HousePageState extends ConsumerState<HousePage>
       _view = const HouseView();
     }
     final many = building.levels.length > 1;
-    if (_fresh && many) _view = _flatView(building);
+    if (_fresh && many) _view = const HouseView(apart: true);
     _fresh = false;
     // L'écran a tourné ou un niveau s'est ajouté : on redispose.
     if (_view.flat) {
@@ -553,7 +555,7 @@ class _HousePageState extends ConsumerState<HousePage>
       builder: (context, box) {
         _size = box.biggest;
         final aspect = _size.shortestSide / _size.longestSide;
-        final camera = _camera ??= scene.flat == null
+        final camera = _camera ??= scene.flat == null && !scene.view.apart
             ? scene.fit(aspect)
             : scene.fill(aspect, _size);
         return Stack(
@@ -632,12 +634,12 @@ class _HousePageState extends ConsumerState<HousePage>
                 ),
               ),
             ),
-            if (scene.flat != null)
+            if (scene.flat != null || scene.view.apart)
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
                     painter: _NamesPainter(
-                      scene.flat!,
+                      scene,
                       camera,
                       DefaultTextStyle.of(context).style,
                       MediaQuery.textScalerOf(context),
@@ -868,15 +870,19 @@ class _HousePageState extends ConsumerState<HousePage>
                 children: [
                   if (building.levels.length > 1)
                     ChoiceChip(
-                      avatar: const Icon(Icons.grid_view, size: 18),
+                      avatar: const Icon(Icons.layers_outlined, size: 18),
                       showCheckmark: false,
-                      label: Text(l.flatHouse),
-                      selected: _view.flat,
-                      onSelected: (_) => _show(_flatView(building)),
+                      label: Text(l.stackedHouse),
+                      selected: _view.apart,
+                      onSelected: (_) {
+                        // Les étages écartés n'existent qu'en dessin.
+                        _real = false;
+                        _show(const HouseView(apart: true));
+                      },
                     ),
                   ChoiceChip(
                     label: Text(l.wholeHouse),
-                    selected: _view.top == null && !_view.flat,
+                    selected: _view.top == null && !_view.flat && !_view.apart,
                     onSelected: (_) => _show(HouseView(ground: _view.ground)),
                   ),
                   for (final x in building.levels.reversed)
@@ -885,6 +891,14 @@ class _HousePageState extends ConsumerState<HousePage>
                       selected: _view.top == x.id,
                       onSelected: (_) =>
                           _show(HouseView(top: x.id, ground: _view.ground)),
+                    ),
+                  if (building.levels.length > 1)
+                    ChoiceChip(
+                      avatar: const Icon(Icons.grid_view, size: 18),
+                      showCheckmark: false,
+                      label: Text(l.flatHouse),
+                      selected: _view.flat,
+                      onSelected: (_) => _show(_flatView(building)),
                     ),
                   IconButton(
                     tooltip: l.addLevel,
@@ -895,7 +909,10 @@ class _HousePageState extends ConsumerState<HousePage>
               ),
             ),
             if (scene.open)
-              Text(l.flatHint, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                _view.apart ? l.stackedTip : l.flatHint,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             const SizedBox(height: 4),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -1074,10 +1091,10 @@ class HousePainter extends CustomPainter {
       o.networks != networks;
 }
 
-/// Noms des niveaux et des pièces, posés sur le plan réuni.
+/// Noms des niveaux et des pièces, posés sur les planchers.
 class _NamesPainter extends CustomPainter {
   _NamesPainter(this.house, this.camera, this.style, this.scaler);
-  final FlatHouse house;
+  final HouseScene house;
   final Camera3 camera;
   final TextStyle style;
   final TextScaler scaler;
@@ -1102,11 +1119,12 @@ class _NamesPainter extends CustomPainter {
         maxLines: 1,
         ellipsis: '…',
       )..layout(maxWidth: 180);
-      final box = Rect.fromCenter(
+      var box = Rect.fromCenter(
         center: p,
         width: t.width + 14,
         height: t.height + 6,
       );
+      if (title && box.left < 6) box = box.translate(6 - box.left, 0);
       if (!taken.any(box.overlaps)) {
         taken.add(box);
         canvas.drawRRect(
@@ -1118,24 +1136,51 @@ class _NamesPainter extends CustomPainter {
       t.dispose();
     }
 
-    final b = house.house;
-    for (final (i, l) in b.levels.indexed) {
+    void level(Level l, double dx, double dy, double z) {
       final xs = l.plan.nodes.values.map((n) => n.x.toDouble());
       final ys = l.plan.nodes.values.map((n) => n.y.toDouble());
-      final (dx, dy) = house.shifts[i];
       name(
         l.name,
         V3(
           (xs.reduce(math.min) + xs.reduce(math.max)) / 2 + dx,
           ys.reduce(math.min) + dy - FlatHouse.gap / 2,
-          0,
+          z,
         ),
         title: true,
       );
     }
-    for (final (r, _) in house.rooms) {
-      final c = RoomCenter.of(house.plan, r);
-      name(r.name, V3(c.dx, c.dy, .1), title: false);
+
+    void rooms(Plan plan, double z) {
+      for (final r in plan.rooms.values) {
+        final c = RoomCenter.of(plan, r);
+        name(r.name, V3(c.dx, c.dy, z + .1), title: false);
+      }
+    }
+
+    if (house.flat case final f?) {
+      for (final (i, l) in f.house.levels.indexed) {
+        level(l, f.shifts[i].$1, f.shifts[i].$2, 0);
+      }
+      rooms(f.plan, 0);
+      return;
+    }
+    // Le plus haut d'abord : il cache en partie celui du dessous.
+    for (final s in house.slices.reversed) {
+      // Au coin gauche de son plancher : au milieu, il tomberait sur l'étage
+      // du dessous.
+      final corners = [
+        for (final n in s.level.plan.nodes.values)
+          V3(n.x.toDouble(), n.y.toDouble(), house.baseOf(s)),
+      ];
+      double left(V3 v) => camera.project(v, size)?.dx ?? double.infinity;
+      name(
+        s.level.name,
+        corners.reduce((a, b) => left(b) < left(a) ? b : a),
+        title: true,
+      );
+    }
+    for (final s in house.slices.reversed) {
+      rooms(s.level.plan, house.baseOf(s));
     }
   }
 

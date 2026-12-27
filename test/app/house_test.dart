@@ -2,6 +2,7 @@ import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/presentation/house_page.dart';
 import 'package:allure_construction/presentation/plan_editor_page.dart';
 import 'package:allure_construction/presentation/plan_painter.dart';
+import 'package:allure_construction/presentation/plan_thumb.dart';
 import 'package:allure_construction/presentation/walk.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,7 +35,7 @@ void main() {
   testWidgets('ajouter un étage reprend le niveau du dessous', (t) async {
     final h = await Harness.start(t, seed: seed);
     await h.tapText('Maison Tremblay');
-    await h.tapText('Nouveau plan');
+    await h.tapText('Ajouter un niveau');
     await h.tapText('Étage au-dessus');
     await h.tapText('Continuer');
     await h.tapText('OK');
@@ -106,7 +107,8 @@ void main() {
     final h = await Harness.start(t, seed: tall);
     await h.tapText('Maison Tremblay');
     await h.tapText('Voir la maison en 3D');
-    // Les étages s'écartent, puis se referment.
+    // Les étages, écartés au départ, se referment puis s'écartent.
+    await h.tap(find.byTooltip('Écarter les étages'));
     await h.tap(find.byTooltip('Écarter les étages'));
     expect(t.takeException(), isNull);
     await h.tapText('Visiter la maison');
@@ -131,8 +133,9 @@ void main() {
     await h.tapText('Voir la maison en 3D');
     ChoiceChip chip(String s) =>
         t.widget(find.widgetWithText(ChoiceChip, s).first);
-    // Une maison à étages s'ouvre avec ses niveaux réunis.
-    expect(chip('Tous sur un plan').selected, isTrue);
+    // Une maison à étages s'ouvre avec ses niveaux l'un sur l'autre.
+    expect(chip('Étages superposés').selected, isTrue);
+    await h.tapText('Côte à côte');
     final all = await plans(h);
     final house = Building([for (final (n, p) in all) (n, n, p)]);
     final painter = t
@@ -168,9 +171,61 @@ void main() {
     await h.settle();
     expect(chip('Rez-de-chaussée').selected, isTrue);
     await h.tapText('Quitter la visite');
-    expect(chip('Tous sur un plan').selected, isTrue);
+    expect(chip('Côte à côte').selected, isTrue);
     await h.tapText('Toute la maison');
     expect(t.takeException(), isNull);
+    await h.stop();
+  });
+
+  testWidgets('projet : une seule maison, ses étages dedans; pièces réunies', (
+    t,
+  ) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await tall(r);
+        // Une pièce dessinée par erreur dans son propre plan.
+        await r.createPlan(
+          project,
+          'Bureau',
+          plan: Plan.empty.addRectangle(
+            name: 'Bureau',
+            length: ft(9),
+            width: ft(12),
+            height: ft(8),
+            thickness: inch('9/2'),
+          ),
+        );
+      },
+    );
+    await h.tapText('Maison Tremblay');
+    expect(find.byType(PlanCard), findsOneWidget);
+    expect(find.byType(HouseThumb), findsOneWidget);
+    expect(find.textContaining('3 étages · 5 pièces'), findsOneWidget);
+    final top = t.getTopLeft(find.text('Étage')).dy;
+    expect(t.getTopLeft(find.text('Rez-de-chaussée')).dy, greaterThan(top));
+
+    final row = find.ancestor(
+      of: find.text('Bureau'),
+      matching: find.byType(ListTile),
+    );
+    await h.tap(
+      find.descendant(of: row, matching: find.byIcon(Icons.more_vert)),
+    );
+    await h.tapText('Mettre sur l’étage « Rez-de-chaussée »');
+    await h.tapText('Annuler');
+    expect(await plans(h), hasLength(3));
+    await h.tap(
+      find.descendant(of: row, matching: find.byIcon(Icons.more_vert)),
+    );
+    await h.tapText('Mettre sur l’étage « Rez-de-chaussée »');
+    await h.tapText('Réunir');
+    final all = await plans(h);
+    expect([for (final p in all) p.$1], ['Rez-de-chaussée', 'Étage']);
+    expect(all.first.$2.rooms.values.last.name, 'Bureau');
+    // L'état d'avant est archivé.
+    final old = await h.run(() => h.repo.watchRevisions(ground).first);
+    expect(old, hasLength(1));
     await h.stop();
   });
 

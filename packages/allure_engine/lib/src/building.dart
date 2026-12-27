@@ -6,6 +6,7 @@ import 'package:rational/rational.dart';
 import 'geometry.dart';
 import 'mesh.dart';
 import 'numeric.dart';
+import 'placement.dart';
 import 'plan.dart';
 import 'quantity.dart';
 import 'roof.dart';
@@ -225,6 +226,36 @@ ShellTakeoff shellTakeoff(Building b, int i) {
     gables: area(roof?.gables ?? Rational.zero),
     roof: roof,
   );
+}
+
+/// Met les pièces de [other] sur le même étage que [plan], à sa droite. Une
+/// pièce seule s'y accole et partage le mur quand c'est possible; les autres
+/// restent à un mètre, à glisser au doigt.
+Plan joinPlans(Plan plan, Plan other) {
+  if (other.rooms.isEmpty) return plan;
+  if (plan.rooms.isEmpty) return plan.absorb(other, Pt.of(0, 0));
+  Rational edge(Plan p, Rational Function(Pt) k, bool high) =>
+      p.nodes.values.map(k).reduce(high ? maxR : minR);
+  final gap = Rational.one;
+  final out = plan.absorb(
+    other,
+    Pt(
+      edge(plan, (p) => p.x, true) - edge(other, (p) => p.x, false) + gap,
+      edge(plan, (p) => p.y, false) - edge(other, (p) => p.y, false),
+    ),
+  );
+  if (other.rooms.length > 1) return out;
+  try {
+    return slideRoom(
+      out,
+      out.rooms.keys.last,
+      Pt(-gap, Rational.zero),
+      step: rat('1/1000'),
+      reach: rat('1/100'),
+    );
+  } on EngineException {
+    return out;
+  }
 }
 
 enum LevelCopy { rooms, outline, empty }
