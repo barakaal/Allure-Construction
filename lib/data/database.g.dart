@@ -3099,6 +3099,504 @@ class SettingsCompanion extends UpdateCompanion<SettingRow> {
   }
 }
 
+class $SiteTasksTable extends SiteTasks
+    with TableInfo<$SiteTasksTable, TaskRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SiteTasksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<String> projectId = GeneratedColumn<String>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _stageMeta = const VerificationMeta('stage');
+  @override
+  late final GeneratedColumn<String> stage = GeneratedColumn<String>(
+    'stage',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _dueMeta = const VerificationMeta('due');
+  @override
+  late final GeneratedColumn<DateTime> due = GeneratedColumn<DateTime>(
+    'due',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _doneAtMeta = const VerificationMeta('doneAt');
+  @override
+  late final GeneratedColumn<DateTime> doneAt = GeneratedColumn<DateTime>(
+    'done_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hiddenMeta = const VerificationMeta('hidden');
+  @override
+  late final GeneratedColumn<bool> hidden = GeneratedColumn<bool>(
+    'hidden',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("hidden" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    projectId,
+    id,
+    title,
+    stage,
+    note,
+    due,
+    doneAt,
+    hidden,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'site_tasks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TaskRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('stage')) {
+      context.handle(
+        _stageMeta,
+        stage.isAcceptableOrUnknown(data['stage']!, _stageMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stageMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('due')) {
+      context.handle(
+        _dueMeta,
+        due.isAcceptableOrUnknown(data['due']!, _dueMeta),
+      );
+    }
+    if (data.containsKey('done_at')) {
+      context.handle(
+        _doneAtMeta,
+        doneAt.isAcceptableOrUnknown(data['done_at']!, _doneAtMeta),
+      );
+    }
+    if (data.containsKey('hidden')) {
+      context.handle(
+        _hiddenMeta,
+        hidden.isAcceptableOrUnknown(data['hidden']!, _hiddenMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {projectId, id};
+  @override
+  TaskRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TaskRow(
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}project_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      stage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stage'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      due: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}due'],
+      ),
+      doneAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}done_at'],
+      ),
+      hidden: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hidden'],
+      )!,
+    );
+  }
+
+  @override
+  $SiteTasksTable createAlias(String alias) {
+    return $SiteTasksTable(attachedDatabase, alias);
+  }
+}
+
+class TaskRow extends DataClass implements Insertable<TaskRow> {
+  final String projectId;
+
+  /// Identifiant de l'étape proposée, ou identifiant propre.
+  final String id;
+
+  /// Vide pour une étape proposée : son titre suit la langue.
+  final String title;
+  final String stage;
+  final String note;
+  final DateTime? due;
+  final DateTime? doneAt;
+
+  /// Vrai si l'étape proposée ne concerne pas ce projet.
+  final bool hidden;
+  const TaskRow({
+    required this.projectId,
+    required this.id,
+    required this.title,
+    required this.stage,
+    required this.note,
+    this.due,
+    this.doneAt,
+    required this.hidden,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['project_id'] = Variable<String>(projectId);
+    map['id'] = Variable<String>(id);
+    map['title'] = Variable<String>(title);
+    map['stage'] = Variable<String>(stage);
+    map['note'] = Variable<String>(note);
+    if (!nullToAbsent || due != null) {
+      map['due'] = Variable<DateTime>(due);
+    }
+    if (!nullToAbsent || doneAt != null) {
+      map['done_at'] = Variable<DateTime>(doneAt);
+    }
+    map['hidden'] = Variable<bool>(hidden);
+    return map;
+  }
+
+  SiteTasksCompanion toCompanion(bool nullToAbsent) {
+    return SiteTasksCompanion(
+      projectId: Value(projectId),
+      id: Value(id),
+      title: Value(title),
+      stage: Value(stage),
+      note: Value(note),
+      due: due == null && nullToAbsent ? const Value.absent() : Value(due),
+      doneAt: doneAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(doneAt),
+      hidden: Value(hidden),
+    );
+  }
+
+  factory TaskRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TaskRow(
+      projectId: serializer.fromJson<String>(json['projectId']),
+      id: serializer.fromJson<String>(json['id']),
+      title: serializer.fromJson<String>(json['title']),
+      stage: serializer.fromJson<String>(json['stage']),
+      note: serializer.fromJson<String>(json['note']),
+      due: serializer.fromJson<DateTime?>(json['due']),
+      doneAt: serializer.fromJson<DateTime?>(json['doneAt']),
+      hidden: serializer.fromJson<bool>(json['hidden']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'projectId': serializer.toJson<String>(projectId),
+      'id': serializer.toJson<String>(id),
+      'title': serializer.toJson<String>(title),
+      'stage': serializer.toJson<String>(stage),
+      'note': serializer.toJson<String>(note),
+      'due': serializer.toJson<DateTime?>(due),
+      'doneAt': serializer.toJson<DateTime?>(doneAt),
+      'hidden': serializer.toJson<bool>(hidden),
+    };
+  }
+
+  TaskRow copyWith({
+    String? projectId,
+    String? id,
+    String? title,
+    String? stage,
+    String? note,
+    Value<DateTime?> due = const Value.absent(),
+    Value<DateTime?> doneAt = const Value.absent(),
+    bool? hidden,
+  }) => TaskRow(
+    projectId: projectId ?? this.projectId,
+    id: id ?? this.id,
+    title: title ?? this.title,
+    stage: stage ?? this.stage,
+    note: note ?? this.note,
+    due: due.present ? due.value : this.due,
+    doneAt: doneAt.present ? doneAt.value : this.doneAt,
+    hidden: hidden ?? this.hidden,
+  );
+  TaskRow copyWithCompanion(SiteTasksCompanion data) {
+    return TaskRow(
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      stage: data.stage.present ? data.stage.value : this.stage,
+      note: data.note.present ? data.note.value : this.note,
+      due: data.due.present ? data.due.value : this.due,
+      doneAt: data.doneAt.present ? data.doneAt.value : this.doneAt,
+      hidden: data.hidden.present ? data.hidden.value : this.hidden,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskRow(')
+          ..write('projectId: $projectId, ')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('stage: $stage, ')
+          ..write('note: $note, ')
+          ..write('due: $due, ')
+          ..write('doneAt: $doneAt, ')
+          ..write('hidden: $hidden')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(projectId, id, title, stage, note, due, doneAt, hidden);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TaskRow &&
+          other.projectId == this.projectId &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.stage == this.stage &&
+          other.note == this.note &&
+          other.due == this.due &&
+          other.doneAt == this.doneAt &&
+          other.hidden == this.hidden);
+}
+
+class SiteTasksCompanion extends UpdateCompanion<TaskRow> {
+  final Value<String> projectId;
+  final Value<String> id;
+  final Value<String> title;
+  final Value<String> stage;
+  final Value<String> note;
+  final Value<DateTime?> due;
+  final Value<DateTime?> doneAt;
+  final Value<bool> hidden;
+  final Value<int> rowid;
+  const SiteTasksCompanion({
+    this.projectId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.stage = const Value.absent(),
+    this.note = const Value.absent(),
+    this.due = const Value.absent(),
+    this.doneAt = const Value.absent(),
+    this.hidden = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SiteTasksCompanion.insert({
+    required String projectId,
+    required String id,
+    this.title = const Value.absent(),
+    required String stage,
+    this.note = const Value.absent(),
+    this.due = const Value.absent(),
+    this.doneAt = const Value.absent(),
+    this.hidden = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : projectId = Value(projectId),
+       id = Value(id),
+       stage = Value(stage);
+  static Insertable<TaskRow> custom({
+    Expression<String>? projectId,
+    Expression<String>? id,
+    Expression<String>? title,
+    Expression<String>? stage,
+    Expression<String>? note,
+    Expression<DateTime>? due,
+    Expression<DateTime>? doneAt,
+    Expression<bool>? hidden,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (projectId != null) 'project_id': projectId,
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (stage != null) 'stage': stage,
+      if (note != null) 'note': note,
+      if (due != null) 'due': due,
+      if (doneAt != null) 'done_at': doneAt,
+      if (hidden != null) 'hidden': hidden,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SiteTasksCompanion copyWith({
+    Value<String>? projectId,
+    Value<String>? id,
+    Value<String>? title,
+    Value<String>? stage,
+    Value<String>? note,
+    Value<DateTime?>? due,
+    Value<DateTime?>? doneAt,
+    Value<bool>? hidden,
+    Value<int>? rowid,
+  }) {
+    return SiteTasksCompanion(
+      projectId: projectId ?? this.projectId,
+      id: id ?? this.id,
+      title: title ?? this.title,
+      stage: stage ?? this.stage,
+      note: note ?? this.note,
+      due: due ?? this.due,
+      doneAt: doneAt ?? this.doneAt,
+      hidden: hidden ?? this.hidden,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (projectId.present) {
+      map['project_id'] = Variable<String>(projectId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (stage.present) {
+      map['stage'] = Variable<String>(stage.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (due.present) {
+      map['due'] = Variable<DateTime>(due.value);
+    }
+    if (doneAt.present) {
+      map['done_at'] = Variable<DateTime>(doneAt.value);
+    }
+    if (hidden.present) {
+      map['hidden'] = Variable<bool>(hidden.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SiteTasksCompanion(')
+          ..write('projectId: $projectId, ')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('stage: $stage, ')
+          ..write('note: $note, ')
+          ..write('due: $due, ')
+          ..write('doneAt: $doneAt, ')
+          ..write('hidden: $hidden, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3112,6 +3610,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $SurveysTable surveys = $SurveysTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $SiteTasksTable siteTasks = $SiteTasksTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3125,6 +3624,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     purchaseProgress,
     surveys,
     settings,
+    siteTasks,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3176,6 +3676,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('surveys', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'projects',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('site_tasks', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -3296,6 +3803,24 @@ final class $$ProjectsTableReferences
     ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_surveysRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SiteTasksTable, List<TaskRow>>
+  _siteTasksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.siteTasks,
+    aliasName: 'projects__id__site_tasks__project_id',
+  );
+
+  $$SiteTasksTableProcessedTableManager get siteTasksRefs {
+    final manager = $$SiteTasksTableTableManager(
+      $_db,
+      $_db.siteTasks,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_siteTasksRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -3457,6 +3982,31 @@ class $$ProjectsTableFilterComposer
           }) => $$SurveysTableFilterComposer(
             $db: $db,
             $table: $db.surveys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> siteTasksRefs(
+    Expression<bool> Function($$SiteTasksTableFilterComposer f) f,
+  ) {
+    final $$SiteTasksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.siteTasks,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SiteTasksTableFilterComposer(
+            $db: $db,
+            $table: $db.siteTasks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -3658,6 +4208,31 @@ class $$ProjectsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> siteTasksRefs<T extends Object>(
+    Expression<T> Function($$SiteTasksTableAnnotationComposer a) f,
+  ) {
+    final $$SiteTasksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.siteTasks,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SiteTasksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.siteTasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProjectsTableTableManager
@@ -3679,6 +4254,7 @@ class $$ProjectsTableTableManager
             bool quotesRefs,
             bool purchaseProgressRefs,
             bool surveysRefs,
+            bool siteTasksRefs,
           })
         > {
   $$ProjectsTableTableManager(_$AppDatabase db, $ProjectsTable table)
@@ -3743,6 +4319,7 @@ class $$ProjectsTableTableManager
                 quotesRefs = false,
                 purchaseProgressRefs = false,
                 surveysRefs = false,
+                siteTasksRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -3752,6 +4329,7 @@ class $$ProjectsTableTableManager
                     if (quotesRefs) db.quotes,
                     if (purchaseProgressRefs) db.purchaseProgress,
                     if (surveysRefs) db.surveys,
+                    if (siteTasksRefs) db.siteTasks,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -3856,6 +4434,26 @@ class $$ProjectsTableTableManager
                           referencedColumn: 'project_id',
                           typedResults: items,
                         ),
+                      if (siteTasksRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProjectRow,
+                          $ProjectsTable,
+                          TaskRow,
+                          $SiteTasksTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._siteTasksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).siteTasksRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'project_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -3882,6 +4480,7 @@ typedef $$ProjectsTableProcessedTableManager =
         bool quotesRefs,
         bool purchaseProgressRefs,
         bool surveysRefs,
+        bool siteTasksRefs,
       })
     >;
 typedef $$PlansTableCreateCompanionBuilder = PlansCompanion Function({
@@ -6305,6 +6904,376 @@ typedef $$SettingsTableProcessedTableManager =
       SettingRow,
       PrefetchHooks Function()
     >;
+typedef $$SiteTasksTableCreateCompanionBuilder = SiteTasksCompanion Function({
+  required String projectId,
+  required String id,
+  Value<String> title,
+  required String stage,
+  Value<String> note,
+  Value<DateTime?> due,
+  Value<DateTime?> doneAt,
+  Value<bool> hidden,
+  Value<int> rowid,
+});
+typedef $$SiteTasksTableUpdateCompanionBuilder = SiteTasksCompanion Function({
+  Value<String> projectId,
+  Value<String> id,
+  Value<String> title,
+  Value<String> stage,
+  Value<String> note,
+  Value<DateTime?> due,
+  Value<DateTime?> doneAt,
+  Value<bool> hidden,
+  Value<int> rowid,
+});
+
+final class $$SiteTasksTableReferences
+    extends BaseReferences<_$AppDatabase, $SiteTasksTable, TaskRow> {
+  $$SiteTasksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias('site_tasks__project_id__projects__id');
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<String>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SiteTasksTableFilterComposer
+    extends Composer<_$AppDatabase, $SiteTasksTable> {
+  $$SiteTasksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get stage => $composableBuilder(
+    column: $table.stage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get due => $composableBuilder(
+    column: $table.due,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get doneAt => $composableBuilder(
+    column: $table.doneAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hidden => $composableBuilder(
+    column: $table.hidden,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SiteTasksTableOrderingComposer
+    extends Composer<_$AppDatabase, $SiteTasksTable> {
+  $$SiteTasksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get stage => $composableBuilder(
+    column: $table.stage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get due => $composableBuilder(
+    column: $table.due,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get doneAt => $composableBuilder(
+    column: $table.doneAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hidden => $composableBuilder(
+    column: $table.hidden,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SiteTasksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SiteTasksTable> {
+  $$SiteTasksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get stage =>
+      $composableBuilder(column: $table.stage, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get due =>
+      $composableBuilder(column: $table.due, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get doneAt =>
+      $composableBuilder(column: $table.doneAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get hidden =>
+      $composableBuilder(column: $table.hidden, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SiteTasksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SiteTasksTable,
+          TaskRow,
+          $$SiteTasksTableFilterComposer,
+          $$SiteTasksTableOrderingComposer,
+          $$SiteTasksTableAnnotationComposer,
+          $$SiteTasksTableCreateCompanionBuilder,
+          $$SiteTasksTableUpdateCompanionBuilder,
+          (TaskRow, $$SiteTasksTableReferences),
+          TaskRow,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$SiteTasksTableTableManager(_$AppDatabase db, $SiteTasksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SiteTasksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SiteTasksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SiteTasksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> projectId = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> stage = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<DateTime?> due = const Value.absent(),
+                Value<DateTime?> doneAt = const Value.absent(),
+                Value<bool> hidden = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SiteTasksCompanion(
+                projectId: projectId,
+                id: id,
+                title: title,
+                stage: stage,
+                note: note,
+                due: due,
+                doneAt: doneAt,
+                hidden: hidden,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String projectId,
+                required String id,
+                Value<String> title = const Value.absent(),
+                required String stage,
+                Value<String> note = const Value.absent(),
+                Value<DateTime?> due = const Value.absent(),
+                Value<DateTime?> doneAt = const Value.absent(),
+                Value<bool> hidden = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SiteTasksCompanion.insert(
+                projectId: projectId,
+                id: id,
+                title: title,
+                stage: stage,
+                note: note,
+                due: due,
+                doneAt: doneAt,
+                hidden: hidden,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SiteTasksTable, TaskRow>(table),
+                  $$SiteTasksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.projectId,
+                        referencedTable: $$SiteTasksTableReferences
+                            ._projectIdTable(db),
+                        referencedColumn: $$SiteTasksTableReferences
+                            ._projectIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SiteTasksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SiteTasksTable,
+      TaskRow,
+      $$SiteTasksTableFilterComposer,
+      $$SiteTasksTableOrderingComposer,
+      $$SiteTasksTableAnnotationComposer,
+      $$SiteTasksTableCreateCompanionBuilder,
+      $$SiteTasksTableUpdateCompanionBuilder,
+      (TaskRow, $$SiteTasksTableReferences),
+      TaskRow,
+      PrefetchHooks Function({bool projectId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6325,4 +7294,6 @@ class $AppDatabaseManager {
       $$SurveysTableTableManager(_db, _db.surveys);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$SiteTasksTableTableManager get siteTasks =>
+      $$SiteTasksTableTableManager(_db, _db.siteTasks);
 }

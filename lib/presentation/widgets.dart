@@ -180,3 +180,9 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// Surface de plancher de toutes les pièces.
+Quantity planArea(Plan plan) => plan.rooms.values.fold(
+  Quantity.zero(Dimension.area),
+  (s, r) => s + RoomTakeoff.of(plan, r).floorArea,
+);

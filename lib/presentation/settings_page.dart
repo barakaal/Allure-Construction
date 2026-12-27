@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../application/providers.dart';
+import '../export/project_export.dart';
 import 'format.dart';
+import 'merge_sheet.dart';
 import 'param_form.dart';
 import 'price_sheet.dart';
 import 'rule_review.dart';
@@ -81,6 +83,30 @@ class SettingsPage extends ConsumerWidget {
                 },
               ),
             ),
+          SectionTitle(l.backup),
+          Text(l.backupHint),
+          Text(switch (ref.watch(backupProvider).value) {
+            null => l.backupNever,
+            final d => l.backupLast(isoDay(d)),
+          }, style: Theme.of(context).textTheme.bodySmall),
+          Wrap(
+            spacing: 8,
+            children: [
+              Builder(
+                builder: (context) => TextButton.icon(
+                  onPressed: () => shareEverything(context, ref),
+                  icon: const Icon(Icons.save_alt),
+                  label: Text(l.backupAll),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => openBackup(context, ref),
+                icon: const Icon(Icons.file_open_outlined),
+                label: Text(l.importProject),
+              ),
+            ],
+          ),
+          Notice(l.syncHint, icon: Icons.call_merge),
           SectionTitle(l.references),
           Notice(l.referencesNotice, icon: Icons.gavel),
           Text(l.rulesRead(rulesRead)),

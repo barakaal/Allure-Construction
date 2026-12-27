@@ -11,6 +11,7 @@ import '../data/repository.dart';
 import '../l10n/app_localizations.dart';
 import '../presentation/format.dart';
 import '../presentation/price_sheet.dart';
+import '../presentation/site_view.dart';
 import 'project_export.dart';
 
 class PdfAssets {
@@ -266,6 +267,33 @@ Future<Uint8List> buildPdf(
                   ),
                 ),
           ],
+        ],
+        if (b.tasks.isNotEmpty) ...[
+          heading(l.site),
+          table(
+            [l.site, l.siteDue, l.siteDone, l.siteNote],
+            [
+              for (final e in siteEntries(b))
+                [
+                  '${e.stage.label.of(lang)} — ${e.title.of(lang)}',
+                  switch (e.row?.due) {
+                    null => '',
+                    final d => isoDay(d),
+                  },
+                  switch (e.row?.doneAt) {
+                    null => '',
+                    final d => isoDay(d),
+                  },
+                  e.row?.note ?? '',
+                ],
+            ],
+            const {
+              0: pw.FlexColumnWidth(4),
+              1: pw.FlexColumnWidth(1.2),
+              2: pw.FlexColumnWidth(1.2),
+              3: pw.FlexColumnWidth(2.5),
+            },
+          ),
         ],
         heading(l.references),
         warning(l.referencesNotice),

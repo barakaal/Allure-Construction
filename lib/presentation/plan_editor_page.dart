@@ -17,6 +17,7 @@ import 'materials_sheet.dart';
 import 'plan_3d_view.dart';
 import 'plan_canvas.dart';
 import 'plan_panel.dart';
+import 'plan_thumb.dart';
 import 'theme.dart';
 import 'share_shot.dart';
 import 'dimension_sheet.dart';
@@ -438,19 +439,56 @@ class _RevisionsSheet extends ConsumerWidget {
       child: ListView(
         shrinkWrap: true,
         children: [
-          ListTile(title: Text(l.revisions), subtitle: Text(l.revisionsHint)),
-          if (rows.isEmpty) ListTile(title: Text(l.noRevisions)),
-          for (final r in rows)
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(r.reason),
-              subtitle: Text(fmt.date(r.createdAt)),
-              trailing: TextButton(
-                onPressed: () => Navigator.pop(context, (plan: r.plan)),
-                child: Text(l.restore),
-              ),
+          ListTile(
+            title: Text(l.revisions),
+            subtitle: Text(l.revisionsHint),
+            trailing: IconButton(
+              tooltip: l.revisionSave,
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: () async {
+                final repo = ref.read(repositoryProvider);
+                final name = await askText(context, title: l.revisionName);
+                final row = name == null ? null : await repo.loadPlan(planId);
+                if (row != null) {
+                  await repo.savePlan(planId, row.plan, revision: name);
+                }
+              },
             ),
+          ),
+          if (rows.isEmpty) ListTile(title: Text(l.noRevisions)),
+          for (final r in rows) _RevisionTile(r, fmt),
         ],
+      ),
+    );
+  }
+}
+
+/// Construite seulement quand elle devient visible : un plan peut avoir des
+/// centaines de révisions.
+class _RevisionTile extends StatelessWidget {
+  const _RevisionTile(this.row, this.fmt);
+  final RevisionRow row;
+  final Fmt fmt;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l, plan = row.plan;
+    return ListTile(
+      leading: SizedBox(
+        width: 72,
+        height: 56,
+        child: plan.rooms.isEmpty
+            ? const Icon(Icons.history)
+            : ExcludeSemantics(child: PlanThumb(plan)),
+      ),
+      title: Text(row.reason),
+      subtitle: Text(
+        '${fmt.date(row.createdAt)}\n'
+        '${l.planSummary(plan.rooms.length, fmt.area(planArea(plan)))}',
+      ),
+      trailing: TextButton(
+        onPressed: () => Navigator.pop(context, (plan: plan)),
+        child: Text(l.restore),
       ),
     );
   }

@@ -647,6 +647,7 @@ void main() {
   testWidgets('consigner puis retirer la vérification d’une règle', (t) async {
     final h = await Harness.start(t);
     await h.tap(find.byTooltip('Réglages'));
+    await h.reveal(find.text('Référentiels à vérifier'));
     final button = find.text('Consigner une vérification');
     expect(find.textContaining('Vérifiée par'), findsNothing);
     await h.tap(button.first);

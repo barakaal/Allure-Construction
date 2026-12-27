@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/providers.dart';
 import '../data/repository.dart';
 import 'format.dart';
+import 'merge_sheet.dart';
 import 'plan_thumb.dart';
 import 'widgets.dart';
 
@@ -71,23 +70,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 class _Projects extends ConsumerWidget {
   const _Projects();
 
-  Future<void> _import(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final l = context.l;
-    try {
-      final bytes = await ref.read(fileGatewayProvider).pick();
-      if (bytes == null) return;
-      final json = jsonDecode(utf8.decode(bytes));
-      if (json is! Map) throw const FormatException();
-      final id = await ref
-          .read(repositoryProvider)
-          .importProject(json.cast<String, Object?>());
-      if (context.mounted) context.go('/project/$id');
-    } on FormatException {
-      messenger.showSnackBar(SnackBar(content: Text(l.importFailed)));
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l, t = Theme.of(context).textTheme;
@@ -110,7 +92,7 @@ class _Projects extends ConsumerWidget {
         SectionTitle(
           l.projects,
           trailing: TextButton.icon(
-            onPressed: () => _import(context, ref),
+            onPressed: () => openBackup(context, ref),
             icon: const Icon(Icons.file_open_outlined),
             label: Text(l.importProject),
           ),

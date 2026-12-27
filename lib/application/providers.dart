@@ -59,6 +59,11 @@ final reviewsProvider = StreamProvider.autoDispose(
   (ref) => ref.watch(repositoryProvider).watchReviews(),
 );
 
+/// Dernière sauvegarde complète partagée.
+final backupProvider = StreamProvider.autoDispose(
+  (ref) => ref.watch(repositoryProvider).watchBackup(),
+);
+
 final fileGatewayProvider = Provider<FileGateway>((_) => const FileGateway());
 
 final scanBridgeProvider = Provider<ScanBridge>((_) => const ScanBridge());

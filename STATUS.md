@@ -597,3 +597,31 @@ Moteur : `catalog_more.dart`, `dimension_check.dart`, `price_list.dart`, `catalo
 
 ### Prochaine action
 Essais au ruban (3D) et « Vérifier 2D et 3D » sur le Z Fold; puis phase 9.
+
+## Session du 2026-12-27 (suite) — phase 7
+Demande du propriétaire : installer la version des phases 4 à 6, puis continuer avec les phases 7, 8 et 9. 31fe6c5 est installé sur le Z Fold, par-dessus la version précédente.
+
+### Changements
+- **Chantier** : quatrième onglet du projet. Étapes proposées d'après les matériaux du plan, à cocher, dater, annoter, retirer ou ajouter; matériaux achetés par étape; part du budget déjà achetée. Reprises dans le PDF.
+- **Réunion de deux versions** (`sync.dart`) : chaque appareil compte ses modifications. Une version qui a tout vu remplace l'autre; deux versions qui s'ignorent sont montrées côte à côte et l'utilisateur choisit. Fonctionne avec un simple fichier partagé, à deux appareils ou plus.
+- **Sauvegarde complète** : tous les projets dans un fichier, date de la dernière, restauration.
+- **Révisions** : miniature, surface, et version nommée à la demande.
+
+### Décisions
+- Aucun serveur, compte ni fournisseur : la synchronisation facultative passe par un fichier que l'utilisateur envoie. Une synchronisation automatique demanderait de choisir un service et un budget.
+- L'heure des appareils ne sert jamais à trancher un conflit.
+- Les résultats de calcul ne sont jamais réunis : ils sont refaits à partir du plan.
+- Un projet restauré garde son identité si elle est libre; sinon il s'ajoute comme copie. Rien n'est écrasé.
+- Base de données version 2 : une table s'ajoute (`site_tasks`), aucune donnée existante n'est touchée.
+- L'ordre des étapes est un aide-mémoire, pas une exigence.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| Moteur | 349 réussis |
+| Application, données, migrations | 110 réussis, 1 ignoré |
+| Migration 1 vers 2 | Structure conforme; données d'un projet complet identiques avant et après |
+| Conflits | Plan modifié des deux côtés, suppression contre modification, fichier retouché, 200 séries d'échanges au hasard entre trois appareils |
+| Contrôle visuel | Chantier, réunion, révisions, sauvegarde : regardés |
+| Migration et réunion sur de vrais téléphones | **Non essayées** |

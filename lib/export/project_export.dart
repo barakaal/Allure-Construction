@@ -58,6 +58,21 @@ Future<void> exportProject(
   if (context.mounted) await gateway.share(context, file, mime, bytes);
 }
 
+/// Sauvegarde de tous les projets, vers l'endroit choisi par l'utilisateur.
+Future<void> shareEverything(BuildContext context, WidgetRef ref) async {
+  final repo = ref.read(repositoryProvider);
+  final gateway = ref.read(fileGatewayProvider);
+  final json = jsonEncode(await repo.exportAll());
+  if (!context.mounted) return;
+  await gateway.share(
+    context,
+    'allure-${isoDay(DateTime.now())}.allure.json',
+    'application/json',
+    utf8.encode(json),
+  );
+  await repo.markBackup();
+}
+
 String safeFileName(String s) {
   final clean = s
       .replaceAll(RegExp(r'[^\p{L}\p{N} _-]', unicode: true), '')

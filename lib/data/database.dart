@@ -104,6 +104,29 @@ class Surveys extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Suivi de chantier : une étape proposée dont l'état a changé, ou une étape
+/// ajoutée par l'utilisateur.
+@DataClassName('TaskRow')
+class SiteTasks extends Table {
+  TextColumn get projectId =>
+      text().references(Projects, #id, onDelete: KeyAction.cascade)();
+
+  /// Identifiant de l'étape proposée, ou identifiant propre.
+  TextColumn get id => text()();
+
+  /// Vide pour une étape proposée : son titre suit la langue.
+  TextColumn get title => text().withDefault(const Constant(''))();
+  TextColumn get stage => text()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  DateTimeColumn get due => dateTime().nullable()();
+  DateTimeColumn get doneAt => dateTime().nullable()();
+
+  /// Vrai si l'étape proposée ne concerne pas ce projet.
+  BoolColumn get hidden => boolean().withDefault(const Constant(false))();
+  @override
+  Set<Column> get primaryKey => {projectId, id};
+}
+
 @DataClassName('SettingRow')
 class Settings extends Table {
   TextColumn get key => text()();
@@ -122,6 +145,7 @@ class Settings extends Table {
     PurchaseProgress,
     Surveys,
     Settings,
+    SiteTasks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -130,10 +154,14 @@ class AppDatabase extends _$AppDatabase {
   /// Toute évolution exige une migration testée et un schéma exporté dans
   /// `drift_schemas/`.
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      // 2 : suivi de chantier. Une table s'ajoute, rien d'autre ne change.
+      if (from < 2) await m.createTable(siteTasks);
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
