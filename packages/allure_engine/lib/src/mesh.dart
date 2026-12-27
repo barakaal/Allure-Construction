@@ -242,6 +242,12 @@ Rational _cornerExtension(Plan plan, Wall w, String node) {
   return aligned ? Rational.zero : o.thickness / rat(2);
 }
 
+/// Longueur dessinée d'un mur, coins compris.
+Rational drawnLength(Plan plan, Wall w) =>
+    plan.wallLength(w) +
+    _cornerExtension(plan, w, w.a) +
+    _cornerExtension(plan, w, w.b);
+
 int argb(String hex) => 0xFF000000 | int.parse(hex, radix: 16);
 
 const _trim = 0xFFFAFAF8;

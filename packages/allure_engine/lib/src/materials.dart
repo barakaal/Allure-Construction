@@ -113,11 +113,21 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
     if (within != null) ...[
       if (shell!.role != LevelRole.basement)
         MaterialSpec('siding', 'siding', rooms: all, preset: detailed),
+      if (shell.role != LevelRole.basement &&
+          const {
+            Texture.laps,
+            Texture.boards,
+          }.contains(claddings[shell.cladding]?.texture))
+        MaterialSpec('siding_trim', 'siding_trim', rooms: all, preset: false),
       if (shell.roof != null) ...[
         MaterialSpec('roofing', 'roofing', rooms: all, preset: true),
+        MaterialSpec('roof_edges', 'roof_edges', rooms: all, preset: false),
         if (shell.roof!.overhang.signum > 0)
           MaterialSpec('eaves', 'eaves', rooms: all, preset: true),
       ],
+      // Le niveau le plus bas porte la fondation.
+      if (within.at == 0 || shell.role == LevelRole.basement)
+        MaterialSpec('foundation', 'foundation', rooms: all, preset: false),
     ],
   ];
 }

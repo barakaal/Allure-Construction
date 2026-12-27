@@ -28,6 +28,19 @@ class Pricing {
   int covered(Store s) =>
       items.where((i) => web(i).any((w) => w.$1.store == s)).length;
 
+  /// Page ou fichier d'où vient le prix retenu; vide s'il a été saisi.
+  String sourceOf(PurchaseItem i) {
+    final own = bundle.quotes[i.key];
+    if (own != null) {
+      return bundle.priceHistory[i.key]?.reversed
+              .where((r) => r.matches(own))
+              .firstOrNull
+              ?.source ??
+          '';
+    }
+    return settings.simulatePrices ? web(i).firstOrNull?.$1.url ?? '' : '';
+  }
+
   PriceQuote? quoteFor(PurchaseItem i) =>
       bundle.quotes[i.key] ??
       (settings.simulatePrices ? web(i).firstOrNull?.$2 : null);

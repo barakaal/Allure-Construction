@@ -6,6 +6,7 @@ import '../application/providers.dart';
 import 'format.dart';
 import 'param_form.dart';
 import 'price_sheet.dart';
+import 'rule_review.dart';
 import 'web_page.dart';
 import 'widgets.dart';
 
@@ -83,7 +84,11 @@ class SettingsPage extends ConsumerWidget {
           SectionTitle(l.references),
           Notice(l.referencesNotice, icon: Icons.gavel),
           Text(l.rulesRead(rulesRead)),
-          for (final r in ruleBook.rules) _RuleCard(r),
+          for (final r
+              in ruleBook
+                  .withReviews(ref.watch(reviewsProvider).value ?? const {})
+                  .rules)
+            _RuleCard(r),
           SectionTitle(l.privacy),
           for (final (icon, text) in [
             (Icons.phonelink_lock, l.privacyLocal),
@@ -130,13 +135,14 @@ class SettingsPage extends ConsumerWidget {
 }
 
 /// Référence, son édition et ses pages officielles, ouvertes dans l'app.
-class _RuleCard extends StatelessWidget {
+class _RuleCard extends ConsumerWidget {
   const _RuleCard(this.rule);
   final RegulatoryRule rule;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l, r = rule, from = r.effectiveFrom;
+    final verified = r.validation == RuleValidation.verified;
     void open(RuleLink k) => showWebPage(
       context,
       title: context.bi(r.title),
@@ -145,7 +151,8 @@ class _RuleCard extends StatelessWidget {
     final edition = [
       if (r.edition != null) l.ruleEdition(r.edition!),
       ?r.reference,
-      if (from != null) l.ruleSince(from.toIso8601String().substring(0, 10)),
+      if (from != null) l.ruleSince(isoDay(from)),
+      if (r.effectiveTo case final to?) l.ruleUntil(isoDay(to)),
     ].join(' · ');
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -159,11 +166,7 @@ class _RuleCard extends StatelessWidget {
                 context.bi(r.jurisdiction),
                 if (edition.isNotEmpty) edition,
                 context.bi(r.scope),
-                switch (r.validation) {
-                  RuleValidation.unverified => l.ruleUnverified,
-                  RuleValidation.verified => l.ruleVerified,
-                  RuleValidation.superseded => l.ruleSuperseded,
-                },
+                ruleStatus(r, l),
               ].join('\n'),
             ),
             onTap: r.links.isEmpty ? null : () => open(r.links.first),
@@ -179,6 +182,15 @@ class _RuleCard extends StatelessWidget {
                     icon: const Icon(Icons.menu_book_outlined),
                     label: Text(context.bi(k.label)),
                   ),
+                TextButton.icon(
+                  onPressed: () => verified
+                      ? ref.read(repositoryProvider).deleteReview(r.id)
+                      : reviewRule(context, ref, r),
+                  icon: Icon(
+                    verified ? Icons.undo : Icons.verified_user_outlined,
+                  ),
+                  label: Text(verified ? l.ruleReviewRemove : l.ruleReview),
+                ),
               ],
             ),
           ),

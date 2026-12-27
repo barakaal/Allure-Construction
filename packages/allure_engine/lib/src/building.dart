@@ -196,6 +196,13 @@ class ShellTakeoff {
     required this.facade,
     required this.openings,
     required this.gables,
+    required this.height,
+    required this.outerCorners,
+    required this.innerCorners,
+    required this.starter,
+    required this.around,
+    required this.axis,
+    required this.slab,
     this.roof,
   });
 
@@ -203,6 +210,18 @@ class ShellTakeoff {
   final Quantity facade;
   final Quantity openings;
   final Quantity gables;
+
+  /// Hauteur de façade du niveau.
+  final Quantity height;
+
+  /// Coins saillants et rentrants du contour.
+  final int outerCorners, innerCorners;
+
+  /// Contour moins les portes; tour des ouvertures, sans le seuil des portes.
+  final Quantity starter, around;
+
+  /// Murs extérieurs mesurés à l'axe, et surface qu'ils entourent.
+  final Quantity axis, slab;
   final RoofModel? roof;
   Quantity get siding => facade + gables;
 }
@@ -212,18 +231,45 @@ ShellTakeoff shellTakeoff(Building b, int i) {
   final last = i + 1 >= b.levels.length;
   // Le bandeau de plancher revient au niveau du dessous.
   final height = last ? l.plan.ceiling : l.plan.storeyHeight;
-  var length = Rational.zero, open = Rational.zero;
+  final z = Rational.zero, two = rat(2);
+  var length = z, open = z, sills = z, around = z, axis = z, slab = z;
+  var outer = 0, inner = 0;
   for (final o in outlines(l.plan)) {
     length += perimeterOf(o);
+    slab += signedArea(o);
+    for (var j = 0; j < o.length; j++) {
+      final p = o[j], u = p - o[(j + o.length - 1) % o.length];
+      final v = o[(j + 1) % o.length] - p;
+      final turn = (u.x * v.y - u.y * v.x).signum;
+      if (turn > 0) outer++;
+      if (turn < 0) inner++;
+    }
   }
-  for (final o in l.plan.openings.values) {
-    if (l.plan.roomsOf(o.wallId).length == 1) open += o.width * o.height;
+  for (final w in l.plan.walls.values) {
+    if (l.plan.roomsOf(w.id).length != 1) continue;
+    final n = l.plan.wallLength(w);
+    axis += n;
+    slab -= n * w.thickness;
+    for (final o in l.plan.openingsOf(w.id)) {
+      open += o.width * o.height;
+      final onFloor = o.sill == z;
+      if (onFloor) sills += o.width;
+      around += o.height * two + o.width * (onFloor ? Rational.one : two);
+    }
   }
   Quantity area(Rational r) => Quantity(r, Dimension.area);
+  Quantity line(Rational r) => Quantity(r, Dimension.linear);
   return ShellTakeoff(
     facade: area(length * height),
     openings: area(open),
-    gables: area(roof?.gables ?? Rational.zero),
+    gables: area(roof?.gables ?? z),
+    height: line(height),
+    outerCorners: outer,
+    innerCorners: inner,
+    starter: line(maxR(z, length - sills)),
+    around: line(around),
+    axis: line(axis),
+    slab: area(maxR(z, slab)),
     roof: roof,
   );
 }

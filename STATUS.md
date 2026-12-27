@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 6 et 3A à 3D écrit; éditeur visuel, maison à plusieurs niveaux, réseaux schématiques et mode réel ajoutés; 3D « dessin » confirmée fluide sur le téléphone du propriétaire, mode réel jamais essayé sur téléphone; essais de mesure AR non commencés (3D et 9).
+Phase actuelle : code des phases 0 à 6 et 3A à 3D écrit. Restent, hors code : essais au ruban (3D), relecture des hypothèses par un professionnel (4), vérification des règles par une personne compétente (5), contrôle 2D/3D sur iPhone (6), puis la phase 9.
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -555,3 +555,45 @@ Demande du propriétaire : commencer la revue de sécurité et de confidentialit
 
 ### Prochaine action
 Phase 3D : essais physiques au ruban, notés dans le journal d'essais. La phase 3 n'est pas terminée avant eux.
+
+## Session du 2026-12-27 (suite) — phases 4, 5 et 6
+Demande du propriétaire : installer la version du scan, puis faire les phases 4, 5 et 6 au complet. 3d38bf9 est installé sur le Z Fold, par-dessus la version précédente.
+
+### Changements
+- **Phase 4, calculateurs** (`catalog_more.dart`) : sous-sol (semelles, murs, dalle, granulats, coffrage, enduit, drain), faîtières, noues et larmier, coins et moulures de revêtement, descentes, charpente de terrasse, colle de plancher, rubans et scellants. Sous-sol, bordures de toit et moulures prennent leurs longueurs sur le plan; ils sont proposés, jamais ajoutés d'office.
+- **Phase 4, revue** : `docs/HYPOTHESES.md`, produit à partir du catalogue; un essai échoue s'il est périmé.
+- **Phase 5, règles** : une personne nommée peut consigner sa vérification (édition, référence, dates). La déclaration est affichée comme telle, dans les réglages et le PDF, et peut être retirée.
+- **Phase 5, prix** : historique et origine de chaque prix; demande de prix en CSV à faire remplir par un fournisseur, relue puis confirmée; chaque ligne douteuse est refusée avec sa raison.
+- **Phase 5, PDF** : prix unitaire, date et origine de chaque prix; référentiels avec leur état de validation.
+- **Phase 6** (`dimension_check.dart`) : murs, planchers, ouvertures et ossature remesurés sur les faces 3D puis comparés au plan 2D; accessible sur l'appareil par le menu du plan, « Vérifier 2D et 3D ».
+
+### Décisions
+- Aucune dimension de béton ni de terrasse n'est proposée : elles se lisent sur un plan approuvé. Ces calculs sont « non certifiés ».
+- Aucun calcul ne dépend d'une règle, même vérifiée.
+- Historique et vérifications sont gardés dans la table des réglages : aucune migration. L'historique suit la sauvegarde du projet, les vérifications restent sur l'appareil.
+- Dans un tableau de prix à virgules (anglais), un prix contenant une virgule est refusé plutôt que deviné.
+
+### Erreurs rencontrées et corrigées
+- Noues d'une maison en L introuvables : le toit y est dessiné par deux volumes qui se croisent. Les arêtes sont maintenant cherchées sur la surface visible.
+- Un prix relevé à minuit UTC se serait affiché la veille au Québec : daté à midi.
+- Prix unitaire sous le cent affiché « 0,02 $ » : quatre décimales quand il ne tombe pas au cent.
+
+### Limite connue
+- Toit à plusieurs ailes : les chevrons cachés sous l'aile voisine sont comptés aussi, donc possiblement en trop.
+
+### Fichiers
+Moteur : `catalog_more.dart`, `dimension_check.dart`, `price_list.dart`, `catalog.dart`, `takeoff.dart`, `materials.dart`, `building.dart`, `roof.dart`, `mesh.dart`, `regulation.dart`, `budget.dart`, `csv.dart`, `prices.dart`, `tool/hypotheses.dart`. Application : `repository.dart`, `providers.dart`, `pricing.dart`, `project_export.dart`, `pdf_export.dart`, `purchases_view.dart`, `price_sheet.dart`, `rule_review.dart`, `dimension_sheet.dart`, `settings_page.dart`, `plan_editor_page.dart`, textes. Essais : `catalog_more_test.dart`, `dimension_check_test.dart`, `budget_test.dart`, `materials_test.dart`, `flow_test.dart`, `repository_test.dart`.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 337 réussis |
+| `flutter test` (application, données, migrations) | 98 réussis, 1 ignoré |
+| Correspondance 2D/3D : rectangle, mur partagé, L, biais, ouverture modifiée | Écart sous 0,001 mm; un écart volontaire de 1 mm est détecté |
+| Contrôle visuel | PDF (achats, référentiels), contrôle 2D/3D, vérification de règle, demande de prix, ajout du sous-sol : regardés |
+| Contrôle 2D/3D sur un vrai Android ou un iPhone | **Non essayé** |
+| Relecture des hypothèses ou des règles par un professionnel | **Non faite** |
+
+### Prochaine action
+Essais au ruban (3D) et « Vérifier 2D et 3D » sur le Z Fold; puis phase 9.

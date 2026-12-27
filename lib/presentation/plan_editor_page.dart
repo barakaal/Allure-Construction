@@ -19,6 +19,7 @@ import 'plan_canvas.dart';
 import 'plan_panel.dart';
 import 'theme.dart';
 import 'share_shot.dart';
+import 'dimension_sheet.dart';
 import 'widgets.dart';
 
 enum _View { plan, finish, structure }
@@ -228,6 +229,11 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
                 PopupMenuItem(value: () => _open('scan'), child: Text(l.scan)),
                 if (editor.plan.rooms.isNotEmpty)
                   PopupMenuItem(value: _shareImage, child: Text(l.shareImage)),
+                if (editor.plan.rooms.isNotEmpty)
+                  PopupMenuItem(
+                    value: () => showDimensionCheck(context, editor.plan, fmt),
+                    child: Text(l.checkDimensions),
+                  ),
                 PopupMenuItem(value: _revisions, child: Text(l.revisions)),
               ],
             ),

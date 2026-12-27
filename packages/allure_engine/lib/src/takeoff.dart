@@ -12,6 +12,7 @@ import 'networks.dart';
 import 'plan.dart';
 import 'numeric.dart';
 import 'quantity.dart';
+import 'roof.dart';
 import 'shell.dart';
 import 'stair_framing.dart';
 import 'structure_takeoff.dart';
@@ -77,7 +78,26 @@ class RoomTakeoff {
 const _structural = {'wall_framing', 'casing', 'furnishings', 'openings'};
 
 /// Calculateurs d'enveloppe : leurs mesures viennent de la maison assemblée.
-const envelopeCalculators = {'siding', 'roofing', 'eaves'};
+const envelopeCalculators = {
+  'siding',
+  'siding_trim',
+  'roofing',
+  'roof_edges',
+  'eaves',
+  'foundation',
+};
+
+/// Ce que l'enveloppe fournit à chaque calculateur : non demandé à
+/// l'utilisateur.
+const _fromHouse = {
+  'siding': {'area', 'openings'},
+  'siding_trim': {'outer', 'inner', 'height', 'starter', 'around'},
+  'roofing': {'area', 'rise'},
+  'roof_edges': {'ridge', 'valley', 'eaves', 'rakes'},
+  'eaves': {'length', 'soffitDepth'},
+  'foundation': {'length', 'height', 'openings', 'area'},
+};
+const _onRoof = {'roofing', 'roof_edges', 'eaves'};
 
 Trade? _trade(Calculator c) => networkCalculators.entries
     .where((e) => e.value.id == c.id)
@@ -215,7 +235,7 @@ EstimateResult _envelope(
   }
   final t = shellTakeoff(within.house, within.at), roof = t.roof;
   final shell = within.house.levels[within.at].plan.shell;
-  if (c.id != 'siding' && (roof == null || roof.isEmpty)) {
+  if (_onRoof.contains(c.id) && (roof == null || roof.isEmpty)) {
     throw const EngineException(
       'nothing_to_compute',
       Bi('Aucun toit sur ce niveau.', 'No roof on this level.'),
@@ -226,6 +246,30 @@ EstimateResult _envelope(
     ...values,
     ...switch (c.id) {
       'siding' => {'area': t.siding, 'openings': t.openings},
+      'siding_trim' => {
+        'outer': Quantity.count(t.outerCorners),
+        'inner': Quantity.count(t.innerCorners),
+        'height': t.height,
+        'starter': t.starter,
+        'around': t.around,
+      },
+      'foundation' => {
+        'length': t.axis,
+        'height': _len(within.house.levels[within.at].plan.ceiling),
+        'openings': t.openings,
+        'area': t.slab,
+      },
+      'roof_edges' => () {
+        final e = roofEdges(roof!);
+        // Longueurs dessinées, arrondies au millimètre.
+        Quantity mm(double v) => _len(rat((v * 1000).round()) / rat(1000));
+        return {
+          'ridge': mm(e.ridge),
+          'valley': mm(e.valley),
+          'eaves': _len(roof.eaves),
+          'rakes': _len(roof.rakes),
+        };
+      }(),
       'roofing' => {
         'area': area(roof!.projected),
         'rise': Quantity.count(roof.spec.slope * rat(12)),
@@ -238,6 +282,7 @@ EstimateResult _envelope(
   });
   // « Revêtement extérieur » devient « Brique », « Tuile »… : sans cela, un
   // prix de déclin s'appliquerait à la brique.
+  if (c.id != 'siding' && c.id != 'roofing') return r;
   final (from, to, finish) = c.id == 'siding'
       ? ('siding.main', shell.cladding, claddings[shell.cladding])
       : ('roof.shingle', roof!.spec.covering, roofings[roof.spec.covering]);
@@ -270,9 +315,7 @@ List<ParamSpec> _without(Calculator c, Set<String> keys) => [
 
 /// Paramètres restant à saisir lorsque le plan fournit les autres.
 List<ParamSpec> planParams(Calculator c) => switch (c.id) {
-  'siding' => _without(c, const {'area', 'openings'}),
-  'roofing' => _without(c, const {'area', 'rise'}),
-  'eaves' => _without(c, const {'length', 'soffitDepth'}),
+  _ when _fromHouse.containsKey(c.id) => _without(c, _fromHouse[c.id]!),
   'wall_framing' => framingCommonParams,
   'casing' => casingCommonParams,
   _ => [

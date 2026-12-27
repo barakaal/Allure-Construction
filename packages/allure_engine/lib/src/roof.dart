@@ -157,6 +157,105 @@ class RoofModel {
   bool get isEmpty => faces.isEmpty;
 }
 
+/// Faîtes et arêtiers, puis noues, en mètres mesurés le long de l'arête.
+///
+/// Deux ailes se dessinent comme deux volumes qui se croisent : les arêtes sont
+/// donc cherchées sur la surface visible d'en haut, sans les parties cachées.
+({double ridge, double valley}) roofEdges(RoofModel roof) {
+  // Versants regroupés par plan z = a·x + b·y + c.
+  final planes = <String, _Slope>{};
+  for (final f in roof.faces) {
+    final n = f.normal;
+    if (f.finish == null || n.z <= n.length * .1) continue;
+    final p = f.points.first, a = -n.x / n.z, b = -n.y / n.z;
+    final c = p.z - a * p.x - b * p.y;
+    final key = [a, b, c].map((v) => (v * 500).round()).join(',');
+    (planes[key] ??= _Slope(a, b, c)).faces.add(f.points);
+  }
+  final all = planes.values.toList();
+  double? top(double x, double y) {
+    double? z;
+    for (final s in all) {
+      if (!s.covers(x, y)) continue;
+      final v = s.z(x, y);
+      if (z == null || v > z) z = v;
+    }
+    return z;
+  }
+
+  var ridge = 0.0, valley = 0.0;
+  for (var i = 0; i < all.length; i++) {
+    for (var j = i + 1; j < all.length; j++) {
+      final s = all[i], t = all[j];
+      final da = s.a - t.a, db = s.b - t.b, dc = s.c - t.c;
+      final norm = math.sqrt(da * da + db * db);
+      if (norm < 1e-6) continue;
+      // Droite où les deux plans ont la même hauteur, vue de dessus.
+      final ox = -dc * da / (norm * norm), oy = -dc * db / (norm * norm);
+      final ux = -db / norm, uy = da / norm;
+      final climb = s.a * ux + s.b * uy;
+      final scale = math.sqrt(1 + climb * climb);
+      final cuts = {
+        for (final q in all) ...q.cuts(ox, oy, ux, uy, s.z(ox, oy), climb),
+      }.toList()..sort();
+      for (var k = 0; k + 1 < cuts.length; k++) {
+        final len = cuts[k + 1] - cuts[k], m = (cuts[k] + cuts[k + 1]) / 2;
+        if (len < 1e-6) continue;
+        final x = ox + ux * m, y = oy + uy * m, z = s.z(x, y);
+        if (!s.covers(x, y) || !t.covers(x, y)) continue;
+        if (top(x, y)! > z + 1e-6) continue;
+        final d = math.min(.001, len / 4);
+        final l = top(x - uy * d, y + ux * d), r = top(x + uy * d, y - ux * d);
+        if (l == null || r == null) continue;
+        final bend = l + r - 2 * z;
+        if (bend < -1e-9) ridge += len * scale;
+        if (bend > 1e-9) valley += len * scale;
+      }
+    }
+  }
+  return (ridge: ridge, valley: valley);
+}
+
+class _Slope {
+  _Slope(this.a, this.b, this.c);
+  final double a, b, c;
+  final faces = <List<V3>>[];
+
+  double z(double x, double y) => a * x + b * y + c;
+
+  /// Vrai si le point est sous un des morceaux, bords compris. Les versants
+  /// sont convexes et antihoraires vus de dessus.
+  bool covers(double x, double y) => faces.any((f) {
+    for (var i = 0; i < f.length; i++) {
+      final p = f[i], q = f[(i + 1) % f.length];
+      final ex = q.x - p.x, ey = q.y - p.y;
+      final side = ex * (y - p.y) - ey * (x - p.x);
+      if (side < -1e-6 * math.sqrt(ex * ex + ey * ey)) return false;
+    }
+    return true;
+  });
+
+  /// Abscisses où la droite traverse un bord de versant ou change de plan.
+  Iterable<double> cuts(
+    double ox,
+    double oy,
+    double ux,
+    double uy,
+    double height,
+    double climb,
+  ) sync* {
+    for (final f in faces) {
+      for (var i = 0; i < f.length; i++) {
+        final p = f[i], q = f[(i + 1) % f.length];
+        final ex = q.x - p.x, ey = q.y - p.y, k = ux * ey - uy * ex;
+        if (k.abs() > 1e-9) yield ((p.x - ox) * ey - (p.y - oy) * ex) / k;
+      }
+    }
+    final rise = a * ux + b * uy - climb;
+    if (rise.abs() > 1e-9) yield (height - z(ox, oy)) / rise;
+  }
+}
+
 /// Épaisseur dessinée du bord de toit.
 const roofEdge = .16;
 final Rational _sliver = rat('3/10');

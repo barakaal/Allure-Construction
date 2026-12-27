@@ -66,3 +66,6 @@ Trois formes dessinées sous trois angles (`renders/escalier_structurel.jpg`, re
 
 ## Portes et fenêtres ouvrantes
 `packages/allure_engine/test/leaves_test.dart` : pour chaque modèle, les vantaux fermés ne bougent pas, ouverts ils ne se déforment pas et dégagent la baie. `test/app/freehand_test.dart` : ouvrir, fermer, puis traverser une porte en marchant, sans modifier le plan. `test/app/gpu_test.dart` : la puce graphique (simulée) déplace le vantail sans refaire la scène.
+
+## Correspondance 2D/3D
+`packages/allure_engine/test/dimension_check_test.dart` relit les cotes sur les faces 3D, sans reprendre les valeurs qui les ont construites : longueur, hauteur, épaisseur et surface percée des murs, planchers, position et taille des ouvertures, hauteur de l'ossature et absence de bois dans une ouverture. Écart admis : 0,001 mm. Un déplacement volontaire de 1 mm et un mur manquant sont détectés. Le mode réel et les objets décoratifs ne sont pas couverts par ce contrôle. Sur téléphone : **Non testé**.

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/pricing.dart';
 import '../application/providers.dart';
+import '../l10n/app_localizations.dart';
 import 'format.dart';
 import 'widgets.dart';
 
@@ -105,6 +106,23 @@ class _RegionSheet extends ConsumerWidget {
   }
 }
 
+/// Prix unitaire et ce qu'il couvre. Un prix qui ne tombe pas au cent (clou,
+/// prorata) garde quatre décimales : le coût affiché doit se refaire à la main.
+String unitPriceText(PriceQuote q, Fmt fmt) =>
+    '${(q.unitPrice * rat(100)).isInteger ? fmt.money(q.unitPrice) : '${fmt.number(q.unitPrice, decimals: 4)}\u00a0\$'}${q.per == null ? '' : ' / ${q.per!.symbol(fmt.lang)}'}';
+
+/// État d'une règle, avec l'auteur et la date de sa vérification.
+String ruleStatus(RegulatoryRule r, AppLocalizations l) => switch (r) {
+  RegulatoryRule(
+    validation: RuleValidation.verified,
+    :final validatedBy?,
+    :final validatedOn?,
+  ) =>
+    l.ruleVerifiedBy(validatedBy, isoDay(validatedOn)),
+  RegulatoryRule(validation: RuleValidation.superseded) => l.ruleSuperseded,
+  _ => l.ruleUnverified,
+};
+
 String isoDay(DateTime d) => d.toIso8601String().substring(0, 10);
 
 /// Saisie ou choix du prix d'un article.
@@ -122,12 +140,18 @@ Future<void> editPrice(
   if (result == null) return;
   await ref
       .read(repositoryProvider)
-      .saveQuote(pricing.bundle.project.id, item.key, result.quote);
+      .saveQuote(
+        pricing.bundle.project.id,
+        item.key,
+        result.quote,
+        source: result.source,
+      );
 }
 
 class _PriceResult {
-  const _PriceResult(this.quote);
+  const _PriceResult(this.quote, [this.source = '']);
   final PriceQuote? quote;
+  final String source;
 }
 
 class _PriceDialog extends ConsumerStatefulWidget {
@@ -182,6 +206,9 @@ class _PriceDialogState extends ConsumerState<_PriceDialog> {
     final l = context.l, fmt = widget.fmt, item = widget.item;
     final s = ref.watch(settingsProvider);
     final web = widget.pricing.web(item);
+    final history = [
+      ...?widget.pricing.bundle.priceHistory[item.key]?.reversed,
+    ];
     final others = [
       for (final x in Store.hardwareIn(s.region))
         if (!web.any((w) => w.$1.store == x)) x,
@@ -214,7 +241,7 @@ class _PriceDialogState extends ConsumerState<_PriceDialog> {
                       icon: const Icon(Icons.open_in_new),
                       onPressed: () => openLink(context, ref, Uri.parse(w.url)),
                     ),
-                    onTap: () => Navigator.pop(context, _PriceResult(q)),
+                    onTap: () => Navigator.pop(context, _PriceResult(q, w.url)),
                   ),
                 Text(
                   l.onlinePricesNotice(WebPrice.days),
@@ -282,6 +309,21 @@ class _PriceDialogState extends ConsumerState<_PriceDialog> {
                 value: _taxable,
                 onChanged: (v) => setState(() => _taxable = v),
               ),
+              if (history.isNotEmpty) ...[
+                Text(
+                  l.priceHistory,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                for (final r in history)
+                  Text(
+                    [
+                      isoDay(r.quote.date),
+                      unitPriceText(r.quote, fmt),
+                      if (r.quote.supplier.isNotEmpty) r.quote.supplier,
+                    ].join(' · '),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
             ],
           ),
         ),

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show File, Platform;
 
 import 'package:allure_construction/application/settings.dart';
 import 'package:allure_construction/data/repository.dart';
@@ -585,6 +586,155 @@ void main() {
     await h.stop();
   });
 
+  testWidgets('demande de prix : partager, relire, confirmer', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        final p = await r.createProject('P');
+        await r.saveEstimate(
+          projectId: p,
+          name: 'Sol',
+          calculatorId: 'floor_covering',
+          params: {'area': sf(120), 'boxCoverage': sf(20)},
+        );
+      },
+    );
+    await h.tapText('P');
+    await h.tapText('Achats');
+    await h.tapText('Partager le tableau de prix');
+    final sheet = utf8.decode(h.gateway.shared['P-prix.csv']!);
+    // Le prix indicatif part avec sa page d'origine.
+    expect(sheet, contains('Canac'));
+    expect(sheet, contains('https://www.canac.ca/'));
+    final rows = parseCsv(sheet).rows;
+    rows[1]
+      ..[3] = 'emballage'
+      ..[4] = '52,25'
+      ..[5] = 'Fournisseur local'
+      ..[6] = '2026-12-20'
+      ..[8] = '';
+    rows.add([...rows[1]]..[0] = 'inconnu');
+    h.gateway.next = utf8.encode(toCsv(rows, separator: ';'));
+    await h.tapText('Lire un tableau rempli');
+    expect(find.text('1 prix lu, 1 ligne refusée'), findsOneWidget);
+    expect(find.textContaining('Ligne 3 : article absent'), findsOneWidget);
+    // Rien n'est écrit avant la confirmation.
+    await h.tapText('Annuler');
+    expect(find.textContaining('Canac · indicatif'), findsOneWidget);
+    await h.tapText('Lire un tableau rempli');
+    await h.tapText('Utiliser ces prix');
+    expect(
+      find.textContaining('Fournisseur local · 2026-12-20'),
+      findsOneWidget,
+    );
+    // Le prix remplacé reste dans l'historique.
+    await h.tap(find.widgetWithText(TextButton, '365,75\u00a0\$'));
+    await t.enterText(find.byType(TextField).first, '49,00');
+    await h.tapText('OK');
+    await h.tap(find.widgetWithText(TextButton, '343,00\u00a0\$'));
+    expect(find.text('Historique des prix'), findsOneWidget);
+    expect(
+      find.text('2026-12-20 · 52,25\u00a0\$ · Fournisseur local'),
+      findsOneWidget,
+    );
+    await h.tapText('Annuler');
+    h.gateway.next = utf8.encode('a;b\n1;2');
+    await h.tapText('Lire un tableau rempli');
+    expect(find.textContaining('pas un tableau de prix'), findsOneWidget);
+    await h.stop();
+  });
+
+  testWidgets('consigner puis retirer la vérification d’une règle', (t) async {
+    final h = await Harness.start(t);
+    await h.tap(find.byTooltip('Réglages'));
+    final button = find.text('Consigner une vérification');
+    expect(find.textContaining('Vérifiée par'), findsNothing);
+    await h.tap(button.first);
+    await h.tapText('OK');
+    expect(find.text('« Vérifié par » est requis.'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('by')), 'A. Exemple, arch.');
+    await t.enterText(find.byKey(const ValueKey('from')), '2026-02-31');
+    await h.tapText('OK');
+    expect(find.text('Date attendue : AAAA-MM-JJ'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('from')), '2025-04-17');
+    await h.tapText('OK');
+    expect(find.textContaining('Vérifiée par A. Exemple'), findsOneWidget);
+    await h.tapText('Retirer la vérification');
+    expect(find.textContaining('Vérifiée par'), findsNothing);
+    await h.stop();
+  });
+
+  testWidgets(
+    'sous-sol : le plan donne les longueurs, l’utilisateur le béton',
+    (t) async {
+      late String project;
+      final h = await Harness.start(
+        t,
+        seed: (r) async {
+          project = await r.createProject('P');
+          await r.createPlan(
+            project,
+            'Bas',
+            plan: Plan.empty.addRectangle(
+              name: 'Cave',
+              length: ft(28),
+              width: ft(24),
+              height: ft(8),
+              thickness: Quantity.of(8, Unit.inch),
+            ),
+          );
+        },
+      );
+      await h.tapText('P');
+      await h.tapText('Bas');
+      await h.tap(find.byTooltip('Matériaux du plan'));
+      await h.tapText('Sous-sol : semelles, murs et dalle');
+      // Rien n'est supposé : l'épaisseur est demandée.
+      final card = find.widgetWithText(
+        ExpansionTile,
+        'Sous-sol : semelles, murs et dalle',
+      );
+      await h.reveal(card);
+      expect(
+        find.descendant(of: card, matching: find.textContaining('requis')),
+        findsOneWidget,
+      );
+      await h.tap(find.descendant(of: card, matching: find.text('Compléter')));
+      expect(find.byKey(const ValueKey('param-length')), findsNothing);
+      for (final (k, v) in const [
+        ('thickness', '8'),
+        ('footingWidth', '20'),
+        ('footingHeight', '8'),
+        ('slab', '4'),
+      ]) {
+        await h.reveal(find.byKey(ValueKey('param-$k')));
+        await h.enter(k, v);
+      }
+      await h.tap(find.byTooltip('Enregistrer'));
+      await h.tapText('OK');
+      late EstimateResult r;
+      await t.runAsync(() async {
+        final b = (await h.repo.loadProject(project))!;
+        r = b.lists.singleWhere((x) => x.calculatorId == 'foundation').result!;
+      });
+      // Axe : 2 × (28 + 24) + 4 × 8 po; dalle de 672 pi².
+      Quantity po(int v) => Quantity.of(v, Unit.inch);
+      expect(r.line('concrete.slab').net, ft(28) * ft(24) * po(4));
+      expect(r.line('concrete.footing').net, ft('320/3') * po(20) * po(8));
+      await h.stop();
+    },
+  );
+
+  testWidgets('vérifier 2D et 3D depuis le plan', (t) async {
+    final h = await Harness.start(t, seed: seedHouse);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    await h.menu('Vérifier 2D et 3D');
+    expect(find.text('La 3D a les dimensions du plan'), findsOneWidget);
+    expect(find.textContaining('Plus grand écart : 0 mm'), findsOneWidget);
+    await h.stop();
+  });
+
   testWidgets('exports PDF et CSV', (t) async {
     final h = await Harness.start(t, seed: seedHouse);
     await h.tapText('Maison Tremblay');
@@ -605,6 +755,9 @@ void main() {
     );
     final pdf = h.gateway.shared['Maison Tremblay.pdf']!;
     expect(ascii.decode(pdf.sublist(0, 5)), '%PDF-');
+    if (Platform.environment['ALLURE_PDF'] case final out?) {
+      File(out).writeAsBytesSync(pdf);
+    }
     await h.stop();
   });
 

@@ -5,10 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../application/pricing.dart';
 import '../application/providers.dart';
 import '../data/repository.dart';
 import '../l10n/app_localizations.dart';
 import '../presentation/format.dart';
+import '../presentation/price_sheet.dart';
+import '../presentation/purchases_view.dart';
 import 'pdf_export.dart';
 
 enum ExportFormat { pdf, csv, backup }
@@ -34,6 +37,9 @@ Future<void> exportProject(
         fmt: fmt,
         l: l,
         settings: settings,
+        rules: ruleBook.withReviews(
+          await ref.read(repositoryProvider).loadReviews(),
+        ),
         now: DateTime.now(),
         assets: await PdfAssets.load(rootBundle),
       ),
@@ -58,6 +64,16 @@ String safeFileName(String s) {
       .trim();
   return clean.isEmpty ? 'projet' : clean;
 }
+
+/// Liste d'achat à faire remplir par un fournisseur, prix connus compris.
+Uint8List buildPriceList(Pricing pricing, Fmt fmt) => utf8.encode(
+  '\uFEFF${priceListCsv(
+    [for (final i in pricing.items) PriceListRow(item: i, quantity: itemQuantity(i, fmt), per: priceUnit(i, fmt), quote: pricing.quotes[i.key], source: pricing.sourceOf(i))],
+    fmt.lang,
+    // Sans espace de milliers : le fichier doit se relire tel quel.
+    number: (r) => formatRational(r, decimals: 6, separator: fmt.lang == 'en' ? '.' : ','),
+  )}',
+);
 
 /// CSV détaillé. Point-virgule et virgule décimale en français, selon l'usage
 /// des tableurs; indicateur UTF-8 pour Excel.

@@ -58,6 +58,7 @@ class ProjectBundle {
     required this.quotes,
     required this.progress,
     this.choices = const {},
+    this.priceHistory = const {},
   });
   final ProjectRow project;
   final List<PlanRow> plans;
@@ -67,6 +68,10 @@ class ProjectBundle {
 
   /// Réglages des listes automatiques, par plan.
   final Map<String, ListChoices> choices;
+
+  /// Prix retenus dans le temps pour chaque article, du plus ancien au plus
+  /// récent, avec leur origine.
+  final Map<String, List<PriceRecord>> priceHistory;
 
   late final Map<String, Plan> drawn = {for (final p in plans) p.id: p.plan};
   late final Building house = _house(plans, drawn);
@@ -117,6 +122,8 @@ Building _house(List<PlanRow> rows, [Map<String, Plan>? drawn]) =>
     Building([for (final p in rows) (p.id, p.name, drawn?[p.id] ?? p.plan)]);
 
 const _choices = 'list.';
+const _prices = 'prices.';
+const _rule = 'rule.';
 
 class ProjectRepository {
   ProjectRepository(this.db, {DateTime Function()? clock})
@@ -170,6 +177,9 @@ class ProjectRepository {
           ),
         ))
         .go();
+    await (db.delete(
+      db.settings,
+    )..where((s) => s.key.equals('$_prices$id'))).go();
     await (db.delete(db.projects)..where((p) => p.id.equals(id))).go();
   });
 
@@ -191,6 +201,7 @@ class ProjectRepository {
       project: project,
       plans: plans,
       choices: await _choicesOf(plans),
+      priceHistory: await _historyOf(id),
       estimates:
           await (db.select(db.estimates)
                 ..where((e) => e.projectId.equals(id))
@@ -481,7 +492,70 @@ class ProjectRepository {
 
   // ---- Achats
 
+  static Map<String, List<PriceRecord>> _history(Map<String, Object?> j) => {
+    for (final e in j.entries)
+      e.key: [
+        for (final r in e.value! as List)
+          PriceRecord.fromJson((r as Map).cast<String, Object?>()),
+      ],
+  };
+
+  static Map<String, Object?> _historyJson(Map<String, List<PriceRecord>> h) =>
+      {
+        for (final e in h.entries) e.key: [for (final r in e.value) r.toJson()],
+      };
+
+  Future<Map<String, List<PriceRecord>>> _historyOf(String projectId) async {
+    final row = await (db.select(
+      db.settings,
+    )..where((s) => s.key.equals('$_prices$projectId'))).getSingleOrNull();
+    return row == null ? {} : _history(_map(row.value));
+  }
+
+  /// Prix gardés par article : de quoi suivre une variation sans gonfler la
+  /// base.
+  static const historyLimit = 40;
+
+  /// Enregistre plusieurs prix d'un coup, chacun avec son origine; les prix
+  /// remplacés restent dans l'historique.
+  Future<void> saveQuotes(
+    String projectId,
+    Map<String, (PriceQuote, String)> quotes,
+  ) => db.transaction(() async {
+    if (quotes.isEmpty) return;
+    final history = await _historyOf(projectId);
+    final old = {
+      for (final q in await (db.select(
+        db.quotes,
+      )..where((x) => x.projectId.equals(projectId))).get())
+        q.itemKey: q.value,
+    };
+    for (final MapEntry(:key, value: (q, source)) in quotes.entries) {
+      await _setQuote(projectId, key, q);
+      final list = [...?history[key]];
+      // Prix saisi avant que l'historique existe.
+      final before = old[key];
+      if (list.isEmpty && before != null) {
+        list.add(PriceRecord(before, savedAt: before.date));
+      }
+      list.add(PriceRecord(q, savedAt: _now(), source: source));
+      history[key] = list.length > historyLimit
+          ? list.sublist(list.length - historyLimit)
+          : list;
+    }
+    await saveSetting('$_prices$projectId', jsonEncode(_historyJson(history)));
+  });
+
   Future<void> saveQuote(
+    String projectId,
+    String itemKey,
+    PriceQuote? q, {
+    String source = '',
+  }) => q == null
+      ? _setQuote(projectId, itemKey, null)
+      : saveQuotes(projectId, {itemKey: (q, source)});
+
+  Future<void> _setQuote(
     String projectId,
     String itemKey,
     PriceQuote? q,
@@ -557,6 +631,28 @@ class ProjectRepository {
   Future<void> deleteTrial(String id) =>
       (db.delete(db.settings)..where((s) => s.key.equals('$_trial$id'))).go();
 
+  // ---- Vérification des règles, propre à l'appareil
+
+  Map<String, RuleReview> _reviews(Iterable<SettingRow> rows) => {
+    for (final s in rows)
+      s.key.substring(_rule.length): RuleReview.fromJson(_map(s.value)),
+  };
+
+  Stream<Map<String, RuleReview>> watchReviews() => (db.select(
+    db.settings,
+  )..where((s) => s.key.like('$_rule%'))).watch().map(_reviews);
+
+  Future<Map<String, RuleReview>> loadReviews() async => _reviews(
+    await (db.select(db.settings)..where((s) => s.key.like('$_rule%'))).get(),
+  );
+
+  Future<void> saveReview(RuleReview r) =>
+      saveSetting('$_rule${r.ruleId}', jsonEncode(r.toJson()));
+
+  Future<void> deleteReview(String ruleId) => (db.delete(
+    db.settings,
+  )..where((s) => s.key.equals('$_rule$ruleId'))).go();
+
   // ---- Réglages
 
   Future<Map<String, String>> loadSettings() async => {
@@ -594,6 +690,7 @@ class ProjectRepository {
         'estimates': [for (final e in b.estimates) e.toJson()],
         'quotes': [for (final q in quotes) q.toJson()],
         'progress': [for (final p in b.progress.values) p.toJson()],
+        'prices': _historyJson(b.priceHistory),
         'choices': {for (final c in b.choices.entries) c.key: c.value.toJson()},
         'surveys': [for (final s in surveys) s.toJson()],
       };
@@ -618,6 +715,7 @@ class ProjectRepository {
     final List<ProgressRow> progress;
     final List<SurveyRow> surveys;
     final choices = <String, ListChoices>{};
+    final Map<String, List<PriceRecord>> prices;
     try {
       List<T> rows<T>(String key, T Function(Map<String, dynamic>) f) => [
         for (final m in j[key]! as List) f((m as Map).cast<String, dynamic>()),
@@ -663,6 +761,7 @@ class ProjectRepository {
           in ((j['choices'] ?? const {}) as Map).entries) {
         choices[planIds[key]!] = ListChoices.fromJson((value as Map).cast());
       }
+      prices = _history(((j['prices'] ?? const {}) as Map).cast());
       surveys = rows('surveys', (m) {
         final s = SurveyRow.fromJson(m);
         Survey.fromJson(_map(s.document));
@@ -688,6 +787,9 @@ class ProjectRepository {
       });
       for (final c in choices.entries) {
         await saveChoices(c.key, c.value);
+      }
+      if (prices.isNotEmpty) {
+        await saveSetting('$_prices$id', jsonEncode(_historyJson(prices)));
       }
       return id;
     });

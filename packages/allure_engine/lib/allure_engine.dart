@@ -11,6 +11,7 @@ export 'src/capture.dart';
 export 'src/catalog.dart';
 export 'src/csv.dart';
 export 'src/cutting.dart';
+export 'src/dimension_check.dart';
 export 'src/estimate.dart';
 export 'src/framing.dart';
 export 'src/framing_estimate.dart'
@@ -30,6 +31,7 @@ export 'src/numeric.dart';
 export 'src/parse.dart';
 export 'src/placement.dart';
 export 'src/plan.dart';
+export 'src/price_list.dart';
 export 'src/prices.dart';
 export 'src/quantity.dart';
 export 'src/real_mesh.dart';
