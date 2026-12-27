@@ -169,6 +169,12 @@ class _GpuLayerState extends State<_GpuLayer>
   /// La lumière se calcule portes fermées; les ouvrir ne la refait pas.
   void _order() => _job = _bake?.bake(widget.subject.swung(const {})) ?? -1;
 
+  /// Dernière vue de la scène dessinée. Entrer dans une pièce ou en sortir
+  /// change de scène : la vue d'avant tient jusqu'à la nouvelle lumière, plutôt
+  /// que de montrer la pièce sans son plafond.
+  (Camera3, Set<String>, double)? _held;
+  bool get _live => _stage.closed == widget.subject.closed;
+
   Map<String, double> _open = const {};
   Map<String, Pose> _poses = const {};
   Map<String, Pose> get poses {
@@ -257,16 +263,19 @@ class _GpuLayerState extends State<_GpuLayer>
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      CustomPaint(
-        key: const ValueKey('real-gpu'),
-        painter: _GpuPainter(
-          this,
-          widget.camera,
-          widget.subject.hidden,
-          MediaQuery.devicePixelRatioOf(context),
+      // La barre d'attente s'anime sans faire redessiner la scène.
+      RepaintBoundary(
+        child: CustomPaint(
+          key: const ValueKey('real-gpu'),
+          painter: _GpuPainter(
+            this,
+            widget.camera,
+            widget.subject.hidden,
+            MediaQuery.devicePixelRatioOf(context),
+          ),
         ),
       ),
-      if (!_stage.ready)
+      if (!_live)
         Align(
           alignment: Alignment.bottomCenter,
           child: LinearProgressIndicator(
@@ -298,15 +307,18 @@ class _GpuPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
+    if (state._live) state._held = (camera, hidden, state.widget.level);
+    final held = state._held;
+    if (held == null) return;
     final most = state._moving ? _GpuLayerState._budget : _GpuLayerState._most;
     final k = math.min(ratio, math.sqrt(most / (size.width * size.height)));
     final image = state._stage.render(
-      traceView(camera, size),
+      traceView(held.$1, size),
       (size.width * k).round(),
       (size.height * k).round(),
-      hidden: hidden,
+      hidden: held.$2,
       pace: .12,
-      level: state.widget.level,
+      level: held.$3,
       poses: state.poses,
     );
     if (image == null) return;

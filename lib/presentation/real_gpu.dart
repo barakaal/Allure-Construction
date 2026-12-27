@@ -239,10 +239,15 @@ class RealStage {
   bool settled = false;
 
   bool get ready => _scene != null;
+
+  /// La scène dessinée est celle d'une visite, plafonds compris.
+  bool? get closed => _scene?.closed;
   int get triangles => (_index?.lengthInBytes ?? 0) ~/ 12;
 
   void show(BakedLight l) {
     if (l.scene case final s?) {
+      // Entrer ou sortir est une coupe : l'œil est déjà fait à la lumière.
+      if (_scene?.closed != s.closed) _expo = null;
       _scene = s;
       _vertices = RealGpu._upload(s.vertices);
       _index = RealGpu._upload(s.index);
@@ -287,6 +292,21 @@ class RealStage {
     final p = _probes, s = _scene!;
     var log = 0.0, w = 0.0, r = 1e-6, g = 1e-6, b = 1e-6;
     final bright = <(double, double)>[];
+    // Vu du dehors, l'intérieur couvert est caché : sa pénombre ne doit pas
+    // éclaircir la façade.
+    bool within((V3, V3) box, V3 q, double m) =>
+        q.x > box.$1.x + m &&
+        q.x < box.$2.x - m &&
+        q.y > box.$1.y + m &&
+        q.y < box.$2.y - m &&
+        q.z > box.$1.z - .1 &&
+        q.z < box.$2.z + .1;
+    final covered = s.rooms.any((b) => within(b, v.eye, 0))
+        ? const <(V3, V3)>[]
+        : [
+            for (final b in s.rooms)
+              if (s.high.z > b.$2.z + .6) b,
+          ];
     for (var i = 0; i < p.length; i += 12) {
       final x = p[i] - v.eye.x, y = p[i + 1] - v.eye.y, z = p[i + 2] - v.eye.z;
       final d = x * v.ahead.x + y * v.ahead.y + z * v.ahead.z;
@@ -296,6 +316,8 @@ class RealStage {
       if (a.abs() > .6 || c.abs() > .6 / aspect) continue;
       final f = -(x * p[i + 3] + y * p[i + 4] + z * p[i + 5]);
       if (f <= 0) continue;
+      final at = V3(p[i], p[i + 1], p[i + 2]);
+      if (covered.any((b) => within(b, at, -.01))) continue;
       final d2 = x * x + y * y + z * z;
       // Part de l'image qu'occupe ce point; en pièce close, le proche domine.
       final q = f / math.sqrt(d2) / (s.closed ? d2 * d2 + 1 : d2 + 1);
