@@ -510,8 +510,12 @@ Demande du propriétaire : trouver sur Internet les références des réglages; 
 | `flutter test` (application, données, migrations) | 90 réussis, 1 ignoré |
 | Recherche dans la page (Chromium, page d'essai) | Accents, casse, retour au début, page protégée : conformes |
 | Contrôle visuel | Liste des références et surlignage : regardés |
-| Vue web sur téléphone | **Non essayée** |
+| Vue web sur téléphone (d7aa52e, Z Fold) | Texte du règlement en anglais vu à l'écran; le propriétaire confirme que les liens fonctionnent. Recherche d'un article **non confirmée** sur l'appareil |
 | Compilation Android sur GitHub (2e39c7f) | **Échouée** : l'analyse `lintVital` plante sous Java 17 (`List.removeLast` absent) sur `webview_flutter_android`. Corrigé en compilant avec Java 21, analyse conservée |
 
+### Après installation
+- Les pages du CNRC s'ouvrent maintenant en français quand l'application est en français; les deux adresses répondent depuis le téléphone (200). Pas encore installé.
+- Incident : des touches automatiques envoyées au téléphone sont tombées dans une autre application, faute de vérifier l'application affichée avant chacune. Règle : vérifier l'application au premier plan avant chaque touche et s'arrêter si elle change.
+
 ### Prochaine action
-Installer, ouvrir chaque lien sur le téléphone, puis relever une pièce au ruban.
+Relever une pièce mesurée au ruban et noter les écarts du scan.

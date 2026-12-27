@@ -116,7 +116,7 @@ final ruleBook = RuleBook([
       RuleLink(
         Bi('Code complet, gratuit (CNRC)', 'Full code, free (NRC)'),
         Bi(
-          'https://publications-cnrc.canada.ca/eng/view/object/?id=3f0b1427-3adc-452d-a3d5-067e1db52750',
+          'https://publications-cnrc.canada.ca/fra/voir/objet/?id=3f0b1427-3adc-452d-a3d5-067e1db52750',
           'https://nrc-publications.canada.ca/eng/view/object/?id=fbb47c66-fcda-4d5b-a045-882dfa80ab0e',
         ),
       ),
@@ -145,7 +145,7 @@ final ruleBook = RuleBook([
       RuleLink(
         Bi('Code complet, gratuit (CNRC)', 'Full code, free (NRC)'),
         Bi(
-          'https://publications-cnrc.canada.ca/eng/view/object/?id=2dccbff0-9027-4f1d-9c8b-63d0f9713863',
+          'https://publications-cnrc.canada.ca/fra/voir/objet/?id=2dccbff0-9027-4f1d-9c8b-63d0f9713863',
           'https://nrc-publications.canada.ca/eng/view/object/?id=515340b5-f4e0-4798-be69-692e4ec423e8',
         ),
       ),
