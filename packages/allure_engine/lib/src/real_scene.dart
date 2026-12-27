@@ -225,6 +225,7 @@ class RealScene {
     if (closed) {
       // Dessus des murs, sans quoi le soleil filtrerait au ras des cloisons.
       final cap = _mat(Matter.concrete, 0xFF8A8F95);
+      _soup.inner = true;
       for (final up in [.1, .2]) {
         for (final w in plan.walls.values) {
           final h = w.thickness.toDouble() / 2, z = w.height.toDouble() + up;
@@ -241,6 +242,7 @@ class RealScene {
           );
         }
       }
+      _soup.inner = false;
     }
     for (final w in plan.walls.values) {
       for (final f in wallSkin(plan, w)) {
@@ -321,6 +323,7 @@ class RealScene {
   }
 
   void _face(Face3 f, double dz) {
+    _soup.inner = f.kind == FaceKind.wallEdge;
     final n = _unit(f.normal), s = f.finish;
     final color = f.color ?? 0xFF3C4B5A;
     final int m;
@@ -357,6 +360,7 @@ class RealScene {
       n,
       grow: f.kind == FaceKind.wall ? .0008 : 0,
     );
+    _soup.inner = false;
   }
 
   /// Contour de [p] repoussé de [by] vers l'extérieur, dans son plan.

@@ -414,11 +414,18 @@ class RealStage {
   }
 
   /// Suites d'indices visibles, regroupées quand elles se touchent. [clip] :
-  /// projection, pour laisser de côté ce qui est hors champ.
-  List<(int, int)> _runs(Set<String> hidden, bool glass, [Float32List? clip]) {
+  /// projection, pour laisser de côté ce qui est hors champ. [inner] : faces
+  /// noyées seulement, ou sans elles; toutes par défaut.
+  List<(int, int)> _runs(
+    Set<String> hidden,
+    bool glass, [
+    Float32List? clip,
+    bool? inner,
+  ]) {
     final out = <(int, int)>[];
     for (final r in _scene!.ranges) {
       if (r.glass != glass || hidden.contains(r.host)) continue;
+      if (inner != null && r.inner != inner) continue;
       if (_poses.isNotEmpty && _poses.containsKey(r.host)) continue;
       if (clip != null && !_inView(clip, r.low, r.high)) continue;
       if (out.isNotEmpty && out.last.$1 + out.last.$2 == r.first) {
@@ -585,6 +592,9 @@ class RealStage {
       0, 0, -near * p, 0,
     ];
     final clip = _matrix(v.right, v.up, v.ahead, v.eye, lens);
+    // Une face noyée dans un mur, vue par la tranche, n'a pas une profondeur
+    // assez sûre : reculée d'un pixel, elle ne perce plus aux joints.
+    final shy = [...lens]..[10] = p * (1 + 1 / (v.focal * width));
     final (shade, deep) = _sunView(s);
     final (power, sun) = s.sun;
     final echo = v.eye.z > level + .05;
@@ -736,7 +746,7 @@ class RealStage {
               0, 0, 1.0001, 1,
               0, 0, -.050005, 0,
             ]);
-      final eye = mirror
+      Float32List seen(List<double> lens) => mirror
           ? _matrix(
               V3(v.right.x, v.right.y, -v.right.z),
               V3(v.up.x, v.up.y, -v.up.z),
@@ -744,7 +754,8 @@ class RealStage {
               V3(v.eye.x, v.eye.y, 2 * level - v.eye.z),
               lens,
             )
-          : lens2;
+          : _matrix(v.right, v.up, v.ahead, v.eye, lens);
+      final eye = mirror ? seen(lens) : lens2;
       const soft = gpu.MinMagFilter.linear;
       pass
         ..bindPipeline(_gpu._scene)
@@ -763,7 +774,12 @@ class RealStage {
           sampler: gpu.SamplerOptions(minFilter: soft, magFilter: soft),
         );
       maps(pass, side == null && probed ? _room!.all : blank);
-      _draw(pass, _runs(hidden, false, eye));
+      _draw(pass, _runs(hidden, false, eye, false));
+      pass.bindUniform(
+        vs.getUniformSlot('View'),
+        put(view(side == null ? seen(shy) : eye)),
+      );
+      _draw(pass, _runs(hidden, false, eye, true));
       void place(Pose p) =>
           pass.bindUniform(vs.getUniformSlot('View'), put(view(eye, p)));
       _drawLeaves(pass, false, place);

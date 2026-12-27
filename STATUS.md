@@ -663,3 +663,27 @@ Appareils réels, lecteurs d'écran, compilation iOS avec la déclaration de con
 
 ### Prochaine étape
 Installer sur le téléphone après accord, puis suivre `docs/ESSAIS-APPAREILS.md`.
+
+## Session du 2026-12-27 (suite) — rendu 3D des maisons à étages
+### Changements
+- **Toits** (`roof.dart`) : le toit du bas s'arrête au volume de l'étage et de tout étage plus haut; les corps d'un même toit ne se traversent plus; un étage du bas aux murs de biais, en partie couvert, reçoit un toit au lieu d'un refus; retour de corniche fermé au coin des pignons.
+- **Étages** (`building.dart`) : dessous fermé sous un porte-à-faux, percé aux trémies; dalle neutre si le toit choisi est impossible; garde-corps d'escalier dessiné au-dessus du plancher suivant; vue éclatée où chaque étage garde son plancher.
+- **Mode croquis** (`scene3d.dart`, `house_page.dart`) : ordre de peinture corrigé, plafonds en L, bandes sombres et jours entre faces supprimés, sous-sol visible par la trémie.
+- **Mode réel** (`mesh.dart`, `real_mesh.dart`, `real_scene.dart`, `tracer.dart`, `real_gpu.dart`) : les faces noyées dans les murs sont dessinées un pixel en retrait; les traits noirs en pointillé aux joints entre étages et entre murs ont disparu.
+- **Essais** : `test/app/houses.dart` (14 maisons difficiles), `house_render_test.dart`, `house_real_test.dart`, `packages/allure_engine/test/storeys_test.dart`.
+
+### Décisions
+- **Quantités corrigées** : rives, débords et surface de toit ne comptent plus ce qui est dans l'étage ou contre son mur. La liste de matériaux d'une maison à étage en retrait peut donc baisser.
+- L'essai du mode croquis lance des rayons et vérifie que la dernière face peinte est bien la plus proche, plutôt que de comparer des images.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. Moteur : 362 réussis. Application, données et migrations : 133 réussis; 15 ignorés sans puce graphique.
+- Avec puce graphique logicielle : `gpu_test.dart` et les 14 maisons de `house_real_test.dart` réussis. Images regardées dans les deux modes.
+
+### Erreurs et limites
+- Un toit à deux versants bas contre un étage garde une pente qui descend en partie vers son mur : l'eau et le solin ne sont pas étudiés.
+- Au premier jet de lumière, avant l'affinage, des murs à l'ombre peuvent paraître noirs.
+- **Non testé** sur téléphone; fluidité non mesurée de nouveau.
+
+### Prochaine étape
+Installer sur le téléphone après accord, puis `docs/ESSAIS-APPAREILS.md`.

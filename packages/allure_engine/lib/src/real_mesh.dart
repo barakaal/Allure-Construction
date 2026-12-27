@@ -18,10 +18,14 @@ class MeshRange {
     this.high, {
     this.host,
     this.glass = false,
+    this.inner = false,
   });
   final int first, count;
   final String? host;
   final bool glass;
+
+  /// Faces noyées (voir [Soup.inner]), à dessiner un peu en retrait.
+  final bool inner;
 
   /// Boîte qui l'entoure : hors du champ, elle n'est pas dessinée.
   final V3 low, high;
@@ -147,7 +151,8 @@ class RealMesh {
             ((tri[i * 9 + a] - lo[a]) / size).floor().clamp(0, 31);
         part = 1 + q(0, 2.2) + 32 * q(1, 2.2) + 1024 * q(2, 2.6);
       }
-      ranks[i] = (s.hosts[i] + (glass ? s.names.length + 1 : 0)) * 32769 + part;
+      final layer = s.inners[i] == 1 ? 2 : (glass ? 1 : 0);
+      ranks[i] = (s.hosts[i] + layer * (s.names.length + 1)) * 32769 + part;
     }
     final order = List.generate(n, (i) => i)
       ..sort((a, b) {
@@ -354,6 +359,7 @@ class RealMesh {
           V3(high[0], high[1], high[2]),
           host: h == 0 ? null : s.names[h - 1],
           glass: s.surfaces[s.mats[i]].matter == Matter.glass,
+          inner: s.inners[i] == 1,
         ),
       );
       from = index.length;

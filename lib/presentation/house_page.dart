@@ -75,17 +75,29 @@ class HouseScene {
     return HouseScene._(b, v, flat, old);
   }
 
-  HouseScene._(this.building, this.view, this.flat, HouseScene? old)
-    : slices = flat != null
-          ? [HouseSlice(Level('*', '', flat.plan, Rational.zero), flat.wells)]
-          : houseSlices(
-              building,
-              top: _top(building, view),
-              roofs: view.roofs && view.top == null && !view.apart,
-              basements: !view.ground || view.apart || _buried(building, view),
-              inside: view.inside,
-            ) {
-    for (final s in slices) {
+  HouseScene._(this.building, this.view, this.flat, HouseScene? old) {
+    final all = flat != null
+        ? [HouseSlice(Level('*', '', flat!.plan, Rational.zero), flat!.wells)]
+        : houseSlices(
+            building,
+            top: _top(building, view),
+            roofs: view.roofs && view.top == null && !view.apart,
+            inside: view.inside,
+            spread: view.apart,
+          );
+    final whole = !view.ground || view.apart || _buried(building, view);
+    slices = [
+      for (final s in all)
+        if (whole || !s.level.basement) s,
+    ];
+    // Le terrain cache le sous-sol, sauf par la trémie de son escalier.
+    buried = open && !view.flat && slices.first.wells.isNotEmpty
+        ? [
+            for (final s in all)
+              if (!slices.contains(s)) s,
+          ]
+        : const [];
+    for (final s in [...buried, ...slices]) {
       final before = old?.scenes[s.level.id];
       scenes[s.level.id] = Scene3.finish(
         s.level.plan,
@@ -93,7 +105,9 @@ class HouseScene {
         s.wells,
         // Les plafonds sont triés avec le reste : ils cachent ce qui est
         // au-dessus, sauf dans les trémies.
-        view.inside ? [...s.shell, ..._ceilings(s.level)] : s.shell,
+        [...s.shell, ...s.raised, if (view.inside) ..._ceilings(s.level)],
+        s.top,
+        s.depth,
       );
       if (view.inside) scenes[s.level.id]!.ceilings = const [];
     }
@@ -103,11 +117,17 @@ class HouseScene {
     final open = building.above(l.id) == null
         ? const <List<(double, double)>>[]
         : stairWells(l.plan);
-    for (final f in floorFaces(l.plan, holes: open)) {
-      final z = l.plan.rooms[f.ref]!.ceilingHeight.toDouble();
-      yield Face3(FaceKind.trim, [
-        for (final p in f.points.reversed) V3(p.x, p.y, z),
-      ], color: 0xFFFAFAF8);
+    final wells = [for (final w in open) column(w)];
+    for (final r in l.plan.rooms.values) {
+      final z = r.ceilingHeight.toDouble();
+      // Morceaux convexes : une pièce en L ne l'est pas.
+      for (final t in triangulate(l.plan.interior(r).points)) {
+        for (final p in outsideAll([
+          for (final q in t.reversed) V3(q.x.toDouble(), q.y.toDouble(), z),
+        ], wells)) {
+          yield Face3(FaceKind.trim, p, color: 0xFFFAFAF8);
+        }
+      }
     }
   }
 
@@ -135,7 +155,10 @@ class HouseScene {
 
   /// Niveaux réunis, quand la vue les met sur un même plan.
   final FlatHouse? flat;
-  final List<HouseSlice> slices;
+  late final List<HouseSlice> slices;
+
+  /// Sous-sols sous le terrain, vus seulement par la trémie de l'escalier.
+  late final List<HouseSlice> buried;
   final Map<String, Scene3> scenes = {};
 
   /// Réseaux des niveaux affichés, avec la place de chacun.
@@ -209,7 +232,7 @@ class HouseScene {
       last.level.plan,
       closed: view.inside,
       holes: flat == null ? const [] : slices.single.wells,
-      grade: view.inside ? -z : null,
+      grade: grass ? -z : null,
       hidden: open
           ? scenes[last.level.id]!.cutWalls(c.eye - V3(0, 0, z))
           : const {},
@@ -222,11 +245,11 @@ class HouseScene {
   }
 
   late final _others = [
-    for (final s in slices)
+    for (final s in [...buried, ...slices])
       if (s != slices.last) (s.level.plan, s.base - slices.last.base),
   ];
   late final _extra = [
-    for (final s in slices)
+    for (final s in [...buried, ...slices])
       if (s.shell.isNotEmpty) (s.shell, s.base - slices.last.base),
   ];
 }
@@ -451,7 +474,7 @@ class _HousePageState extends ConsumerState<HousePage>
       _doors.toggle(DoorAt(plan, opening, scene.doorBase(on)));
       return;
     }
-    if (item != null && isStairs(item.type)) {
+    if (ref == HouseSlice.fromBelow || (item != null && isStairs(item.type))) {
       final r = walk.routes(c).firstOrNull;
       if (r != null) _go(Glide(c, r.points, end: r.facing));
       return;
@@ -987,12 +1010,37 @@ class HousePainter extends CustomPainter {
     }
     _sky(canvas, size);
     if (house.grass) _lawn(canvas, size);
+    if (house.buried.isNotEmpty && z > 0) {
+      // Le sous-sol, découpé à l'ouverture de l'escalier.
+      final holes = Path();
+      for (final w in slices.first.wells) {
+        final p = [for (final (x, y) in w) ?camera.project(V3(x, y, 0), size)];
+        if (p.length == w.length) holes.addPolygon(p, true);
+      }
+      canvas
+        ..save()
+        ..clipPath(holes);
+      for (final s in house.buried) {
+        _slice(canvas, size, s, cut: false);
+      }
+      canvas.restore();
+    }
     for (final i in [
       for (var i = 0; i < own; i++) i,
       for (var i = slices.length - 1; i > own; i--) i,
       own,
     ]) {
-      final s = slices[i];
+      _slice(
+        canvas,
+        size,
+        slices[i],
+        cut: house.open && (house.view.apart || i == slices.length - 1),
+      );
+    }
+    if (networks) _networks(canvas, size);
+  }
+
+  void _slice(Canvas canvas, Size size, HouseSlice s, {required bool cut}) =>
       Scene3Painter(
         scene: house.scenes[s.level.id]!,
         camera: camera.copyWith(
@@ -1001,13 +1049,10 @@ class HousePainter extends CustomPainter {
         selected: const {},
         accent: const Color(0xFFE0702E),
         dark: dark,
-        cut: house.open && (house.view.apart || i == slices.length - 1),
+        cut: cut,
         open: doors?.level(house.doorBase(s)) ?? const {},
         backdrop: false,
       ).paint(canvas, size);
-    }
-    if (networks) _networks(canvas, size);
-  }
 
   void _networks(Canvas canvas, Size size) {
     final f = camera.focal(size) / camera.distance;

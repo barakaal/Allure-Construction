@@ -83,3 +83,17 @@ La mesure de contraste fournie avec Flutter lit les bords fondus des lettres fin
 | Noms de pièces coupés et cotes superposées sur le plan | le nom rapetisse, les cotes attendent la sélection |
 
 Lecteur d'écran réel (TalkBack, VoiceOver) : **Non testé**. Voir `ESSAIS-APPAREILS.md`.
+
+## Maisons à étages
+Quatorze maisons (`test/app/houses.dart`) : trois étages, étage en retrait, porte-à-faux, étage décalé, plan en L, sous-sol, plafonds inégaux, murs de biais, deux corps, croix. Mode croquis : contrôle par rayons, 14 réussis. Mode réel, puce graphique logicielle : 14 réussis, images regardées; cinq maisons regardées aussi en lumière complète.
+
+| Anomalie | Correction |
+|---|---|
+| Toit du bas visible dans l'étage, débords qui le traversent | toit coupé au volume de l'étage |
+| Dessous d'un étage en porte-à-faux absent en visite | dessous fermé, percé aux trémies |
+| Haut d'escalier et garde-corps cachés par l'étage | dessinés avec l'étage du dessus |
+| Bandes de plancher flottantes en vue éclatée | chaque étage garde la sienne |
+| Traits noirs en pointillé aux joints, mode réel | faces noyées reculées d'un pixel |
+| Coin de pignon ouvert sous le débord | retour de corniche |
+
+Vrai téléphone : **Non testé**.

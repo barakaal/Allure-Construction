@@ -122,6 +122,14 @@ List<List<Pt>> triangulate(List<Pt> poly) {
   return out;
 }
 
+/// Colonnes verticales sur tout ce que couvre [plan], à partir de [from].
+List<Solid> columns(Plan plan, [double? from]) => [
+  for (final l in outlines(plan))
+    if (signedArea(l).signum > 0)
+      for (final t in triangulate(l))
+        column([for (final p in t) (p.x.toDouble(), p.y.toDouble())], from),
+];
+
 /// Toit d'un niveau. Hauteurs relatives au dessus des murs.
 @immutable
 class RoofModel {
@@ -155,6 +163,22 @@ class RoofModel {
   Rational get area => projected * spec.factor;
   Rational get soffit => projected - footprint;
   bool get isEmpty => faces.isEmpty;
+
+  /// Le même toit, sans ce qui entre dans [solids].
+  RoofModel without(List<Solid> solids) => RoofModel._(
+    spec: spec,
+    faces: [
+      for (final f in faces)
+        for (final p in outsideAll(f.points, solids)) f.withPoints(p),
+    ],
+    footprint: footprint,
+    projected: projected,
+    eaves: eaves,
+    rakes: rakes,
+    gables: gables,
+    height: height,
+    notes: notes,
+  );
 }
 
 /// Faîtes et arêtiers, puis noues, en mètres mesurés le long de l'arête.
@@ -268,15 +292,22 @@ const _notConvex = Bi(
   'Ce contour est trop irrégulier pour un toit à quatre versants. Choisissez un toit plat ou à un versant.',
   'This outline is too irregular for a hip roof. Choose a flat or shed roof.',
 );
-const _covered = Bi(
-  'Le toit de la partie basse demande des murs à angle droit.',
-  'The roof over the lower part needs right-angled walls.',
-);
 
 /// Construit le toit de [plan] selon son enveloppe, hors de la partie
 /// recouverte par le niveau [above]. `null` si aucun toit n'est choisi ou s'il
-/// ne reste rien à couvrir; [RoofModel.notes] explique un refus.
-RoofModel? roofModel(Plan plan, {Plan? above}) {
+/// ne reste rien à couvrir; [RoofModel.notes] explique un refus. [higher] :
+/// étages plus hauts et le dessous de leur plancher, depuis le haut des murs.
+RoofModel? roofModel(
+  Plan plan, {
+  Plan? above,
+  List<(Plan, double)> higher = const [],
+}) {
+  final r = _roofModel(plan, above);
+  if (r == null || r.isEmpty || higher.isEmpty) return r;
+  return r.without([for (final (p, z) in higher) ...columns(p, z)]);
+}
+
+RoofModel? _roofModel(Plan plan, Plan? above) {
   final spec = plan.shell.roof;
   if (spec == null || plan.rooms.isEmpty) return null;
   final loops = outlines(plan);
@@ -287,10 +318,72 @@ RoofModel? roofModel(Plan plan, {Plan? above}) {
     if (grid.rects.isEmpty) return null;
     return _rectilinear(plan, spec, grid);
   }
-  if (over.isNotEmpty) return _refused(spec, _covered);
+  final solids = above == null ? const <Solid>[] : columns(above);
+  // Moins d'un demi-mètre carré à découvert : l'étage couvre tout.
+  if (over.isNotEmpty && _uncovered(loops, solids) < .5) return null;
   if (spec.type == RoofType.gable) return _refused(spec, _notRect);
   if (loops.length != 1) return _refused(spec, _notConvex);
-  return _polygon(plan, spec, loops.single);
+  return _polygon(plan, spec, loops.single, over, solids);
+}
+
+double _uncovered(List<List<Pt>> loops, List<Solid> solids) {
+  var s = 0.0;
+  for (final l in loops) {
+    final sign = signedArea(l).signum;
+    for (final t in _cutAll([l], solids)) {
+      s += sign * signedArea(t).toDouble().abs();
+    }
+  }
+  return s;
+}
+
+/// Polygones découpés en morceaux convexes, hors de [solids].
+List<List<Pt>> _cutAll(List<List<Pt>> polys, List<Solid> solids) => [
+  for (final l in polys)
+    for (final t in triangulate(l))
+      if (solids.isEmpty)
+        t
+      else
+        for (final p in outsideAll([
+          for (final q in t) V3(q.x.toDouble(), q.y.toDouble(), 0),
+        ], solids))
+          [for (final v in p) Pt(fromDouble(v.x), fromDouble(v.y))],
+];
+
+/// Parties des côtés hors de [solids]; un côté posé contre eux est couvert.
+List<(Pt, Pt)> _cutSides(List<(Pt, Pt)> sides, List<Solid> solids) {
+  if (solids.isEmpty) return sides;
+  final out = <(Pt, Pt)>[];
+  for (final (a, b) in sides) {
+    final p = V3(a.x.toDouble(), a.y.toDouble(), 0);
+    final d = V3(b.x.toDouble(), b.y.toDouble(), 0) - p, l = d.length;
+    var free = [(0.0, 1.0)];
+    for (final s in solids) {
+      var lo = 0.0, hi = 1.0;
+      for (final (n, k) in s) {
+        final at = n.dot(p) - k - 1e-4, by = n.dot(d);
+        if (by.abs() < 1e-9 * l) {
+          if (at > 0) hi = -1;
+        } else {
+          by > 0 ? hi = math.min(hi, -at / by) : lo = math.max(lo, -at / by);
+        }
+      }
+      if (hi <= lo) continue;
+      free = [
+        for (final (u, v) in free) ...[
+          if (u < math.min(v, lo)) (u, math.min(v, lo)),
+          if (math.max(u, hi) < v) (math.max(u, hi), v),
+        ],
+      ];
+    }
+    for (final (u, v) in free) {
+      if ((v - u) * l < .01) continue;
+      Pt at(double t, Pt end) =>
+          t == 0 || t == 1 ? end : a + (b - a) * fromDouble(t);
+      out.add((at(u, a), at(v, b)));
+    }
+  }
+  return out;
 }
 
 RoofModel _refused(RoofSpec spec, Bi why) => RoofModel._(
@@ -352,13 +445,16 @@ class _Rect {
 
 /// Région à angles droits découpée selon toutes ses coordonnées.
 class _Grid {
-  _Grid(this.frame, this.xs, this.ys, this.cells) {
+  _Grid(this.frame, this.xs, this.ys, this.cells, this.covered) {
     rects = _cover();
   }
 
   final _Frame frame;
   final List<Rational> xs, ys;
   final List<List<bool>> cells;
+
+  /// Cases prises par l'étage du dessus.
+  final List<List<bool>> covered;
   late final List<_Rect> rects;
 
   static _Grid? of(_Frame f, List<List<Pt>> loops, List<List<Pt>> over) {
@@ -380,51 +476,66 @@ class _Grid {
     }.toList()..sort();
     final xs = axis((p) => p.x), ys = axis((p) => p.y);
     if (xs.length > 32 || ys.length > 32) return null;
-    bool inside(Pt q, List<List<Pt>> ls) {
-      var odd = false;
-      for (final l in ls) {
-        if (locate(q, l) == Side.inside) odd = !odd;
-      }
-      return odd;
+    final on = _mask(xs, ys, (c) => _within(c, a));
+    final under = _mask(xs, ys, (c) => _within(c, b));
+    return _Grid(f, xs, ys, [
+      for (var i = 0; i < on.length; i++)
+        [for (var j = 0; j < on[i].length; j++) on[i][j] && !under[i][j]],
+    ], under);
+  }
+
+  static bool _within(Pt q, List<List<Pt>> loops) {
+    var odd = false;
+    for (final l in loops) {
+      if (locate(q, l) == Side.inside) odd = !odd;
     }
-
-    return _Grid(f, xs, ys, [
-      for (var i = 0; i + 1 < xs.length; i++)
-        [
-          for (var j = 0; j + 1 < ys.length; j++)
-            () {
-              final c = Pt(
-                (xs[i] + xs[i + 1]) / rat(2),
-                (ys[j] + ys[j + 1]) / rat(2),
-              );
-              return inside(c, a) && !inside(c, b);
-            }(),
-        ],
-    ]);
+    return odd;
   }
 
-  static _Grid union(_Frame f, List<_Rect> rs) {
+  static List<List<bool>> _mask(
+    List<Rational> xs,
+    List<Rational> ys,
+    bool Function(Pt center) test,
+  ) => [
+    for (var i = 0; i + 1 < xs.length; i++)
+      [
+        for (var j = 0; j + 1 < ys.length; j++)
+          test(Pt((xs[i] + xs[i + 1]) / rat(2), (ys[j] + ys[j + 1]) / rat(2))),
+      ],
+  ];
+
+  /// Emprise de tous les rectangles agrandis de [o], hors de l'étage.
+  _Grid grown(Rational o) {
+    final rs = [for (final r in rects) r.grow(o)];
+    final over = [
+      for (var i = 0; i < covered.length; i++)
+        for (var j = 0; j < covered[i].length; j++)
+          if (covered[i][j]) _Rect(xs[i], xs[i + 1], ys[j], ys[j + 1]),
+    ];
     List<Rational> sorted(Iterable<Rational> v) => v.toSet().toList()..sort();
-    final xs = sorted([
-      for (final r in rs) ...[r.x0, r.x1],
+    final gx = sorted([
+      for (final r in [...rs, ...over]) ...[r.x0, r.x1],
     ]);
-    final ys = sorted([
-      for (final r in rs) ...[r.y0, r.y1],
+    final gy = sorted([
+      for (final r in [...rs, ...over]) ...[r.y0, r.y1],
     ]);
-    return _Grid(f, xs, ys, [
-      for (var i = 0; i + 1 < xs.length; i++)
-        [
-          for (var j = 0; j + 1 < ys.length; j++)
-            rs.any(
-              (r) =>
-                  r.x0 <= xs[i] &&
-                  xs[i + 1] <= r.x1 &&
-                  r.y0 <= ys[j] &&
-                  ys[j + 1] <= r.y1,
-            ),
-        ],
-    ]);
+    bool has(List<_Rect> l, Pt c) =>
+        l.any((r) => r.x0 < c.x && c.x < r.x1 && r.y0 < c.y && c.y < r.y1);
+    final under = _mask(gx, gy, (c) => has(over, c));
+    final on = _mask(gx, gy, (c) => has(rs, c) && !has(over, c));
+    return _Grid(frame, gx, gy, on, under);
   }
+
+  /// Volumes de l'étage du dessus, dans le repère local.
+  late final List<Solid> tower = [
+    for (final r in _bands(covered))
+      column([
+        (r.x0.toDouble(), r.y0.toDouble()),
+        (r.x1.toDouble(), r.y0.toDouble()),
+        (r.x1.toDouble(), r.y1.toDouble()),
+        (r.x0.toDouble(), r.y1.toDouble()),
+      ]),
+  ];
 
   bool at(int i, int j) =>
       i >= 0 &&
@@ -506,7 +617,9 @@ class _Grid {
   }
 
   /// Bandes disjointes.
-  List<_Rect> get strips {
+  List<_Rect> get strips => _bands(cells);
+
+  List<_Rect> _bands(List<List<bool>> cells) {
     final out = <_Rect>[];
     for (var i = 0; i < cells.length; i++) {
       var j = 0;
@@ -525,18 +638,25 @@ class _Grid {
     return out;
   }
 
-  /// Côtés du contour, région à gauche.
+  /// Côtés libres du contour, région à gauche : pas ceux posés contre l'étage.
   List<(Pt, Pt)> get edges {
     final out = <(Pt, Pt)>[];
+    bool free(int i, int j) =>
+        !at(i, j) &&
+        !(i >= 0 &&
+            j >= 0 &&
+            i < covered.length &&
+            j < covered[i].length &&
+            covered[i][j]);
     for (var i = 0; i < cells.length; i++) {
       for (var j = 0; j < cells[i].length; j++) {
         if (!cells[i][j]) continue;
         final a = Pt(xs[i], ys[j]), b = Pt(xs[i + 1], ys[j]);
         final c = Pt(xs[i + 1], ys[j + 1]), d = Pt(xs[i], ys[j + 1]);
-        if (!at(i, j - 1)) out.add((a, b));
-        if (!at(i + 1, j)) out.add((b, c));
-        if (!at(i, j + 1)) out.add((c, d));
-        if (!at(i - 1, j)) out.add((d, a));
+        if (free(i, j - 1)) out.add((a, b));
+        if (free(i + 1, j)) out.add((b, c));
+        if (free(i, j + 1)) out.add((c, d));
+        if (free(i - 1, j)) out.add((d, a));
       }
     }
     return out;
@@ -565,10 +685,19 @@ class _Faces {
   final int wallColor;
   final list = <Face3>[];
 
+  /// Volumes où rien n'est dessiné : l'étage et les corps déjà posés.
+  List<Solid> solids = const [];
+
   int get roofColor => spec.color == null ? roof.color : argb(spec.color!);
   static const trim = 0xFFF1F0EC;
 
-  void add(List<V3> local, int color, [SurfaceFinish? finish]) {
+  void add(List<V3> whole, int color, [SurfaceFinish? finish]) {
+    for (final p in outsideAll(whole, solids)) {
+      _add(p, color, finish);
+    }
+  }
+
+  void _add(List<V3> local, int color, SurfaceFinish? finish) {
     final f = frame;
     final pts = f == null
         ? local
@@ -597,7 +726,7 @@ class _Faces {
 RoofModel _rectilinear(Plan plan, RoofSpec spec, _Grid grid) {
   final o = spec.overhang, out = _Faces(grid.frame, plan, spec);
   final region = grid.area;
-  final wide = _Grid.union(grid.frame, [for (final r in grid.rects) r.grow(o)]);
+  final wide = grid.grown(o);
   final edges = wide.edges;
   Rational length(Iterable<(Pt, Pt)> es) =>
       es.fold(Rational.zero, (s, e) => s + (e.$2 - e.$1).norm);
@@ -619,6 +748,7 @@ RoofModel _rectilinear(Plan plan, RoofSpec spec, _Grid grid) {
     );
   }
 
+  out.solids = grid.tower;
   final p = spec.slope.toDouble(), over = o.toDouble();
   var height = 0.0;
   if (spec.type == RoofType.hip) {
@@ -683,6 +813,7 @@ RoofModel _rectilinear(Plan plan, RoofSpec spec, _Grid grid) {
   }
 
   var gables = Rational.zero;
+  final bodies = <Solid>[];
   for (final w in wings) {
     // Repère (t le long du faîte, s en travers).
     final r = w.r;
@@ -697,6 +828,20 @@ RoofModel _rectilinear(Plan plan, RoofSpec spec, _Grid grid) {
     height = math.max(height, z);
     final ta = a - (w.open0 ? over : 0), tb = b + (w.open1 ? over : 0);
     const e = roofEdge;
+    // Les corps déjà posés gardent leur forme; celui-ci s'arrête contre eux.
+    out.solids = [...grid.tower, ...bodies];
+    final k = math.sqrt(1 + p * p);
+    // Un cheveu plus grand : une face posée dessus disparaît aussi.
+    const rim = .002;
+    (V3, double) half(V3 n, V3 at) => (n, n.dot(at));
+    bodies.add([
+      half(v(-1, 0, 0), v(ta - rim, l, 0)),
+      half(v(1, 0, 0), v(tb + rim, l, 0)),
+      half(v(0, -1, 0), v(ta, l - rim, 0)),
+      half(v(0, 1, 0), v(ta, h + rim, 0)),
+      half(v(0, -p / k, 1 / k), v(ta, m, z + rim)),
+      half(v(0, p / k, 1 / k), v(ta, m, z + rim)),
+    ]);
     out
       ..slope(o3([v(ta, l, e), v(tb, l, e), v(tb, m, z), v(ta, m, z)]))
       ..slope(o3([v(tb, h, e), v(ta, h, e), v(ta, m, z), v(tb, m, z)]));
@@ -761,6 +906,19 @@ RoofModel _rectilinear(Plan plan, RoofSpec spec, _Grid grid) {
           Face3(FaceKind.wall, up).normal.z > 0 ? up.reversed.toList() : up,
           _Faces.trim,
         );
+        // Retour de corniche : le bas du débord est fermé au coin du pignon.
+        final wall = sign > 0 ? wl : wh, up0 = p * over;
+        final tip = [v(edge, q, 0), v(edge, wall, 0), v(edge, wall, up0)];
+        out.add(side(sign > 0 ? tip : tip.reversed.toList()), _Faces.trim);
+        final cheek = [
+          v(at, wall, 0),
+          v(edge, wall, 0),
+          v(edge, wall, up0),
+          v(at, wall, up0),
+        ];
+        // Tournée vers le milieu du pignon.
+        final n = Face3(FaceKind.wall, cheek).normal.dot(v(0, sign, 0));
+        out.add(n > 0 ? cheek : cheek.reversed.toList(), _Faces.trim);
       }
       // Pignon : intégrale exacte de la hauteur sur la partie libre du bout.
       final end = back ? t0 : t1, mid = (s0 + s1) / rat(2);
@@ -839,33 +997,40 @@ List<_Wing> _wings(_Grid g, bool turned) {
       take(seed);
       continue;
     }
-    _Wing? wing;
-    for (final m in wings) {
-      final n = m.r;
-      final mid = m.alongX ? (n.y0 + n.y1) / rat(2) : (n.x0 + n.x1) / rat(2);
-      final span = m.alongX ? n.h : n.w;
-      final inX = r.x0 >= n.x0 && r.x1 <= n.x1;
-      final inY = r.y0 >= n.y0 && r.y1 <= n.y1;
-      if (inX && r.w <= span && (r.y0 == n.y1 || r.y1 == n.y0)) {
-        final above = r.y0 == n.y1;
-        final to = m.alongX ? mid : (above ? n.y1 : n.y0);
-        wing = _Wing(
-          _Rect(r.x0, r.x1, above ? to : r.y0, above ? r.y1 : to),
-          false,
-          open0: !above,
-          open1: above,
-        );
-      } else if (inY && r.h <= span && (r.x0 == n.x1 || r.x1 == n.x0)) {
-        final right = r.x0 == n.x1;
-        final to = m.alongX ? (right ? n.x1 : n.x0) : mid;
-        wing = _Wing(
-          _Rect(right ? to : r.x0, right ? r.x1 : to, r.y0, r.y1),
-          true,
-          open0: !right,
-          open1: right,
-        );
+    // Où meurt un bout de l'aile : au faîte d'un corps en travers qu'il
+    // touche, ou au bout d'un corps plus large dans le même sens.
+    Rational? dies(bool alongX, {required bool far}) {
+      for (final m in wings) {
+        final n = m.r, high = m.alongX ? n.h : n.w;
+        final touches = alongX
+            ? r.y0 >= n.y0 &&
+                  r.y1 <= n.y1 &&
+                  (far ? r.x1 == n.x0 : r.x0 == n.x1)
+            : r.x0 >= n.x0 &&
+                  r.x1 <= n.x1 &&
+                  (far ? r.y1 == n.y0 : r.y0 == n.y1);
+        if (!touches || (alongX ? r.h : r.w) > high) continue;
+        if (m.alongX == alongX) {
+          return alongX ? (far ? r.x1 : r.x0) : (far ? r.y1 : r.y0);
+        }
+        return (alongX ? n.x0 + n.x1 : n.y0 + n.y1) / rat(2);
       }
-      if (wing != null) break;
+      return null;
+    }
+
+    _Wing? wing;
+    for (final alongX in [false, true]) {
+      final from = dies(alongX, far: false), to = dies(alongX, far: true);
+      if (from == null && to == null) continue;
+      wing = _Wing(
+        alongX
+            ? _Rect(from ?? r.x0, to ?? r.x1, r.y0, r.y1)
+            : _Rect(r.x0, r.x1, from ?? r.y0, to ?? r.y1),
+        alongX,
+        open0: from == null,
+        open1: to == null,
+      );
+      break;
     }
     if (wing != null) {
       wings.add(wing);
@@ -955,24 +1120,47 @@ RoofModel _single(
   );
 }
 
-RoofModel _polygon(Plan plan, RoofSpec spec, List<Pt> loop) {
+RoofModel _polygon(
+  Plan plan,
+  RoofSpec spec,
+  List<Pt> loop,
+  List<List<Pt>> above,
+  List<Solid> solids,
+) {
   final out = _Faces(null, plan, spec), n = loop.length;
-  final wide = _offset(loop, List.filled(n, spec.overhang));
+  // Pas de débord le long d'un mur que l'étage prolonge.
+  bool flush(Pt a, Pt b) => above.any((l) {
+    for (var i = 0; i < l.length; i++) {
+      final p = l[i], e = (l[(i + 1) % l.length] - p).unit;
+      if ([a, b].every((q) => e.cross(q - p).abs() < rat('1/1000'))) {
+        return true;
+      }
+    }
+    return false;
+  });
+  final wide = _offset(loop, [
+    for (var i = 0; i < n; i++)
+      flush(loop[i], loop[(i + 1) % n]) ? Rational.zero : spec.overhang,
+  ]);
   List<(Pt, Pt)> sides(List<Pt> p) => [
     for (var i = 0; i < p.length; i++) (p[i], p[(i + 1) % p.length]),
   ];
   if (!isSimplePolygon(wide)) return _refused(spec, _notConvex);
-  final area = _areaOf([wide]);
+  final tops = _cutAll([wide], solids), eaves = _cutSides(sides(wide), solids);
+  final area = solids.isEmpty ? _areaOf([wide]) : _areaOf(tops);
+  final region = solids.isEmpty
+      ? _areaOf([loop])
+      : _areaOf(_cutAll([loop], solids));
   if (spec.type != RoofType.hip) {
     return _single(
       plan,
       spec,
       out,
-      _areaOf([loop]),
+      region,
       area,
-      triangulate(wide),
-      sides(wide),
-      sides(loop),
+      tops,
+      eaves,
+      _cutSides(sides(loop), solids),
     );
   }
   for (var i = 0; i < n; i++) {
@@ -990,6 +1178,7 @@ RoofModel _polygon(Plan plan, RoofSpec spec, List<Pt> loop) {
     return ((bx - ax) * (q.$2 - ay) - (by - ay) * (q.$1 - ax)) / l;
   }
 
+  out.solids = solids;
   var height = 0.0;
   for (var i = 0; i < n; i++) {
     var part = [...p];
@@ -1016,7 +1205,14 @@ RoofModel _polygon(Plan plan, RoofSpec spec, List<Pt> loop) {
       height = math.max(height, v.z);
     }
     out.slope(f);
-    out.band(p[i], p[(i + 1) % n], 0, roofEdge);
+  }
+  for (final (a, b) in eaves) {
+    out.band(
+      (a.x.toDouble(), a.y.toDouble()),
+      (b.x.toDouble(), b.y.toDouble()),
+      0,
+      roofEdge,
+    );
   }
   if (spec.overhang.signum > 0) {
     out.add([for (final q in p.reversed) V3(q.$1, q.$2, 0)], _Faces.trim);
@@ -1024,9 +1220,9 @@ RoofModel _polygon(Plan plan, RoofSpec spec, List<Pt> loop) {
   return RoofModel._(
     spec: spec,
     faces: out.list,
-    footprint: _areaOf([loop]),
+    footprint: region,
     projected: area,
-    eaves: perimeterOf(wide),
+    eaves: eaves.fold(Rational.zero, (s, e) => s + (e.$2 - e.$1).norm),
     rakes: Rational.zero,
     gables: Rational.zero,
     height: height,

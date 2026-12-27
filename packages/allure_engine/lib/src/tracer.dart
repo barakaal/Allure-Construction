@@ -104,6 +104,11 @@ class Soup {
   bool shell = true;
   final shells = <bool>[];
 
+  /// Vrai pour une face noyée dans la construction (bout ou dessus de mur),
+  /// que la vue ne montre que si ce qui la couvre est escamoté.
+  bool inner = false;
+  final inners = <bool>[];
+
   /// Rattache les prochains triangles au mur [id], qu'une vue peut escamoter.
   void attach(String? id) {
     if (id == null) {
@@ -151,6 +156,7 @@ class Soup {
     m.add(mat);
     hosts.add(_host);
     shells.add(shell);
+    inners.add(inner);
   }
 }
 
@@ -189,7 +195,7 @@ class TraceScene {
   final List<Float64List> boxes;
 
   /// 1 pour les murs, planchers et plafonds, 0 pour les objets.
-  late final Uint8List shells;
+  late final Uint8List shells, inners;
 
   /// Par triangle : sommet (3), arêtes (6), puis normales (9) et trame (6).
   late final Float64List tri, normals, uvs;
@@ -347,6 +353,7 @@ class TraceScene {
     mats = Int32List(n);
     hosts = Int32List(n);
     shells = Uint8List(n);
+    inners = Uint8List(n);
     for (var k = 0; k < n; k++) {
       final i = order[k];
       for (var a = 0; a < 3; a++) {
@@ -364,6 +371,7 @@ class TraceScene {
       mats[k] = s.m[i];
       hosts[k] = s.hosts[i];
       shells[k] = s.shells[i] ? 1 : 0;
+      inners[k] = s.inners[i] ? 1 : 0;
     }
   }
 }

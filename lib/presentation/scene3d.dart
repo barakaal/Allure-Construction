@@ -254,11 +254,17 @@ Camera3 _wallStep(Plan plan, Camera3 c, double metres) {
 /// Scène triable. Un élément déplacé est inséré à la volée : l'arbre de tri
 /// n'est reconstruit que lorsque les changements s'accumulent.
 class Scene3 {
-  Scene3._(this.plan, this._groups, this.structure, [this.holes = const []])
-    : _tree = BspTree(_groups.values.expand((g) => g)),
-      _base = _groups,
-      extra = const [],
-      below = BspTree(wellFaces(holes, .3));
+  Scene3._(
+    this.plan,
+    this._groups,
+    this.structure, [
+    this.holes = const [],
+    this.top,
+    this.depth = .3,
+  ]) : _tree = BspTree(_groups.values.expand((g) => g)),
+       _base = _groups,
+       extra = const [],
+       below = BspTree(depth > 0 ? wellFaces(holes, depth) : const []);
 
   Scene3._moved(
     this.plan,
@@ -267,14 +273,18 @@ class Scene3 {
     this._base,
     this.extra,
     this.holes,
+    this.top,
+    this.depth,
   ) : structure = null,
-      below = BspTree(wellFaces(holes, .3));
+      below = BspTree(depth > 0 ? wellFaces(holes, depth) : const []);
 
   Scene3.structure(this.plan, StructureModel m)
     : structure = m,
       _groups = {'': m.faces},
       _base = const {},
       holes = const [],
+      top = null,
+      depth = .3,
       extra = const [],
       _tree = BspTree(m.faces.where((f) => !_under(f))),
       below = BspTree(m.faces.where(_under));
@@ -284,11 +294,15 @@ class Scene3 {
   /// Vue finition de [plan]; réutilise [previous] pour ce qui n'a pas bougé.
   ///
   /// [more] : faces fixes ajoutées, par exemple le bandeau d'un plancher.
+  /// [top] : plancher suivant, où s'arrêtent les objets. [depth] : épaisseur
+  /// du plancher dans les trémies.
   factory Scene3.finish(
     Plan plan, [
     Scene3? previous,
     List<List<(double, double)>> holes = const [],
     List<Face3> more = const [],
+    double? top,
+    double depth = .3,
   ]) {
     final old = previous?.structure == null ? previous : null;
     final groups = <String, List<Face3>>{if (more.isNotEmpty) '+': more};
@@ -299,11 +313,12 @@ class Scene3 {
     }
     for (final i in plan.items.values) {
       final o = old?._groups[i.id];
-      groups[i.id] = o != null && identical(old!.plan.items[i.id], i)
+      groups[i.id] =
+          o != null && identical(old!.plan.items[i.id], i) && old.top == top
           ? o
-          : itemMesh(i).toList();
+          : _lower(itemMesh(i), top).toList();
     }
-    if (old == null) return Scene3._(plan, groups, null, holes);
+    if (old == null) return Scene3._(plan, groups, null, holes, top, depth);
     final base = old._base;
     final moved = [
       for (final e in groups.entries)
@@ -312,7 +327,7 @@ class Scene3 {
     final gone = base.keys.where((k) => !groups.containsKey(k));
     final stale = {...moved, ...gone}.where(base.containsKey).toSet();
     final count = moved.fold(0, (n, k) => n + groups[k]!.length);
-    if (count > 1200) return Scene3._(plan, groups, null, holes);
+    if (count > 1200) return Scene3._(plan, groups, null, holes, top, depth);
     final kept = stale.isEmpty
         ? base
         : {
@@ -326,7 +341,21 @@ class Scene3 {
       kept,
       [for (final k in moved) ...groups[k]!],
       holes,
+      top,
+      depth,
     );
+  }
+
+  /// Ce qui reste sous [top]; le reste se peint avec l'étage du dessus.
+  static Iterable<Face3> _lower(Iterable<Face3> faces, double? top) sync* {
+    for (final f in faces) {
+      if (top == null || f.points.every((v) => v.z <= top + 1e-6)) {
+        yield f;
+        continue;
+      }
+      final p = betweenHeights(f.points, double.negativeInfinity, top);
+      if (p.length > 2) yield f.withPoints(p);
+    }
   }
 
   static bool _same(List<Face3> a, List<Face3> b) {
@@ -348,6 +377,8 @@ class Scene3 {
   final BspTree _tree, below;
   final List<Face3> extra;
   final List<List<(double, double)>> holes;
+  final double? top;
+  final double depth;
 
   Iterable<Face3> get faces => _groups.values.expand((g) => g);
 
@@ -573,6 +604,23 @@ class Scene3Painter extends CustomPainter {
     return [for (final v in out) ?camera.project(v, size)];
   }
 
+  /// Agrandit une face d'un tiers de point : le tri coupe les murs en morceaux
+  /// et de petits trous apparaîtraient aux joints.
+  static List<Offset> _spread(List<Offset> p) {
+    var c = Offset.zero;
+    for (final o in p) {
+      c += o;
+    }
+    c = c / p.length.toDouble();
+    return [
+      for (final o in p)
+        if ((o - c).distance case final d when d > .01)
+          o + (o - c) * (.35 / d)
+        else
+          o,
+    ];
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final area = Offset.zero & size;
@@ -584,9 +632,10 @@ class Scene3Painter extends CustomPainter {
     void solids(List<Face3> faces) {
       final positions = <double>[], colors = <int>[];
       for (final f in faces) {
-        final p = clip(f.points);
+        var p = clip(f.points);
         if (p.length < 3) continue;
         final color = _shade(f).toARGB32();
+        if (color >>> 24 == 0xFF) p = _spread(p);
         for (var k = 1; k < p.length - 1; k++) {
           for (final o in [p[0], p[k], p[k + 1]]) {
             positions
@@ -799,7 +848,15 @@ class Scene3Painter extends CustomPainter {
       ]);
       if (p.length > 2) canvas.drawPath(Path()..addPolygon(p, true), soft);
     }
-    final edge = clip(floor.points);
+    // Le long des murs seulement : un plancher percé est en morceaux.
+    final room = scene.plan.rooms[floor.ref];
+    final edge = clip([
+      if (room == null)
+        ...floor.points
+      else
+        for (final p in scene.plan.interior(room).points)
+          V3(p.x.toDouble(), p.y.toDouble(), 0),
+    ]);
     canvas.drawPath(
       Path()..addPolygon(edge, true),
       Paint()
