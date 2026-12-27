@@ -11,6 +11,7 @@ export 'src/capture.dart';
 export 'src/catalog.dart';
 export 'src/csv.dart';
 export 'src/cutting.dart';
+export 'src/decor_idea.dart';
 export 'src/dimension_check.dart';
 export 'src/estimate.dart';
 export 'src/framing.dart';

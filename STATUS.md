@@ -625,3 +625,20 @@ Demande du propriétaire : installer la version des phases 4 à 6, puis continue
 | Conflits | Plan modifié des deux côtés, suppression contre modification, fichier retouché, 200 séries d'échanges au hasard entre trois appareils |
 | Contrôle visuel | Chantier, réunion, révisions, sauvegarde : regardés |
 | Migration et réunion sur de vrais téléphones | **Non essayées** |
+
+## Session du 2026-12-27 (suite) — phase 8
+### Changements
+- **Idées d'ambiance** (Décor → Idées d'ambiance) : cinq palettes calculées sur l'appareil d'après la surface, les fenêtres et les appareils de chaque pièce. L'essai se voit sur le plan et en 3D sans être enregistré; « Appliquer » fait une seule modification, annulable.
+- **Explications** : chaque choix cite le fait mesuré qui l'a guidé. Constats à part : objets qui se chevauchent, pièce sans luminaire.
+- **IA externe, au choix de l'utilisateur** : l'application prépare une demande à copier, puis relit la réponse collée. Elle n'envoie rien et ne contient aucune clé.
+
+### Décisions
+- Séparation visuel/plan mesuré par construction : une idée ne sait décrire que peinture, plancher et couleurs. `measuredPart` vérifie à chaque application que murs, ouvertures, pièces et objets sont restés identiques.
+- La réponse d'une IA est une donnée non fiable : planchers et couleurs connus seulement, le reste est écarté et compté.
+- La demande numérote les pièces : leurs noms peuvent être personnels.
+- Changer de famille de plancher change la liste de matériaux : c'est dit avant d'appliquer.
+- Aucun service d'IA payant n'est branché; l'interface `IdeaSource` permet d'en ajouter un après accord.
+- Les seuils « peu de lumière » et « petite pièce » sont des usages de décoration, pas des normes.
+
+### Tests réellement exécutés
+Moteur : 7 essais ajoutés. Application : parcours complet (aperçu, abandon, application, annulation, réponse d'IA valide et illisible). Écrans regardés. Aucune IA réelle n'a été interrogée.

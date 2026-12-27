@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' hide Texture;
 import '../application/plan_editor.dart';
 import '../application/plan_tools.dart';
 import 'format.dart';
+import 'ideas_sheet.dart';
 import 'plan_canvas.dart';
 import 'plan_painter.dart';
 import 'scene3d.dart';
@@ -162,7 +163,7 @@ class _FinishPainter extends CustomPainter {
 }
 
 /// Sol et murs d'une pièce, appliqués à chaque toucher.
-Future<void> showDecor(BuildContext context, PlanEditor editor) {
+Future<void> showDecor(BuildContext host, PlanEditor editor) {
   if (editor.tool != EditorTool.select) editor.use(EditorTool.select);
   final plan = editor.plan;
   if (plan.rooms[editor.selection.room] == null ||
@@ -172,7 +173,7 @@ Future<void> showDecor(BuildContext context, PlanEditor editor) {
     );
   }
   return lowSheet<void>(
-    context,
+    host,
     (context) => ListenableBuilder(
       listenable: editor,
       builder: (context, _) {
@@ -202,6 +203,17 @@ Future<void> showDecor(BuildContext context, PlanEditor editor) {
                     ),
                 ],
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  showIdeas(host, editor, r.id);
+                },
+                icon: const Icon(Icons.lightbulb_outline),
+                label: Text(l.ideas),
+              ),
+            ),
             SectionTitle(l.wallColor),
             Wrap(
               children: [
