@@ -687,3 +687,33 @@ Installer sur le téléphone après accord, puis suivre `docs/ESSAIS-APPAREILS.m
 
 ### Prochaine étape
 Installer sur le téléphone après accord, puis `docs/ESSAIS-APPAREILS.md`.
+
+## Session du 2026-12-27 (suite) — fondation et toit selon le mode de construction
+### Changements
+- **Moteur** : `foundation.dart` (six modes : sous-sol, vide sanitaire, mur antigel et dalle, dalle monolithique, piliers, pieux vissés), `foundation_takeoff.dart` (béton, coffrage, armature, isolant, drain, excavation, remblai, hiver, membrane contre la glace), `shell.dart` (`FoundationSpec`, `RoofFraming`), `carpentry.dart` (fermes), `structure.dart`, `building.dart`, `structure_takeoff.dart`, `takeoff.dart`, `materials.dart`, `site.dart`, `regulation.dart`.
+- **Interface** : `foundation_sheet.dart` (cartes dessinées, coupe à l'échelle dont on glisse le terrain, la profondeur et le gel, hiver), feuille « Toit » dans `house_sheets.dart`, maison gardée au-dessus de la feuille ouverte (`house_page.dart`).
+- **3D** : terrain à sa vraie hauteur, fondation visible sans le terrain, haut du sous-sol hors de terre, marches devant les portes; armature vue à travers le béton dans la vue Structure.
+- **Mode réel** (`real_mesh.dart`) : l'herbe s'arrête exactement au mur de fondation.
+- **Essais** : `foundation_test.dart`, `foundation_ui_test.dart`, six maisons de plus dans `houses.dart`, deux feuilles de plus dans `qa_test.dart`.
+
+### Décisions
+- Aucune profondeur de gel supposée : elle est demandée, et un avis reste tant qu'elle manque.
+- Nouveaux calculs marqués « non certifié ». Dimensions, jours de protection, foisonnement et largeur de membrane : hypothèses modifiables. Sources sur le gel, l'hiver et la glace lues par extraits seulement; aucune règle activée.
+- Les champs ajoutés au plan sont facultatifs : un ancien plan s'ouvre sans changement et sans migration.
+- Une fondation déjà calculée à la main n'est pas comptée une seconde fois. Sous une dalle, il n'y a plus de solives de plancher; avec des fermes, plus de chevrons ni de solives de plafond.
+- Creuser un sous-sol demande une confirmation et ne modifie pas le rez-de-chaussée.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. Moteur : 374 réussis. Application, données et migrations : 143 réussis; ignorés sans puce graphique.
+- Avec puce graphique logicielle : les 20 maisons de `house_real_test.dart` et `gpu_test.dart` réussis.
+- Volumes refaits à la main pour un vide sanitaire de 10 × 8 m; le béton dessiné en 3D enferme le volume compté pour les modes à murs et à dalle.
+- Images regardées : feuilles, croquis, Structure et mode réel.
+
+### Erreurs et limites
+- Trouvé et corrigé pendant le travail : liseré gris au pied des murs en mode réel, fentes noires aux coins du sous-sol, marches manquantes au-dessus d'un sous-sol, cadrage qui coupait la fondation.
+- Non comptés : semelles intérieures, colonnes, ancrages, noues, dégel du sol, combustible. Terrain supposé plat.
+- Dans une pièce sans fenêtre, un mur peut paraître noir au premier jet de lumière.
+- **Non testé** sur téléphone. Aucun professionnel n'a relu ces calculs.
+
+### Prochaine étape
+Installer sur le Z Fold, puis `docs/ESSAIS-APPAREILS.md`.

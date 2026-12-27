@@ -4,7 +4,7 @@ Fichier produit par `dart run tool/hypotheses.dart` dans `packages/allure_engine
 
 **Portée.** Chaque valeur de départ, supposition et limite est affichée à l'utilisateur et modifiable. Cette liste a été relue contre SPEC.md et le code. **Aucun professionnel ne l'a validée.** Les calculs « non certifiés » touchent la structure, les fondations ou les réseaux : ils comptent ce qu'un plan approuvé décrit, sans rien dimensionner.
 
-40 calculateurs, dont 16 non certifiés.
+44 calculateurs, dont 20 non certifiés.
 
 ## Planchers
 
@@ -315,6 +315,41 @@ Fichier produit par `dart run tool/hypotheses.dart` dans `packages/allure_engine
 - Dimensions du béton à lire sur un plan approuvé. Armature, ancrages, semelles intérieures, colonnes et excavation non comptés.
 - La dalle est comprise ici : ne l’ajoutez pas aussi avec « Dalle de béton ».
 
+### Fondation dessinée (`foundation_build`, version 1)
+
+**Non certifié.**
+
+| Valeur | Départ | Origine attendue |
+|---|---|---|
+| Pertes | 5 % | Hypothèse modifiable |
+| Armature : longueur commerciale | 20 pi | Fiche du fabricant |
+| Armature : recouvrements et pertes | 15 % | Hypothèse modifiable |
+| Isolant rigide : surface d’un panneau (facultatif) | aucune | Fiche du fabricant |
+
+- Calculé seulement à partir d’un plan; ses avis s’affichent avec le résultat.
+
+### Excavation et remblai (`foundation_earth`, version 1)
+
+**Non certifié.**
+
+| Valeur | Départ | Origine attendue |
+|---|---|---|
+| Foisonnement de la terre | 25 % | Hypothèse modifiable |
+
+- Calculé seulement à partir d’un plan; ses avis s’affichent avec le résultat.
+
+### Béton par temps froid (`foundation_winter`, version 1)
+
+**Non certifié.**
+
+| Valeur | Départ | Origine attendue |
+|---|---|---|
+| Recouvrement des toiles | 10 % | Hypothèse modifiable |
+| Hauteur de l’abri | 8 pi | Hypothèse modifiable |
+| Surface d’une couverture ou d’une toile (facultatif) | aucune | Fiche du fabricant |
+
+- Calculé seulement à partir d’un plan; ses avis s’affichent avec le résultat.
+
 ## Extérieur
 
 ### Toiture (`roofing`, version 1)
@@ -418,6 +453,19 @@ Fichier produit par `dart run tool/hypotheses.dart` dans `packages/allure_engine
 - Achat selon un plan de coupe réel (trait de scie compris); le surplus s’ajoute au nombre de longueurs.
 - Sections, portées, assemblages, fondations et garde-corps à lire sur un plan approuvé; non calculés.
 - Une pièce plus longue que la longueur commerciale est comptée en morceaux, à joindre sur un appui.
+
+### Toit : glace et hiver (`roof_cold`, version 1)
+
+**Non certifié.**
+
+| Valeur | Départ | Origine attendue |
+|---|---|---|
+| Membrane : au-delà de la face intérieure du mur | 300 mm | Hypothèse modifiable |
+| Membrane : largeur minimale le long de la pente | 900 mm | Hypothèse modifiable |
+| Pertes | 10 % | Hypothèse modifiable |
+| Membrane : surface utile par rouleau (facultatif) | aucune | Fiche du fabricant |
+
+- Calculé seulement à partir d’un plan; ses avis s’affichent avec le résultat.
 
 ## Inventaires techniques
 

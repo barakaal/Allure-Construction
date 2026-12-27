@@ -47,10 +47,44 @@ const List<SiteStep> siteSteps = [
     Bi('Contrôler les mesures au ruban', 'Check measurements with a tape'),
   ),
   SiteStep(
+    'excavation',
+    SiteStage.foundation,
+    Bi(
+      'Localiser les services enfouis, puis excaver',
+      'Locate buried services, then excavate',
+    ),
+    {'foundation_earth'},
+  ),
+  SiteStep(
+    'winter_concrete',
+    SiteStage.foundation,
+    Bi(
+      'Hiver : garder le sol hors gel et préparer la protection avant la coulée',
+      'Winter: keep the ground from freezing and get protection ready before the pour',
+    ),
+    {'foundation_winter'},
+  ),
+  SiteStep(
     'foundation',
     SiteStage.foundation,
     Bi('Fondation et béton', 'Foundation and concrete'),
-    {'foundation', 'concrete_linear', 'concrete_slab', 'rebar', 'aggregate'},
+    {
+      'foundation',
+      'foundation_build',
+      'concrete_linear',
+      'concrete_slab',
+      'rebar',
+      'aggregate',
+    },
+  ),
+  SiteStep(
+    'backfill',
+    SiteStage.foundation,
+    Bi(
+      'Vérifier drain et imperméabilisation, puis remblayer',
+      'Check drain and waterproofing, then backfill',
+    ),
+    {'foundation_earth'},
   ),
   SiteStep(
     'floors',
@@ -78,7 +112,7 @@ const List<SiteStep> siteSteps = [
     'roofing',
     SiteStage.shell,
     Bi('Couverture du toit et gouttières', 'Roofing and gutters'),
-    {'roofing', 'roof_edges', 'eaves', 'downspouts'},
+    {'roofing', 'roof_edges', 'roof_cold', 'eaves', 'downspouts'},
   ),
   SiteStep(
     'openings',

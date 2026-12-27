@@ -17,6 +17,8 @@ export 'src/estimate.dart';
 export 'src/framing.dart';
 export 'src/framing_estimate.dart'
     show framingCommonParams, framingSections, studThickness;
+export 'src/foundation.dart';
+export 'src/foundation_takeoff.dart' show groundCalculators;
 export 'src/freehand.dart';
 export 'src/geometry.dart';
 export 'src/furnish.dart';

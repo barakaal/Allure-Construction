@@ -169,6 +169,19 @@ void main() {
       await go('nouveau_calcul', '$base/estimate/new?calc=paint&plan=$plan');
       await go('niveaux', '$base/levels');
       await go('maison', '$base/house');
+      for (final (icon, name) in const [
+        (Icons.foundation, 'fondation'),
+        (Icons.roofing, 'toit'),
+      ]) {
+        where = name;
+        await h.tap(find.byIcon(icon).last);
+        if (name == 'fondation') {
+          await h.tap(find.byType(InkWell).hitTestable().at(1));
+        }
+        await check(name);
+        await t.tapAt(const Offset(100, 90));
+        await h.settle();
+      }
       await go('plan', '$base/plan/$plan');
       await go('scan', '$base/plan/$plan/scan');
       FlutterError.onError = report;

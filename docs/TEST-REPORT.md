@@ -97,3 +97,16 @@ Quatorze maisons (`test/app/houses.dart`) : trois étages, étage en retrait, po
 | Coin de pignon ouvert sous le débord | retour de corniche |
 
 Vrai téléphone : **Non testé**.
+
+## Fondation et toit
+Six maisons de plus (cinq modes de fondation et un sous-sol en L). Mode croquis : contrôle par rayons, 20 maisons réussies. Mode réel, puce graphique logicielle : 20 réussies. Images de trois fondations regardées en mode réel; six modes et trois formes de fermes regardés en croquis ou en vue Structure.
+
+| Anomalie | Correction |
+|---|---|
+| Bande sans herbe d'environ 30 cm autour de la maison, mode réel | terrain découpé sur le contour des murs |
+| Traits noirs aux coins du sous-sol, mode réel | murs du sous-sol dessinés sans faces cachées |
+| Herbe visible derrière les fenêtres du sous-sol | fond sombre |
+| Marches cachées ou peintes derrière le mur du sous-sol | dessinées seulement avec le terrain |
+| Fondation cachée par la feuille de réglage | maison recadrée au-dessus |
+
+Vrai téléphone : **Non testé**.

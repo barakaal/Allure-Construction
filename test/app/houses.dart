@@ -93,7 +93,75 @@ Plan _beside(Plan p, String name, num depth, {num? h}) {
 Building _build(List<(String, Plan)> plans) =>
     Building([for (final (n, p) in plans) (n, n, p)]);
 
+Plan _on(
+  Plan p,
+  FoundationType t, [
+  FoundationSpec Function(FoundationSpec)? f,
+]) {
+  final s = FoundationSpec.standard(t);
+  return p.updateShell(
+    p.shell.copyWith(foundation: () => f == null ? s : f(s)),
+  );
+}
+
+Plan _door(Plan p) => p.addOpening(
+  wallId: p.walls.values
+      .firstWhere(
+        (w) => p.roomsOf(w.id).length == 1 && p.openingsOf(w.id).isEmpty,
+        orElse: () => p.walls.values.first,
+      )
+      .id,
+  kind: OpeningKind.door,
+  offset: Quantity(_m(.4), Dimension.linear),
+  width: Quantity(_m(.9), Dimension.linear),
+  height: Quantity(_m(2), Dimension.linear),
+  sill: Quantity(_m(0), Dimension.linear),
+);
+
 final Map<String, Building Function()> houses = {
+  for (final t in FoundationType.values)
+    if (t != FoundationType.full)
+      'fond_${t.name}': () => _build([
+        (
+          'Rez',
+          _on(
+            _shell(
+              _door(_windows(_rect(Plan.empty, 'Salon', 0, 0, 8, 6))),
+              cladding: 'wood',
+            ),
+            t,
+            (s) => s.copyWith(
+              foam: () => t.onGround ? rat('508/10000') : null,
+              wing: () => t == FoundationType.slab ? rat('6/10') : null,
+            ),
+          ),
+        ),
+      ]),
+  'fond_sous_sol': () {
+    const l = [(0, 0), (9, 0), (9, 5), (5, 5), (5, 9), (0, 9)];
+    var low = _poly('Sous-sol', l);
+    for (final w in low.walls.values.take(3)) {
+      low = low.addOpening(
+        wallId: w.id,
+        kind: OpeningKind.window,
+        offset: Quantity(_m(1.5), Dimension.linear),
+        width: Quantity(_m(1), Dimension.linear),
+        height: Quantity(_m(.5), Dimension.linear),
+        sill: Quantity(_m(1.75), Dimension.linear),
+      );
+    }
+    return _build([
+      ('Rez', _shell(_door(_windows(_poly('Rez', l))))),
+      (
+        'Sous-sol',
+        _on(
+          _shell(low, role: LevelRole.basement, cladding: 'concrete'),
+          FoundationType.full,
+          (s) => s.copyWith(exposed: _m(.9)),
+        ),
+      ),
+    ]);
+  },
   'trois': () {
     final p = _windows(
       _beside(_rect(Plan.empty, 'Salon', 0, 0, 5, 6), 'Chambre', 4),

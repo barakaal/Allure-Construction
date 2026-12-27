@@ -21,6 +21,12 @@ List<(Face3, double)> painted(HouseScene h, Camera3 c) {
     if (h.baseOf(slices[i]) <= z) own = i;
   }
   final out = <(Face3, double)>[];
+  if (h.footings case final f? when z > h.grade) {
+    final eye = c.eye - V3(0, 0, h.footingsBase);
+    out.addAll([
+      for (final x in f.ordered(eye, (_) => true)) (x, h.footingsBase),
+    ]);
+  }
   for (final i in [
     for (var i = 0; i < own; i++) i,
     for (var i = slices.length - 1; i > own; i--) i,
@@ -115,7 +121,7 @@ bool convex(Face3 f) {
 }
 
 Set<String> _bent(HouseScene h, String view) => {
-  for (final s in h.scenes.values)
+  for (final s in [...h.scenes.values, ?h.footings])
     for (final f in s.faces)
       if (!convex(f)) '$view : face non convexe ${f.kind.name}/${f.ref}',
 };
@@ -132,7 +138,7 @@ void main() {
         'ouverte': const HouseView(roofs: false),
         'ecartee': const HouseView(apart: true),
         for (final l in b.levels) 'jusqu_a_${l.id}': HouseView(top: l.id),
-        if (b.levels.any((l) => l.basement))
+        if (b.foundation != null || b.levels.any((l) => l.basement))
           'sans_terrain': const HouseView(ground: false),
       };
       final recorder = ui.PictureRecorder(), canvas = Canvas(recorder);

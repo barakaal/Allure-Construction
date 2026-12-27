@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import 'calculator.dart';
 import 'estimate.dart';
+import 'foundation_takeoff.dart';
 import 'items.dart';
 import 'networks.dart';
 import 'plan.dart';
@@ -73,6 +74,7 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
         .add(r.id);
   }
   final shell = within?.house.levels[within.at].plan.shell;
+  final ground = groundListsFor(plan, within);
   final detailed =
       within != null && (within.levels.length > 1 || shell!.roof != null);
   final framed = woodFloors(plan, plan.rooms.values).isNotEmpty;
@@ -97,6 +99,7 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
     for (final c in planCalculators)
       if (c.id != 'floor_covering' &&
           c.id != 'tile' &&
+          (!groundCalculators.containsKey(c.id) || ground.contains(c.id)) &&
           (c.id != 'floor_framing' || framed) &&
           (c.id != 'stair_framing' || plan.items.values.any(isFramedStairs)) &&
           (c.id != 'roof_framing' || shell?.roof != null))
@@ -106,6 +109,7 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
           rooms: all,
           preset:
               _always.contains(c.id) ||
+              ground.contains(c.id) ||
               c.id == 'floor_framing' ||
               c.id == 'stair_framing' ||
               c.id == 'roof_framing',
@@ -126,7 +130,8 @@ List<MaterialSpec> materialSpecs(Plan plan, {Storeys? within}) {
           MaterialSpec('eaves', 'eaves', rooms: all, preset: true),
       ],
       // Le niveau le plus bas porte la fondation.
-      if (within.at == 0 || shell.role == LevelRole.basement)
+      if ((within.at == 0 && shell.foundation == null) ||
+          (within.at > 0 && shell.role == LevelRole.basement))
         MaterialSpec('foundation', 'foundation', rooms: all, preset: false),
     ],
   ];

@@ -12,6 +12,16 @@
 - **Visiter la pièce** ou **Visiter la maison** : se déplacer à hauteur d'yeux et ouvrir les portes.
 - **Vérifier 2D et 3D** (menu du plan) : relit les cotes sur la 3D.
 
+## Fondation et toit
+Dans **Voir la maison en 3D** :
+- **Fondation** : choisir sous-sol, vide sanitaire, mur antigel et dalle, dalle monolithique, piliers de béton ou pieux vissés. Glisser les étiquettes de la coupe pour régler la hauteur hors sol, la profondeur et le gel. La profondeur de gel vient de la municipalité : l'application n'en suppose aucune.
+- **Coulée du béton** : temps doux, couvertures isolantes ou abri chauffé, et jours de protection.
+- **Toit** : forme, pente, débord, puis chevrons, fermes ou plafond cathédrale; membrane contre la glace et bâches d'hiver.
+- La liste de matériaux suit : béton, coffrage, armature, isolant, drain, excavation, protection d'hiver, fermes.
+- **Structure**, dans le plan, montre l'armature, l'excavation et la protection d'hiver.
+
+Rien n'est dimensionné : ces valeurs de départ sont à remplacer par celles d'un plan approuvé.
+
 ## Relever une pièce existante
 **Allure Scan** propose les murs vus par la caméra. Contrôler chaque cote au ruban avant de s'y fier : la précision dépend de l'appareil et n'a pas été validée. Rien ne change dans le plan sans confirmation.
 

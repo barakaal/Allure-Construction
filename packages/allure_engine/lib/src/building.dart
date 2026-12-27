@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:meta/meta.dart';
 import 'package:rational/rational.dart';
 
+import 'foundation.dart';
 import 'geometry.dart';
 import 'mesh.dart';
 import 'numeric.dart';
@@ -53,8 +54,30 @@ class Building {
       levels.add(Level(id, name, plan, z));
       z += plan.storeyHeight;
     }
+    // Une fondation oubliée sur un étage ne compte pas : il repose sur un
+    // autre niveau.
+    for (var i = 1; i < levels.length; i++) {
+      final l = levels[i];
+      if (l.plan.shell.foundation == null) continue;
+      levels[i] = Level(l.id, l.name, carried(l.plan), l.base);
+    }
     return Building._(levels, apart);
   }
+
+  /// [plan] tel qu'il est porté par un autre niveau, sans fondation.
+  static Plan carried(Plan plan) => plan.shell.foundation == null
+      ? plan
+      : plan.updateShell(plan.shell.copyWith(foundation: () => null));
+
+  /// Fondation du niveau le plus bas, dans le repère de ce niveau.
+  late final FoundationModel? foundation = levels.isEmpty
+      ? null
+      : foundationModel(levels.first.plan, toZero: -levels.first.base);
+
+  /// Hauteur du terrain fini; au plancher du rez-de-chaussée sans fondation.
+  double get grade => foundation == null
+      ? 0
+      : -levels.first.plan.shell.foundation!.exposed.toDouble();
 
   final List<Level> levels;
 
@@ -104,6 +127,16 @@ class Building {
 
   /// Escaliers qui n'atteignent pas exactement l'étage suivant.
   List<Bi> get warnings => [
+    ...?foundation?.notes,
+    if (foundation?.type == FoundationType.full &&
+        levels.length > 1 &&
+        !levels[1].basement &&
+        OutlineMeasure(outlines(levels[1].plan)).area() >
+            foundation!.measure.area() * rat('102/100'))
+      const Bi(
+        'Le rez-de-chaussée dépasse du sous-sol : la fondation de cette partie n’est ni dessinée ni comptée.',
+        'The ground floor extends past the basement: the foundation of that part is neither drawn nor counted.',
+      ),
     for (final l in levels)
       if (l != levels.last)
         for (final i in l.plan.items.values)

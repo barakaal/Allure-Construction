@@ -307,22 +307,44 @@ class RealMesh {
       return out;
     }
 
-    // Le terrain peut être percé au-dessus d'un sous-sol.
+    // Le terrain peut être percé, sous la maison ou au-dessus d'un sous-sol.
     final turf = [
       for (var i = 0; i < n; i++)
         if (land(i)) i * 9,
     ];
-    bool grass(double x, double y) {
-      if (turf.length <= 2) return true;
-      for (final i in turf) {
-        final px = x - tri[i], py = y - tri[i + 1];
-        final ax = tri[i + 3], ay = tri[i + 4], bx = tri[i + 6];
-        final by = tri[i + 7], k = ax * by - ay * bx;
-        if (k.abs() < 1e-9) continue;
-        final u = (px * by - py * bx) / k, v = (ax * py - ay * px) / k;
-        if (u >= 0 && v >= 0 && u + v <= 1) return true;
+
+    /// Parties herbeuses du rectangle : `null` s'il l'est au complet.
+    List<List<(double, double)>>? grass(
+      double x0,
+      double y0,
+      double x1,
+      double y1,
+    ) {
+      if (turf.length <= 2 ||
+          x1 < lo[0] - 1 ||
+          x0 > hi[0] + 1 ||
+          y1 < lo[1] - 1 ||
+          y0 > hi[1] + 1) {
+        return null;
       }
-      return false;
+      final out = <List<(double, double)>>[];
+      var total = 0.0;
+      for (final i in turf) {
+        final t = [
+          (tri[i], tri[i + 1]),
+          (tri[i] + tri[i + 3], tri[i + 1] + tri[i + 4]),
+          (tri[i] + tri[i + 6], tri[i + 1] + tri[i + 7]),
+        ];
+        var p = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        for (var e = 0; e < 3 && p.length > 2; e++) {
+          p = _leftOf(p, t[e], t[(e + 1) % 3]);
+        }
+        final size = _sizeOf(p);
+        if (size < 1e-7) continue;
+        total += size;
+        out.add(p);
+      }
+      return total > (x1 - x0) * (y1 - y0) * .9999 ? null : out;
     }
 
     void ground(int i) {
@@ -333,7 +355,17 @@ class RealMesh {
       for (var y = 0; y + 1 < ys.length; y++) {
         for (var x = 0; x + 1 < xs.length; x++) {
           final p = at(x, y), q = at(x + 1, y + 1);
-          if (!grass((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) continue;
+          final parts = grass(p[0], p[1], q[0], q[1]);
+          if (parts != null) {
+            Float64List on((double, double) v) =>
+                Float64List.fromList([v.$1, v.$2, z, 0, 0, 1, v.$1, v.$2]);
+            for (final t in parts) {
+              for (var k = 1; k + 1 < t.length; k++) {
+                emit(on(t[0]), on(t[k]), on(t[k + 1]), s.mats[i], 99);
+              }
+            }
+            continue;
+          }
           emit(p, at(x + 1, y), q, s.mats[i], 99);
           emit(p, q, at(x, y + 1), s.mats[i], 99);
         }
@@ -656,4 +688,34 @@ class _Floats {
 
   Float32List get done =>
       Float32List.fromList(Float32List.sublistView(data, 0, length));
+}
+
+/// Partie de [p] à gauche de la droite allant de [a] à [b].
+List<(double, double)> _leftOf(
+  List<(double, double)> p,
+  (double, double) a,
+  (double, double) b,
+) {
+  double side((double, double) q) =>
+      (b.$1 - a.$1) * (q.$2 - a.$2) - (b.$2 - a.$2) * (q.$1 - a.$1);
+  final out = <(double, double)>[];
+  for (var i = 0; i < p.length; i++) {
+    final u = p[i], v = p[(i + 1) % p.length], su = side(u), sv = side(v);
+    if (su >= 0) out.add(u);
+    if ((su > 0 && sv < 0) || (su < 0 && sv > 0)) {
+      final t = su / (su - sv);
+      out.add((u.$1 + (v.$1 - u.$1) * t, u.$2 + (v.$2 - u.$2) * t));
+    }
+  }
+  return out;
+}
+
+double _sizeOf(List<(double, double)> p) {
+  var s = 0.0;
+  for (var i = 0; i < p.length; i++) {
+    final (ax, ay) = p[i];
+    final (bx, by) = p[(i + 1) % p.length];
+    s += ax * by - bx * ay;
+  }
+  return s / 2;
 }

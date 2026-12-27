@@ -375,6 +375,8 @@ EstimateResult runOnPlan(
     return r.copyWith(warnings: [...drafts, ...r.warnings]);
   }
 
+  // Un étage est porté par celui du dessous.
+  if (within != null && within.at > 0) plan = Building.carried(plan);
   final p = Params.validate(planParams(c), values);
   final walls = {
     for (final r in rooms)
@@ -401,6 +403,11 @@ EstimateResult runOnPlan(
   } else if (_trade(c) case final t?) {
     out = networkTakeoff(t, plan, rooms, p, within: within);
   } else {
+    // Murs de fondation : coulés, comptés avec le béton.
+    if (plan.shell.concreteWalls) {
+      walls.removeWhere((id, _) => plan.roomsOf(id).length < 2);
+      if (walls.isEmpty) throw _nothing;
+    }
     final framed = <WallFraming>[];
     var bearing = p.flag('loadBearing');
     Quantity? tallest;

@@ -510,6 +510,21 @@ const memberColors = <MemberKind, Color>{
   MemberKind.exhaust: Color(0xFFB9C0C6),
   MemberKind.refrigerant: Color(0xFF3FA79A),
   MemberKind.hydronic: Color(0xFFB03A6B),
+  MemberKind.trussChord: Color(0xFFE3B86E),
+  MemberKind.trussTie: Color(0xFFCB9550),
+  MemberKind.trussWeb: Color(0xFF4FA3A0),
+  // Le béton laisse voir son armature.
+  MemberKind.excavation: Color(0x66A98B68),
+  MemberKind.footing: Color(0xB08E959B),
+  MemberKind.foundationWall: Color(0xA0B4B9BD),
+  MemberKind.pier: Color(0xB0B4B9BD),
+  MemberKind.screwPile: Color(0xFF6E767D),
+  MemberKind.concreteSlab: Color(0xA0C9CDD0),
+  MemberKind.rebar: Color(0xFFB2431F),
+  MemberKind.gravel: Color(0xFF8D8A84),
+  MemberKind.rigidFoam: Color(0xFFE59AAE),
+  MemberKind.drainTile: Color(0xFF2B2E33),
+  MemberKind.blanket: Color(0x703F86C9),
 };
 
 class Scene3Painter extends CustomPainter {

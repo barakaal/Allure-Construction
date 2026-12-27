@@ -264,6 +264,21 @@ final ruleBook = RuleBook([
     ],
   ),
   const RegulatoryRule(
+    id: 'qc.debords',
+    title: Bi(
+      'Protection des débords de toit contre la glace',
+      'Eave protection against ice',
+    ),
+    jurisdiction: _quebec,
+    nature: RuleNature.obligation,
+    reference: 'B-1.1, r. 2, CNB 9.26.5.1',
+    scope: Bi(
+      'Lu par extrait d’un document de l’APCHQ : 900 mm le long de la pente et 300 mm passé la face intérieure du mur, avec des exceptions. Départs modifiables de la membrane de toit.',
+      'Read from an excerpt of an APCHQ document: 900 mm up the slope and 300 mm past the inner wall face, with exceptions. Editable starting values for the roof membrane.',
+    ),
+    links: [_quebecCode],
+  ),
+  const RegulatoryRule(
     id: 'municipal',
     title: Bi(
       'Règlements et permis municipaux',
@@ -272,8 +287,8 @@ final ruleBook = RuleBook([
     jurisdiction: Bi('Municipalité du chantier', 'Site municipality'),
     nature: RuleNature.obligation,
     scope: Bi(
-      'Chaque municipalité a les siens : trouvez la vôtre, puis demandez ses règlements avant les travaux.',
-      'Each municipality has its own: find yours, then ask for its by-laws before work begins.',
+      'Chaque municipalité a les siens : trouvez la vôtre, puis demandez ses règlements et sa profondeur de gel avant les travaux.',
+      'Each municipality has its own: find yours, then ask for its by-laws and frost depth before work begins.',
     ),
     links: [
       RuleLink(

@@ -57,6 +57,11 @@ List<List<Pt>> outlines(Plan plan) {
   return out;
 }
 
+/// Contour de [outlines] décalé de [d] vers l'extérieur du bâtiment; négatif :
+/// vers l'intérieur. Les coins restent à angle vif.
+List<Pt> grown(List<Pt> loop, Rational d) =>
+    _offset(loop, List.filled(loop.length, d));
+
 /// Décale chaque côté vers sa droite.
 List<Pt> _offset(List<Pt> p, List<Rational> by) {
   final n = p.length, out = <Pt>[];

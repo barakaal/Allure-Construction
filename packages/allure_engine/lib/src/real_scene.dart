@@ -37,6 +37,9 @@ class RealScene {
   /// [closed] : plafonds posés, lumière par les fenêtres. Sinon la scène est
   /// ouverte au ciel; chaque vue peut escamoter des murs ([Tracer]).
   ///
+  /// [pits] : contours convexes antihoraires sans herbe, sous une maison
+  /// montée au-dessus du terrain.
+  ///
   /// [open] : portes et fenêtres ouvertes, par [leafRef]. En scène close,
   /// chaque vantail garde un nom ([leafName]) : la puce graphique le déplace
   /// sans rien reconstruire.
@@ -49,6 +52,7 @@ class RealScene {
     Mood mood = Mood.day,
     bool? lights,
     double? grade,
+    List<List<(double, double)>> pits = const [],
     Map<String, double> open = const {},
   }) {
     final s = RealScene._(closed).._open = open;
@@ -57,6 +61,7 @@ class RealScene {
     final low = grade ?? pile.first.$2;
     // Un sous-sol passe sous le terrain : l'herbe s'ouvre à ses escaliers.
     s._ground(low, [
+      ...pits,
       for (final (p, z) in pile)
         if (z < low)
           for (final i in p.items.values)

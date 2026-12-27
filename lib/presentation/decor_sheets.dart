@@ -10,6 +10,9 @@ import 'plan_painter.dart';
 import 'scene3d.dart';
 import 'widgets.dart';
 
+/// Part de l'écran qu'une feuille basse peut occuper.
+const lowSheetShare = .52;
+
 /// Feuille basse sans voile : le plan reste visible pendant l'essai.
 Future<T?> lowSheet<T>(BuildContext context, WidgetBuilder builder) =>
     showModalBottomSheet<T>(
@@ -20,7 +23,7 @@ Future<T?> lowSheet<T>(BuildContext context, WidgetBuilder builder) =>
       elevation: 12,
       constraints: BoxConstraints(
         maxWidth: 640,
-        maxHeight: MediaQuery.sizeOf(context).height * .52,
+        maxHeight: MediaQuery.sizeOf(context).height * lowSheetShare,
       ),
       builder: (c) => SafeArea(child: builder(c)),
     );

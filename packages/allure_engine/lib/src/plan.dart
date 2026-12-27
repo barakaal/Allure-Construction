@@ -953,6 +953,16 @@ class Plan {
         'The dimension cannot be negative.',
       );
     }
+    if (shell.foundation?.fault case final f?) {
+      throw EngineException(
+        'invalid_dimension',
+        const Bi(
+          'Cette dimension de fondation est impossible.',
+          'This foundation dimension is not possible.',
+        ),
+        field: f,
+      );
+    }
     return _edit((d) => d.shell = shell);
   }
 
