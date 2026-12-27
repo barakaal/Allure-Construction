@@ -29,6 +29,7 @@ import com.google.ar.core.Anchor
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Camera
 import com.google.ar.core.Config
+import com.google.ar.core.DepthPoint
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
 import com.google.ar.core.Pose
@@ -38,10 +39,12 @@ import com.google.ar.core.TrackingState
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
 
 /**
- * Mesure guidée ARCore : coins successifs au plancher, hauteur et retour au
- * premier coin. L'image reste sur l'appareil; seules des coordonnées sortent.
+ * Mesure guidée ARCore : coins successifs au plancher, hauteur, retour au
+ * premier coin, portes et fenêtres; ou simple distance entre deux points.
+ * L'image reste sur l'appareil; seules des coordonnées sortent.
  *
  * Le plancher vu est prolongé jusqu'aux murs : un coin se vise sans attendre
  * que la caméra y ait détecté le sol. Chaque mesure est la médiane d'une visée
@@ -56,8 +59,13 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     private lateinit var ceiling: Button
     private lateinit var loop: Button
     private lateinit var done: Button
+    private lateinit var door: Button
+    private lateinit var pane: Button
     private lateinit var labels: Map<String, String>
     private var imperial = true
+
+    /** Distance entre deux points visés sur n'importe quelle surface vue. */
+    private var twoPoints = false
     private var installRequested = false
     private var finished = false
 
@@ -68,7 +76,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     private val actions = ConcurrentLinkedQueue<() -> Unit>()
 
     /** Ce que prend le grand bouton, selon ce qui est visé. */
-    private enum class Shot { CORNER, LOOP, HEIGHT }
+    private enum class Shot { CORNER, LOOP, HEIGHT, HOLE }
 
     /** Aimant vers la rencontre des murs vus; l'utilisateur peut le couper. */
     @Volatile
@@ -79,6 +87,11 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     private var returnAnchor: Anchor? = null
     private var height: Double? = null
     private var interrupted = false
+
+    /** Ouvertures relevées; [drawing] : genre de celle en cours, fenêtre ou non. */
+    private val holes = mutableListOf<Hole>()
+    private var drawing: Boolean? = null
+    private var holeFrom: SideHit? = null
 
     private val aimed = Steady()
     private val raised = Steady()
@@ -99,6 +112,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         @Suppress("DEPRECATION", "UNCHECKED_CAST")
         labels = intent.getSerializableExtra(LABELS) as? Map<String, String> ?: emptyMap()
         imperial = intent.getBooleanExtra(IMPERIAL, true)
+        twoPoints = intent.getBooleanExtra(TWO_POINTS, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
     }
@@ -133,6 +147,8 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             actions += { want(if (primary == Shot.LOOP) Shot.CORNER else Shot.LOOP) }
         }
         done = button("done") { actions += ::finishWithResult }
+        door = button("door") { actions += { startHole(false) } }
+        pane = button("window") { actions += { startHole(true) } }
         add.textSize = 18f
         add.minHeight = pad * 5
         val snap = CheckBox(this).apply {
@@ -161,8 +177,13 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             setBackgroundColor(PANEL)
             setPadding(pad, pad / 2, pad, pad / 2)
             addView(add, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(row(undo, ceiling, loop))
-            addView(snap)
+            if (twoPoints) {
+                addView(row(undo))
+            } else {
+                addView(row(undo, ceiling, loop))
+                addView(row(door, pane))
+                addView(snap)
+            }
             addView(row(close, done))
         }
         val root = FrameLayout(this).apply {
@@ -292,7 +313,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             show(UiState(label(why), corners = anchors.size))
             return
         }
-        val aim = look(camera)
+        val aim = if (twoPoints) lookAnywhere(frame, camera) else look(camera)
         while (true) (actions.poll() ?: break)()
         take(aim)
         render(frame, camera, aim)
@@ -334,6 +355,8 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         /** Coin dont la verticale est visée, et hauteur au-dessus de lui. */
         val over: Int,
         val rise: Double?,
+        /** Point visé sur un mur relevé, pendant le relevé d'une ouverture. */
+        val hit: SideHit? = null,
     ) {
         val corner = point?.let { wallCorner(walls, it) }
         val target = corner ?: point
@@ -342,7 +365,34 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         fun tolerance(p: Vec) = 0.01 + 0.01 * eye.distance(p)
     }
 
+    /** Deux points : première surface vue sous le réticule, plan ou relief. */
+    private fun lookAnywhere(frame: Frame, camera: Camera): Aim {
+        val hit = frame.hitTest(width / 2f, heightPx / 2f).firstOrNull {
+            when (val on = it.trackable) {
+                is Plane -> on.isPoseInPolygon(it.hitPose)
+                is DepthPoint -> true
+                else -> false
+            }
+        }
+        val aim = Aim(camera.pose.vec(), hit != null, hit?.hitPose?.vec(), emptyList(), -1, null)
+        aimed.add(aim.point)
+        primary = if (aim.point != null && anchors.size < 2) Shot.CORNER else null
+        return aim
+    }
+
+    /** Ouverture : le réticule se lit sur les murs déjà relevés. */
+    private fun lookAtSides(camera: Camera): Aim {
+        val corners = anchors.map { it.position() }
+        val hit = ray(camera)?.let { sideHit(corners, it) }
+        val point = hit?.let { onSide(corners, it) }
+        val aim = Aim(camera.pose.vec(), true, point, emptyList(), -1, null, hit)
+        aimed.add(point)
+        primary = if (hit != null) Shot.HOLE else null
+        return aim
+    }
+
     private fun look(camera: Camera): Aim {
+        if (drawing != null) return lookAtSides(camera)
         val eye = camera.pose.vec()
         val ray = ray(camera)
         val planes = session?.getAllTrackables(Plane::class.java).orEmpty().filter {
@@ -413,9 +463,22 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         } else {
             if (aim.point == null) {
                 wanted = null
-                return say(if (aim.floorSeen) "aimFloor" else "scanFloor")
+                return say(
+                    when {
+                        twoPoints -> "aimPoint"
+                        shot == Shot.HOLE -> "aimWall"
+                        aim.floorSeen -> "aimFloor"
+                        else -> "scanFloor"
+                    },
+                )
             }
-            aimed.value(aim.tolerance(aim.point))?.let { corner(shot, wallCorner(aim.walls, it) ?: it) }
+            aimed.value(aim.tolerance(aim.point))?.let {
+                if (shot == Shot.HOLE) {
+                    hole(aim, it)
+                } else {
+                    corner(shot, wallCorner(aim.walls, it) ?: it)
+                }
+            }
         }
         if (taken == null) {
             if (SystemClock.uptimeMillis() - wantedAt > 3000) {
@@ -430,7 +493,39 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         }
     }
 
+    /** Seulement une fois le contour refermé : ses côtés ne bougent plus. */
+    private fun startHole(window: Boolean) {
+        if (returnAnchor == null) return say("closeFirst")
+        wanted = null
+        holeFrom = null
+        aimed.clear()
+        drawing = if (drawing == window) null else window
+    }
+
+    /** Coin bas de l'ouverture, puis coin haut opposé. */
+    private fun hole(aim: Aim, p: Vec): Boolean {
+        val window = drawing ?: return false
+        // Point stabilisé, relu sur les murs depuis l'œil.
+        val hit = sideHit(anchors.map { it.position() }, Ray(aim.eye, (p - aim.eye).unit())) ?: return false
+        aimed.clear()
+        val from = holeFrom
+        if (from == null) {
+            holeFrom = hit
+            return true
+        }
+        val made = Hole(window, from, hit)
+        if (!made.valid) {
+            say("badOpening")
+            return false
+        }
+        holes += made
+        holeFrom = null
+        drawing = null
+        return true
+    }
+
     private fun corner(shot: Shot, p: Vec): Boolean {
+        if (twoPoints && anchors.size >= 2) return false
         if (returnAnchor != null) return false
         if (shot == Shot.CORNER && anchors.any { it.position().distance(p) < 0.08 }) {
             say("tooClose")
@@ -445,6 +540,15 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
 
     private fun undoLast() {
         wanted = null
+        if (holeFrom != null) {
+            holeFrom = null
+            return
+        }
+        if (drawing != null) {
+            drawing = null
+            return
+        }
+        if (holes.removeLastOrNull() != null) return
         val back = returnAnchor
         if (back != null) {
             back.detach()
@@ -459,7 +563,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     }
 
     private fun finishWithResult() {
-        if (anchors.size < 3) return
+        if (anchors.size < if (twoPoints) 2 else 3) return
         // Repère du plan : x vers la droite, y opposé à l'axe z du monde AR.
         fun plan(a: Anchor) = a.position().let { listOf(it.x, -it.z) }
         val data = Intent()
@@ -467,6 +571,18 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             .putExtra(QUALITY, if (interrupted) "limited" else "normal")
         returnAnchor?.let { data.putExtra(RETURN_POINT, plan(it).toDoubleArray()) }
         height?.let { data.putExtra(HEIGHT, it) }
+        if (twoPoints) {
+            data.putExtra(DISTANCE, anchors[0].position().distance(anchors[1].position()))
+        }
+        val corners = anchors.map { it.position() }
+        data.putExtra(
+            OPENINGS,
+            holes.flatMap { h ->
+                val a = onSide(corners, h.from)
+                val b = onSide(corners, h.to)
+                listOf(if (h.window) 1.0 else 0.0, a.x, -a.z, b.x, -b.z, h.low, h.high - h.low)
+            }.toDoubleArray(),
+        )
         runOnUiThread {
             if (finished) return@runOnUiThread
             finished = true
@@ -485,7 +601,11 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         }
         val points = anchors.map { it.position() }
         val back = returnAnchor?.position()
-        val live = if (back == null && aim.rise == null) aim.target else null
+        val live = when {
+            drawing != null || aim.rise != null || back != null -> null
+            twoPoints && points.size >= 2 -> null
+            else -> aim.target
+        }
         val path = points + listOfNotNull(back ?: live)
         val segments = path.zipWithNext { a, b ->
             Segment(project(a), project(b), formatLength(a.distance(b), imperial))
@@ -495,6 +615,20 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             val top = Vec(base.x, base.y + aim.rise, base.z)
             segments += Segment(project(base), project(top), formatLength(aim.rise, imperial))
         }
+        fun outline(h: Hole) {
+            val a = h.from.copy(up = h.low)
+            val b = h.to.copy(up = h.low)
+            val ring = listOf(a, b, b.copy(up = h.high), a.copy(up = h.high))
+                .map { project(onSide(points, it)) }
+            val width = formatLength(abs(h.to.along - h.from.along), imperial)
+            val tall = formatLength(h.high - h.low, imperial)
+            for (i in ring.indices) {
+                segments += Segment(ring[i], ring[(i + 1) % 4], if (i == 0) width else if (i == 1) tall else "")
+            }
+        }
+        holes.forEach(::outline)
+        val first = holeFrom
+        if (first != null && aim.hit?.side == first.side) outline(Hole(drawing == true, first, aim.hit))
         val angles = path.indices.map { i ->
             if (i == 0 || i == path.lastIndex) null else cornerAngle(path[i - 1], path[i], path[i + 1])
         }
@@ -502,6 +636,10 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         val hint = when {
             now < noticeUntil -> notice
             wanted != null -> label("holdStill")
+            drawing != null -> label(if (aim.hit == null) "aimWall" else if (first == null) "openingLow" else "openingHigh")
+            twoPoints && points.size >= 2 -> label("done")
+            twoPoints && aim.point == null -> label("aimPoint")
+            twoPoints -> label(if (points.isEmpty()) "firstPoint" else "secondPoint")
             !aim.floorSeen -> label("scanFloor")
             aim.rise != null -> label("ceilingReady")
             live != null && aim.eye.distance(live) > FAR -> label("tooFar")
@@ -509,6 +647,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             points.size < 3 -> label("aimNext")
             back == null -> label("closure")
             height == null -> label("aimCeiling")
+            holes.isEmpty() -> label("addOpenings")
             else -> label("done")
         }
         val measured = height?.let { "\n" + label("height") + formatLength(it, imperial) } ?: ""
@@ -520,7 +659,7 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
         // Loupe : le coin visé, agrandi, à côté du réticule.
         val density = resources.displayMetrics.density
         val side = LOUPE * density
-        val loupe = if (live == null && aim.rise == null) {
+        val loupe = if (live == null && aim.rise == null && aim.hit == null) {
             null
         } else {
             PointF(width - side / 2 - 12 * density, heightPx / 2f - 40 * density - side / 2)
@@ -534,6 +673,8 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             UiState(
                 hint + measured,
                 corners = points.size,
+                enough = points.size >= if (twoPoints) 2 else 3,
+                drawing = drawing,
                 closed = back != null,
                 shot = primary,
                 tracking = true,
@@ -554,6 +695,9 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     private class UiState(
         val message: String,
         val corners: Int = 0,
+        val enough: Boolean = false,
+        /** Ouverture en cours : fenêtre, porte ou aucune. */
+        val drawing: Boolean? = null,
         val closed: Boolean = false,
         val shot: Shot? = null,
         val tracking: Boolean = false,
@@ -575,15 +719,18 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
             when (state.shot) {
                 Shot.HEIGHT -> "takeHeight"
                 Shot.LOOP -> "closeLoop"
-                else -> "addCorner"
+                Shot.HOLE -> "takePoint"
+                else -> if (twoPoints) "takePoint" else "addCorner"
             },
         )
         loop.name(if (state.shot == Shot.LOOP) "addCorner" else "closeLoop")
         add.isEnabled = state.shot != null
         undo.isEnabled = state.corners > 0
-        ceiling.isEnabled = state.tracking && state.corners > 0
+        ceiling.isEnabled = state.tracking && state.corners > 0 && state.drawing == null
+        door.isEnabled = state.tracking && state.closed && state.drawing != true
+        pane.isEnabled = state.tracking && state.closed && state.drawing != false
         loop.isEnabled = state.tracking && !state.closed && state.corners >= 3
-        done.isEnabled = state.tracking && state.corners >= 3
+        done.isEnabled = state.tracking && state.enough && state.drawing == null
         guides.state = state
         guides.invalidate()
     }
@@ -652,6 +799,11 @@ class ArMeasureActivity : Activity(), GLSurfaceView.Renderer {
     companion object {
         const val LABELS = "labels"
         const val IMPERIAL = "imperial"
+        const val TWO_POINTS = "twoPoints"
+        const val DISTANCE = "distance"
+
+        /** Par ouverture : fenêtre (1) ou porte (0), ax, ay, bx, by, allège, hauteur. */
+        const val OPENINGS = "openings"
         const val CORNERS = "corners"
         const val RETURN_POINT = "returnPoint"
         const val HEIGHT = "height"

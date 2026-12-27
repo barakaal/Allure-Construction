@@ -1,7 +1,9 @@
 package ca.allureconstruction.allure_construction
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArMathTest {
@@ -49,6 +51,33 @@ class ArMathTest {
         val o = wallCorner(listOf(back, slant), Vec(2.05, 0.0, -3.05))!!
         assertEquals(2.0, o.x, 1e-9)
         assertEquals(-3.0, o.z, 1e-9)
+    }
+
+    @Test
+    fun openingOnSide() {
+        // Pièce de 4 m sur 3 m, œil à 1,5 m du sol en son milieu.
+        val room = listOf(
+            Vec(0.0, 0.0, 0.0), Vec(4.0, 0.0, 0.0), Vec(4.0, 0.0, 3.0), Vec(0.0, 0.0, 3.0),
+        )
+        val eye = Vec(2.0, 1.5, 1.5)
+        fun at(p: Vec) = sideHit(room, Ray(eye, (p - eye).unit()))
+        val low = at(Vec(1.0, 0.9, 0.0))!!
+        val high = at(Vec(2.2, 2.1, 0.0))!!
+        assertEquals(0, low.side)
+        assertEquals(1.0, low.along, 1e-9)
+        assertEquals(0.9, low.up, 1e-9)
+        val window = Hole(true, low, high)
+        assertTrue(window.valid)
+        assertEquals(0.9, window.low, 1e-9)
+        assertEquals(2.1, window.high, 1e-9)
+        // Une porte part toujours du plancher.
+        assertEquals(0.0, Hole(false, low, high).low, 1e-9)
+        assertEquals(0.0, onSide(room, low).distance(Vec(1.0, 0.9, 0.0)), 1e-9)
+        // Côté de fermeture, entre le dernier coin et le premier.
+        assertEquals(3, at(Vec(0.0, 1.0, 1.0))!!.side)
+        assertFalse("deux murs", Hole(true, low, at(Vec(4.0, 1.0, 1.0))!!).valid)
+        assertFalse("trop étroite", Hole(true, low, low.copy(up = 2.0)).valid)
+        assertNull("plancher devant le mur", at(Vec(2.0, 0.0, 1.0)))
     }
 
     @Test

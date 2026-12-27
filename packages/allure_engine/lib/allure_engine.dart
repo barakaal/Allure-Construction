@@ -47,3 +47,4 @@ export 'src/survey.dart';
 export 'src/takeoff.dart';
 export 'src/text.dart';
 export 'src/tracer.dart';
+export 'src/trial.dart';

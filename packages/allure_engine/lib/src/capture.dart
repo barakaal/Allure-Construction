@@ -14,6 +14,41 @@ typedef _P = ({double x, double y});
 double _dist(_P a, _P b) =>
     math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
 
+/// Distance mesurée entre deux points visés par l'utilisateur.
+@immutable
+class PointDistance {
+  const PointDistance(this.length, this.provenance, this.device, this.quality);
+  final Quantity length;
+  final Provenance provenance;
+  final String device;
+  final TrackingQuality quality;
+
+  factory PointDistance.fromJson(Map<Object?, Object?> j) {
+    final d = j['distance'];
+    if (j['schema'] != Capture.schema ||
+        j['version'] != 1 ||
+        d is! num ||
+        !d.isFinite ||
+        d <= 0) {
+      throw const FormatException('Mesure native non prise en charge');
+    }
+    return PointDistance(
+      Capture._length(d.toDouble()),
+      _source(j['source']),
+      j['device'] as String? ?? '',
+      TrackingQuality.values.asNameMap()[j['quality']] ??
+          TrackingQuality.unknown,
+    );
+  }
+}
+
+Provenance _source(Object? v) => switch (v) {
+  'ar' => Provenance.ar,
+  'lidar' => Provenance.lidar,
+  'fixture' => Provenance.fixture,
+  _ => throw const FormatException('Provenance inconnue'),
+};
+
 /// Données brutes d'un adaptateur natif, en mètres, projetées au sol (x vers
 /// la droite, y vers le haut du plan). Deux formes : coins successifs pointés
 /// par l'utilisateur, ou murs reconstruits par la plateforme.
@@ -103,12 +138,7 @@ class Capture {
     ]..sort();
     final height = heights.isEmpty ? null : heights[heights.length ~/ 2];
     return Capture._(
-      provenance: switch (j['source']) {
-        'ar' => Provenance.ar,
-        'lidar' => Provenance.lidar,
-        'fixture' => Provenance.fixture,
-        _ => throw const FormatException('Provenance inconnue'),
-      },
+      provenance: _source(j['source']),
       device: j['device'] as String? ?? '',
       quality:
           TrackingQuality.values.asNameMap()[j['quality']] ??

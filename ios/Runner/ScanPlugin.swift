@@ -85,6 +85,9 @@ final class ScanPlugin {
     switch arguments["mode"] as? String {
     case "guidedPoints" where ARWorldTrackingConfiguration.isSupported:
       controller = ArMeasureController(labels: labels, imperial: imperial, finish: finish)
+    case "twoPoints" where ARWorldTrackingConfiguration.isSupported:
+      controller = ArMeasureController(
+        labels: labels, imperial: imperial, twoPoints: true, finish: finish)
     case "roomCapture":
       controller = Self.roomController(labels: labels, finish: finish)
     default:
@@ -129,6 +132,7 @@ func planPoint(_ p: SIMD3<Float>) -> [Double] { [Double(p.x), -Double(p.z)] }
 
 enum ScanStyle {
   static let panel = UIColor(red: 0x16 / 255, green: 0x28 / 255, blue: 0x3B / 255, alpha: 0.85)
+  static let green = UIColor(red: 0x66 / 255, green: 0xE0 / 255, blue: 0x8A / 255, alpha: 1)
   static let amber = UIColor(red: 1, green: 0xB3 / 255, blue: 0x47 / 255, alpha: 1)
 
   static func label(_ style: UIFont.TextStyle) -> UILabel {
