@@ -79,15 +79,21 @@ class DecorIdea {
   /// Plan habillé. Seules les apparences changent; le contraire serait une
   /// erreur de programmation, arrêtée ici.
   Plan applyTo(Plan plan) {
-    var p = plan;
-    for (final MapEntry(key: id, value: look) in rooms.entries) {
-      if (plan.rooms[id] == null) continue;
-      p = p.updateRoom(id, floor: look.floor, paint: look.paint);
-      for (final i in itemsIn(plan, id)) {
-        final c = look.colors[decorRole(i.type)];
-        if (c != null) p = p.updateItem(i.copyWith(color: () => c));
-      }
-    }
+    final looks = {
+      for (final e in rooms.entries)
+        if (plan.rooms.containsKey(e.key)) e.key: e.value,
+    };
+    final p = plan.restyle(
+      {
+        for (final e in looks.entries)
+          e.key: (paint: e.value.paint, floor: e.value.floor),
+      },
+      {
+        for (final e in looks.entries)
+          for (final i in plan.itemsIn(plan.rooms[e.key]!))
+            i.id: ?e.value.colors[decorRole(i.type)],
+      },
+    );
     if (measuredPart(p) != measuredPart(plan)) {
       throw StateError('Une idée de décoration a touché aux mesures');
     }
@@ -109,30 +115,6 @@ class DecorIdea {
         ? id
         : floorFinishes[id]?.pattern == FloorPattern.tiles;
   }
-}
-
-/// Objets dont le centre est dans la pièce.
-List<Item> itemsIn(Plan plan, String roomId) {
-  final poly = [
-    for (final p in plan.interior(plan.rooms[roomId]!).points)
-      (p.x.toDouble(), p.y.toDouble()),
-  ];
-  bool inside(double x, double y) {
-    var hit = false;
-    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      final (ax, ay) = poly[i];
-      final (bx, by) = poly[j];
-      if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) {
-        hit = !hit;
-      }
-    }
-    return hit;
-  }
-
-  return [
-    for (final i in plan.items.values)
-      if (inside(i.at.x.toDouble(), i.at.y.toDouble())) i,
-  ];
 }
 
 /// Tout ce qui sert au métré, sans les apparences. Deux plans de même partie
@@ -164,7 +146,7 @@ class RoomFacts {
         glass += Quantity(o.width * o.height, Dimension.area);
       }
     }
-    final items = itemsIn(plan, roomId);
+    final items = plan.itemsIn(room);
     return RoomFacts._(
       RoomTakeoff.of(plan, room).floorArea,
       glass,

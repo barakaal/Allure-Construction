@@ -71,8 +71,11 @@ class ProjectPage extends ConsumerWidget {
             ),
           ],
           bottom: TabBar(
-            // Quatre onglets : à grande taille de texte, ils défilent.
-            isScrollable: MediaQuery.textScalerOf(context).scale(1) > 1.2,
+            // Quatre onglets : ils défilent quand leurs noms ne tiennent plus.
+            isScrollable:
+                MediaQuery.sizeOf(context).width /
+                    MediaQuery.textScalerOf(context).scale(1) <
+                400,
             tabs: [
               Tab(text: l.plans),
               Tab(text: l.materials),

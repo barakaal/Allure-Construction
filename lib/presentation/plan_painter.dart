@@ -610,7 +610,10 @@ class PlanPainter extends CustomPainter {
     }
     final active = r.room.id == selection.room && selection.wall == null;
     // Petite à l'écran, une pièce ne montre ses cotes qu'une fois choisie.
-    if (!active && box.getBounds().shortestSide < 100) return;
+    if (!active &&
+        box.getBounds().shortestSide < 100 * textScaler.scale(12) / 12) {
+      return;
+    }
     for (final (a, b, length, wall) in r.sides) {
       final at = sideLabel(
         view,
@@ -912,12 +915,12 @@ void paintLabel(
   bool halo = false,
   bool chip = false,
 }) {
-  final p = TextPainter(
+  TextPainter build(double size) => TextPainter(
     text: TextSpan(
       text: s,
       style: textStyle.copyWith(
         color: chip ? colors.onAccent : colors.text,
-        fontSize: bold ? 14 : 12,
+        fontSize: size,
         fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
       ),
     ),
@@ -927,6 +930,14 @@ void paintLabel(
     maxLines: 4,
     ellipsis: '…',
   )..layout(maxWidth: maxWidth);
+  final size = bold ? 14.0 : 12.0;
+  var p = build(size);
+  // Un mot plus large que la place rapetisse au lieu d'être coupé en deux.
+  if (p.minIntrinsicWidth > maxWidth) {
+    final fit = size * maxWidth / p.minIntrinsicWidth * .98;
+    p.dispose();
+    p = build(math.max(fit, size / 2));
+  }
   if (halo || chip) {
     canvas.drawRRect(
       RRect.fromRectAndRadius(

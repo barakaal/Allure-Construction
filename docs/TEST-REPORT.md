@@ -69,3 +69,17 @@ Trois formes dessinées sous trois angles (`renders/escalier_structurel.jpg`, re
 
 ## Correspondance 2D/3D
 `packages/allure_engine/test/dimension_check_test.dart` relit les cotes sur les faces 3D, sans reprendre les valeurs qui les ont construites : longueur, hauteur, épaisseur et surface percée des murs, planchers, position et taille des ouvertures, hauteur de l'ossature et absence de bois dans une ouverture. Écart admis : 0,001 mm. Un déplacement volontaire de 1 mm et un mur manquant sont détectés. Le mode réel et les objets décoratifs ne sont pas couverts par ce contrôle. Sur téléphone : **Non testé**.
+
+## Assurance qualité, phase 9
+`test/app/qa_test.dart` ouvre douze écrans dans quatre configurations : petit téléphone avec texte à 200 %, écran de 320 points en anglais, pliable ouvert en sombre, tablette couchée en métrique. Contrôles : aucun débordement, cibles d'au moins 48 points, commandes nommées, contraste d'au moins 4,5 (3 pour les grands textes). Captures regardées pour les cas extrêmes.
+
+La mesure de contraste fournie avec Flutter lit les bords fondus des lettres fines et signalait des textes conformes. L'essai compare plutôt la couleur déclarée au fond réel; un texte volontairement trop pâle est bien détecté.
+
+| Anomalie | Correction |
+|---|---|
+| Sélecteur 2D/3D réduit à 32 points de haut avec un grand texte | il défile au lieu de rapetisser |
+| Noms d'onglets coupés sur un écran étroit | les onglets défilent |
+| Mots coupés dans les choix des réglages et des étages | les choix s'empilent |
+| Noms de pièces coupés et cotes superposées sur le plan | le nom rapetisse, les cotes attendent la sélection |
+
+Lecteur d'écran réel (TalkBack, VoiceOver) : **Non testé**. Voir `ESSAIS-APPAREILS.md`.

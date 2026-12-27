@@ -30,6 +30,7 @@ class _Ideas extends ConsumerStatefulWidget {
 class _IdeasState extends ConsumerState<_Ideas> {
   bool _all = false;
   List<DecorIdea> _ideas = const [];
+  List<DecorNote> _notes = const [];
   DecorIdea? _external, _shown;
   int _ignored = 0;
 
@@ -47,7 +48,11 @@ class _IdeasState extends ConsumerState<_Ideas> {
 
   Future<void> _load() async {
     final ideas = await ref.read(ideaSourceProvider).ideas(plan, rooms);
-    if (mounted) setState(() => _ideas = ideas);
+    if (!mounted) return;
+    setState(() {
+      _ideas = ideas;
+      _notes = [for (final r in rooms) ...decorNotes(plan, r)];
+    });
   }
 
   void _show(DecorIdea? idea) {
@@ -149,10 +154,9 @@ class _IdeasState extends ConsumerState<_Ideas> {
               ),
           ],
         ],
-        if ([for (final r in rooms) ...decorNotes(plan, r)] case final notes
-            when notes.isNotEmpty) ...[
+        if (_notes.isNotEmpty) ...[
           SectionTitle(l.ideasNotes),
-          for (final n in notes)
+          for (final n in _notes)
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,

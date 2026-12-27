@@ -26,6 +26,7 @@ class SettingsPage extends ConsumerWidget {
         children: [
           SectionTitle(l.language),
           SegmentedButton<String?>(
+            direction: choicesDirection(context),
             segments: [
               ButtonSegment(value: null, label: Text(l.deviceLanguage)),
               const ButtonSegment(value: 'fr', label: Text('Français')),
@@ -37,6 +38,7 @@ class SettingsPage extends ConsumerWidget {
           ),
           SectionTitle(l.units),
           SegmentedButton<bool>(
+            direction: choicesDirection(context),
             segments: [
               ButtonSegment(value: true, label: Text(l.imperial)),
               ButtonSegment(value: false, label: Text(l.metric)),

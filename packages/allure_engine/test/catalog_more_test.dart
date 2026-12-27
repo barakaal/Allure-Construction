@@ -5,6 +5,7 @@ import 'package:allure_engine/allure_engine.dart';
 import 'package:test/test.dart';
 
 import '../tool/hypotheses.dart' show hypothesesDoc;
+import '../tool/rules_audit.dart' show rulesAudit, rulesUsers;
 import 'catalog_test.dart' show ft, inch, n, run, sf;
 import 'plan_test.dart' show door, rect, wallT, window;
 import 'quantity_test.dart' show throwsCode;
@@ -244,6 +245,15 @@ void main() {
       File('../../docs/HYPOTHESES.md').readAsStringSync(),
       hypothesesDoc(),
       reason: 'dart run tool/hypotheses.dart',
+    );
+  });
+
+  test('audit des règles à jour; aucun calcul ne dépend d’une règle', () {
+    expect(rulesUsers(), isEmpty);
+    expect(
+      File('../../docs/AUDIT-REGLES.md').readAsStringSync(),
+      rulesAudit(),
+      reason: 'dart run tool/rules_audit.dart',
     );
   });
 }

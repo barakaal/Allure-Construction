@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 6 et 3A à 3D écrit. Restent, hors code : essais au ruban (3D), relecture des hypothèses par un professionnel (4), vérification des règles par une personne compétente (5), contrôle 2D/3D sur iPhone (6), puis la phase 9.
+Phase actuelle : code des phases 0 à 9 et 3A à 3D écrit; rien n'est publié. Restent, hors code : essais au ruban (3D), relecture des hypothèses (4) et des règles (5) par une personne compétente, contrôle 2D/3D (6) et essais de la phase 9 sur appareils réels (`docs/ESSAIS-APPAREILS.md`), puis accord du propriétaire avant toute publication.
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -642,3 +642,24 @@ Demande du propriétaire : installer la version des phases 4 à 6, puis continue
 
 ### Tests réellement exécutés
 Moteur : 7 essais ajoutés. Application : parcours complet (aperçu, abandon, application, annulation, réponse d'IA valide et illisible). Écrans regardés. Aucune IA réelle n'a été interrogée.
+
+## Session du 2026-12-27 (suite) — phase 9
+### Changements
+- **Accessibilité** : `test/app/qa_test.dart`, douze écrans dans quatre configurations. Sélecteur de vue, onglets, choix des réglages et des étages, noms de pièces corrigés pour les grands textes et les écrans étroits.
+- **Performance** : `packages/allure_engine/tool/bench.dart`; ambiances et recherche des objets d'une pièce accélérées.
+- **Sécurité** : `test/data/hostile_test.dart` (900 fichiers abîmés), `PrivacyInfo.xcprivacy`, clé de production lue hors de Git.
+- **Documents** : `docs/AUDIT-REGLES.md` (produit par le code), `docs/GUIDE.md`, `docs/ESSAIS-APPAREILS.md`; sécurité, performance et rapport d'essais à jour.
+
+### Décisions
+- Contraste mesuré par un essai maison : l'outil de Flutter signalait des textes conformes. Un cas volontairement mauvais prouve que l'essai détecte.
+- Aucune publication, aucun compte, aucune clé créés.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. Moteur : 357 réussis. Application, données et migrations : 119 réussis, 1 ignoré (exige une vraie puce graphique).
+- Captures regardées : écrans à 200 %, 320 points, pliable et tablette.
+
+### Non testé
+Appareils réels, lecteurs d'écran, compilation iOS avec la déclaration de confidentialité, signature avec une vraie clé de production, temps de calcul sur téléphone.
+
+### Prochaine étape
+Installer sur le téléphone après accord, puis suivre `docs/ESSAIS-APPAREILS.md`.

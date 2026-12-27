@@ -333,13 +333,14 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
           right: 64,
           child: Align(
             alignment: Alignment.topLeft,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.topLeft,
+            // Trop large à grande taille de texte : défile, sans rapetisser les
+            // cibles à toucher.
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               child: ToolSurface(
                 child: SegmentedButton<_View>(
                   style: SegmentedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     textStyle: Theme.of(context).textTheme.titleSmall
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),

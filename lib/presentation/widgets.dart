@@ -186,3 +186,11 @@ Quantity planArea(Plan plan) => plan.rooms.values.fold(
   Quantity.zero(Dimension.area),
   (s, r) => s + RoomTakeoff.of(plan, r).floorArea,
 );
+
+/// À grande taille de texte, les choix s'empilent au lieu de couper les mots.
+Axis choicesDirection(BuildContext context) =>
+    MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        300
+    ? Axis.vertical
+    : Axis.horizontal;

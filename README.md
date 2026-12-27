@@ -16,3 +16,9 @@ Après une modification de `lib/data/database.dart` : `dart run build_runner bui
 
 Les mesures par caméra sont indicatives et n'ont pas été validées par des essais physiques. Les quantités d'ossature ne sont pas une conception structurale.
 Les tracés électriques, de plomberie et de chauffage sont schématiques : aucun calibre, diamètre, circuit ou débit n’est déterminé.
+
+## Documents
+- [Guide d'utilisation](docs/GUIDE.md)
+- [Essais à faire sur appareils](docs/ESSAIS-APPAREILS.md)
+- [Audit des règles](docs/AUDIT-REGLES.md) et [hypothèses des calculs](docs/HYPOTHESES.md)
+- [Sécurité et confidentialité](docs/SECURITY-PRIVACY.md)
