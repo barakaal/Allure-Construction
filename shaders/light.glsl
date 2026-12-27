@@ -5,9 +5,12 @@ uniform Light {
   vec4 warm;      // couleur du soleil (rgb), ambiance : 0 jour, 1 soir, 2 nuit
   vec4 expo;      // exposition et balance des blancs (rgb), scène fermée
   vec4 floor_;    // hauteur du sol reflété, passe de reflet, lampes, pas d'ombre
-  vec4 right;     // axes de l'image, à l'échelle du champ
-  vec4 up;
-  vec4 ahead;
+  vec4 right;     // axes de l'image, à l'échelle du champ; fondu des lumières
+  vec4 up;        // w : lumière brute, sans développement (sonde de reflets)
+  vec4 ahead;     // w : sonde de reflets prête
+  vec4 probe;     // centre de la sonde
+  vec4 low;       // boîte de la pièce qu'elle voit
+  vec4 high;
 } light;
 
 float hash(vec2 p) {
@@ -74,6 +77,7 @@ float curve(float x) {
 
 // Même développement que l'image calculée (tracer.dart).
 vec3 develop(vec3 c) {
+  if (light.up.w > 0.5) return min(c, vec3(60.0));
   c *= light.expo.rgb;
   float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float g = curve(y);

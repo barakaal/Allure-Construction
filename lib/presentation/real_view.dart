@@ -149,6 +149,9 @@ class _GpuLayerState extends State<_GpuLayer>
   static const _most = 5.0e6;
   int _slow = 0, _fast = 0;
 
+  /// Durée d'une image à l'écran : 1/120 s sur un téléphone récent.
+  double _beat = 1 / 60;
+
   @override
   void initState() {
     super.initState();
@@ -163,7 +166,17 @@ class _GpuLayerState extends State<_GpuLayer>
     );
   }
 
-  void _order() => _job = _bake?.bake(widget.subject) ?? -1;
+  /// La lumière se calcule portes fermées; les ouvrir ne la refait pas.
+  void _order() => _job = _bake?.bake(widget.subject.swung(const {})) ?? -1;
+
+  Map<String, double> _open = const {};
+  Map<String, Pose> _poses = const {};
+  Map<String, Pose> get poses {
+    final s = widget.subject;
+    if (identical(s.open, _open)) return _poses;
+    _open = s.open;
+    return _poses = s.poses;
+  }
 
   void _receive(BakedLight l) {
     if (l.job != _job) return;
@@ -191,16 +204,24 @@ class _GpuLayerState extends State<_GpuLayer>
     if (!_moving && _stage.mix >= 1 && _stage.settled) _ticker.stop();
   }
 
-  /// Baisse la définition si les images traînent, la remonte s'il y a du jeu.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final rate = View.of(context).display.refreshRate;
+    _beat = 1 / (rate.isFinite && rate > 0 ? rate.clamp(60, 120) : 60);
+  }
+
+  /// Baisse la définition si l'écran attend des images, la remonte s'il y a du
+  /// jeu. Le but est le rythme de l'écran, pas une vitesse fixe.
   void _tune(double dt) {
     if (dt > .2) return;
-    dt > .024 ? _slow++ : _slow = math.max(0, _slow - 1);
-    dt < .018 ? _fast++ : _fast = 0;
-    if (_slow > 6) {
-      _budget = math.max(6e5, _budget * .75);
+    dt > _beat * 1.4 ? _slow++ : _slow = math.max(0, _slow - 1);
+    dt < _beat * 1.15 ? _fast++ : _fast = 0;
+    if (_slow > 8) {
+      _budget = math.max(9e5, _budget * .82);
       _slow = _fast = 0;
-    } else if (_fast > 240) {
-      _budget = math.min(_most, _budget * 1.15);
+    } else if (_fast > 300) {
+      _budget = math.min(_most, _budget * 1.12);
       _fast = 0;
     }
   }
@@ -286,6 +307,7 @@ class _GpuPainter extends CustomPainter {
       hidden: hidden,
       pace: .12,
       level: state.widget.level,
+      poses: state.poses,
     );
     if (image == null) return;
     canvas.drawImageRect(
@@ -348,6 +370,7 @@ class _TraceLayerState extends State<_TraceLayer> {
     if (old.camera != widget.camera ||
         old.size != widget.size ||
         !old.subject.sees(widget.subject) ||
+        !identical(old.subject.open, widget.subject.open) ||
         !old.subject.same(widget.subject)) {
       _restart();
     }

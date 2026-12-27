@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 import 'package:rational/rational.dart';
 
 import 'geometry.dart';
 import 'mesh.dart';
 import 'numeric.dart';
+import 'placement.dart';
 import 'plan.dart';
 import 'quantity.dart';
 import 'roof.dart';
@@ -225,6 +228,36 @@ ShellTakeoff shellTakeoff(Building b, int i) {
   );
 }
 
+/// Met les pièces de [other] sur le même étage que [plan], à sa droite. Une
+/// pièce seule s'y accole et partage le mur quand c'est possible; les autres
+/// restent à un mètre, à glisser au doigt.
+Plan joinPlans(Plan plan, Plan other) {
+  if (other.rooms.isEmpty) return plan;
+  if (plan.rooms.isEmpty) return plan.absorb(other, Pt.of(0, 0));
+  Rational edge(Plan p, Rational Function(Pt) k, bool high) =>
+      p.nodes.values.map(k).reduce(high ? maxR : minR);
+  final gap = Rational.one;
+  final out = plan.absorb(
+    other,
+    Pt(
+      edge(plan, (p) => p.x, true) - edge(other, (p) => p.x, false) + gap,
+      edge(plan, (p) => p.y, false) - edge(other, (p) => p.y, false),
+    ),
+  );
+  if (other.rooms.length > 1) return out;
+  try {
+    return slideRoom(
+      out,
+      out.rooms.keys.last,
+      Pt(-gap, Rational.zero),
+      step: rat('1/1000'),
+      reach: rat('1/100'),
+    );
+  } on EngineException {
+    return out;
+  }
+}
+
 enum LevelCopy { rooms, outline, empty }
 
 /// Prépare un niveau à partir d'un autre, aligné sur lui. Les meubles, les
@@ -370,4 +403,87 @@ List<V3> _between(List<V3> p, double from, double to) {
   // Une face couchée exactement sur un plancher va au-dessus seulement.
   if (to.isFinite && q.every((v) => (v.z - to).abs() < e)) return const [];
   return q;
+}
+
+/// Tous les niveaux côte à côte sur un même plan, à la même échelle.
+class FlatHouse {
+  FlatHouse(this.house, this.columns) {
+    var x0 = double.infinity, y0 = double.infinity;
+    var x1 = -double.infinity, y1 = -double.infinity;
+    for (final l in house.levels) {
+      for (final n in l.plan.nodes.values) {
+        final x = n.x.toDouble(), y = n.y.toDouble();
+        x0 = math.min(x0, x);
+        x1 = math.max(x1, x);
+        y0 = math.min(y0, y);
+        y1 = math.max(y1, y);
+      }
+    }
+    // Case commune : un escalier garde sa place d'un niveau à l'autre.
+    final wide = x1 - x0 + gap, deep = y1 - y0 + gap;
+    for (var i = 0; i < house.levels.length; i++) {
+      shifts.add((i % columns * wide, i ~/ columns * deep));
+    }
+    low = (x0, y0);
+    plan = Plan.sheet([
+      for (final (i, l) in house.levels.indexed)
+        (l.plan, Pt(fromDouble(shifts[i].$1), fromDouble(shifts[i].$2))),
+    ]);
+    wells = [
+      for (var i = 0; i < house.levels.length; i++)
+        for (final w in house.wells(i))
+          [for (final (x, y) in w) (x + shifts[i].$1, y + shifts[i].$2)],
+    ];
+    rooms = [
+      for (final r in plan.rooms.values)
+        (
+          r,
+          [
+            for (final p in plan.interior(r).points)
+              (p.x.toDouble(), p.y.toDouble()),
+          ],
+        ),
+    ];
+  }
+
+  /// Distance entre deux niveaux voisins, en mètres.
+  static const gap = 1.6;
+
+  /// Colonnes qui laissent la plus grande échelle dans [width] × [height].
+  static int columnsFor(Building b, double width, double height) {
+    var w = 1.0, h = 1.0;
+    for (final l in b.levels) {
+      final xs = l.plan.nodes.values.map((n) => n.x.toDouble());
+      final ys = l.plan.nodes.values.map((n) => n.y.toDouble());
+      w = math.max(w, xs.reduce(math.max) - xs.reduce(math.min) + gap);
+      h = math.max(h, ys.reduce(math.max) - ys.reduce(math.min) + gap);
+    }
+    var best = 0.0, out = 1;
+    for (var c = 1; c <= b.levels.length; c++) {
+      final rows = (b.levels.length / c).ceil();
+      final s = math.min(width / (c * w), height / (rows * h));
+      if (s > best + 1e-9) (best, out) = (s, c);
+    }
+    return out;
+  }
+
+  final Building house;
+  final int columns;
+
+  /// Décalage de chaque niveau, en mètres.
+  final List<(double, double)> shifts = [];
+
+  /// Coin avant gauche commun, avant décalage.
+  late final (double, double) low;
+  late final Plan plan;
+  late final List<List<(double, double)>> wells;
+
+  /// Pièces du plan réuni et leur contour intérieur.
+  late final List<(Room, List<(double, double)>)> rooms;
+
+  /// Niveau et pièce d'origine d'une pièce du plan réuni.
+  (int, Room) origin(String id) {
+    final cut = id.indexOf(':'), i = int.parse(id.substring(0, cut));
+    return (i, house.levels[i].plan.rooms[id.substring(cut + 1)]!);
+  }
 }

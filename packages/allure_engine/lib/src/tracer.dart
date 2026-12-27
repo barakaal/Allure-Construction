@@ -746,11 +746,19 @@ class Tracer {
   }
 
   void _grain(double u, double v, int seed, double strong) {
-    // Cernes étirés dans le sens du fil, veines fines et pores.
-    final w = _fbm(u * 1.1 + seed * 7.3, v * 9 + seed * 3.1, 3);
-    final ring = .5 + .5 * math.sin((v * 55 + w * 13) + seed);
+    // Cernes serrés d'un côté, étirés dans le sens du fil; fibres et pores.
+    final w = _fbm(u * .9 + seed * 7.3, v * 6 + seed * 3.1, 3);
+    final t = _part(v * 30 + w * 6 + seed);
+    final ring = t < .82 ? t / .82 * t / .82 : (1 - t) / .18;
     final fine = _noise(u * 9 + seed, v * 420);
-    final k = 1 - strong * (.26 * ring * w + .2 * (fine - .5) + .16 * (w - .4));
+    final pore = ((_noise(u * 26, v * 900 + seed) - .66) * 5).clamp(0.0, 1.0);
+    final k =
+        1 -
+        strong *
+            (.2 * ring * (.35 + w) +
+                .16 * (fine - .5) +
+                .16 * pore +
+                .2 * (w - .45));
     _r *= k;
     _g *= k * (1 - .05 * strong * ring);
     _b *= k * (1 - .1 * strong * ring);
@@ -784,11 +792,12 @@ class Tracer {
         _grain(u, v, seed, 1);
       case Matter.fabric || Matter.shade:
         _coat = 0;
-        final a = _noise(u * 420 + seed, v * 420), b = _fbm(u * 26, v * 26, 3);
-        final weave =
-            math.sin(u * 2400).abs() * .5 + math.sin(v * 2400).abs() * .5;
-        _tone(.74 + .22 * a + .2 * b + .12 * weave);
-        _height = a * .0005 + b * .0009;
+        // Fils de chaîne et de trame, un peu irréguliers.
+        final a = _noise(u * 90 + seed, v * 760);
+        final c = _noise(u * 760, v * 90 + seed), b = _fbm(u * 9, v * 9, 2);
+        final weave = math.sin(u * 1900) * math.sin(v * 1900);
+        _tone(.82 + .16 * a + .16 * c + .06 * b + .07 * weave);
+        _height = (a + c) * .00022 + weave * .00012;
       case Matter.carpet:
         _coat = 0;
         final a = _fbm(u * 170, v * 170, 2), b = _fbm(u * 4, v * 4, 3);
@@ -977,6 +986,17 @@ class Tracer {
   // ----------------------------------------------------------------- Chemins
   int _roomAt(double x, double y, double z) => scene.roomAt(x, y, z);
 
+  /// Pièce que regarde une surface; une porte ou un cadre est dans l'épaisseur
+  /// du mur, la pièce est un peu plus loin.
+  int _roomBefore(V3 p, V3 n) {
+    if (scene.rooms.isEmpty) return -1;
+    for (final d in const [0.0, .07, .16]) {
+      final r = _roomAt(p.x + n.x * d, p.y + n.y * d, p.z + n.z * d);
+      if (r >= 0 || !scene.closed) return r;
+    }
+    return -1;
+  }
+
   double _lr = 0, _lg = 0, _lb = 0;
 
   /// Vrai si le soleil peut entrer par une baie jusqu'à ce point : évite la
@@ -1162,7 +1182,7 @@ class Tracer {
     _seed = z ^ (z >> 13);
     if (_seed == 0) _seed = 1;
     final at = (p.x, p.y, p.z), up = (n.x, n.y, n.z);
-    final room = scene.rooms.isEmpty ? -1 : _roomAt(p.x, p.y, p.z);
+    final room = _roomBefore(p, n);
     final indoors = scene.closed && room >= 0;
     var r = 0.0, g = 0.0, b = 0.0;
     for (var i = 0; i < samples; i++) {
@@ -1208,7 +1228,7 @@ class Tracer {
     z = ((z ^ (z >> 15)) * 2246822519) & 0xFFFFFFFF;
     _seed = z ^ (z >> 13);
     if (_seed == 0) _seed = 1;
-    final s = scene, room = s.rooms.isEmpty ? -1 : _roomAt(p.x, p.y, p.z);
+    final s = scene, room = _roomBefore(p, n);
     final indoors = s.closed && room >= 0, warm = s.mood == Mood.evening;
     final doors = [
       if (indoors)

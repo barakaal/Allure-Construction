@@ -149,6 +149,22 @@ const List<(Bi, Bi, Set<MemberKind>)> assemblySteps = [
     },
   ),
   (
+    Bi('Escaliers', 'Stairs'),
+    Bi(
+      'Palier sur poteaux, planche de suspension, limons, puis contremarches et marches de bas en haut.',
+      'Landing on posts, hanger board, stringers, then risers and treads from the bottom up.',
+    ),
+    {
+      MemberKind.landingPost,
+      MemberKind.landingJoist,
+      MemberKind.landingDeck,
+      MemberKind.stairHanger,
+      MemberKind.stringer,
+      MemberKind.riser,
+      MemberKind.tread,
+    },
+  ),
+  (
     Bi('Lisses', 'Bottom plates'),
     Bi(
       'Tracer les murs, puis poser la lisse basse; elle s’arrête aux portes.',

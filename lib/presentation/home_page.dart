@@ -119,16 +119,15 @@ class _Projects extends ConsumerWidget {
           AsyncData(:final value) => [
             for (final p in value)
               () {
-                final plan = ref
-                    .watch(projectProvider(p.id))
-                    .value
-                    ?.plans
+                final b = ref.watch(projectProvider(p.id)).value;
+                final plan = b?.plans
                     .map((r) => r.plan)
                     .where((x) => x.rooms.isNotEmpty)
                     .firstOrNull;
                 void open() => context.go('/project/${p.id}');
                 return PlanCard(
                   plan: plan,
+                  house: b?.house,
                   name: p.name,
                   onTap: open,
                   child: ListTile(

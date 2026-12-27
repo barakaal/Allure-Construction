@@ -3,6 +3,9 @@ precision highp float;
 #include "light.glsl"
 uniform sampler2D shade_map;
 uniform sampler2D floor_map;
+uniform sampler2D before_map;   // carte de lumière des grandes faces
+uniform sampler2D after_map;
+uniform samplerCube room_map;   // ce que voit le centre de la pièce
 
 centroid in vec3 v_at;
 centroid in vec3 v_normal;
@@ -15,6 +18,7 @@ in vec4 v_clip;
 out vec4 color;
 
 vec3 tint;
+vec3 soft;     // lumière indirecte reçue ici
 float rough, coat, relief;
 // Taille d'un pixel dans la trame : les motifs trop fins s'effacent au lieu
 // de scintiller.
@@ -27,11 +31,13 @@ float line(float d, float w) {
 }
 
 void grain(vec2 p, float seed, float strong) {
-  float w = fbm(vec2(p.x * 1.1 + seed * 7.3, p.y * 9.0 + seed * 3.1));
-  float ring = 0.5 + 0.5 * sin(p.y * 55.0 + w * 13.0 + seed);
-  ring = mix(0.5, ring, fine(0.11));
+  // Cernes serrés d'un côté, étirés dans le sens du fil; fibres et pores.
+  float w = fbm(vec2(p.x * 0.9 + seed * 7.3, p.y * 6.0 + seed * 3.1));
+  float t = fract(p.y * 30.0 + w * 6.0 + seed);
+  float ring = mix(0.33, t < 0.82 ? t * t / 0.6724 : (1.0 - t) / 0.18, fine(0.03));
   float f = mix(0.5, noise(vec2(p.x * 9.0 + seed, p.y * 420.0)), fine(0.0035));
-  float k = 1.0 - strong * (0.26 * ring * w + 0.2 * (f - 0.5) + 0.16 * (w - 0.4));
+  float pore = clamp((noise(vec2(p.x * 26.0, p.y * 900.0 + seed)) - 0.66) * 5.0, 0.0, 1.0) * fine(0.002);
+  float k = 1.0 - strong * (0.2 * ring * (0.35 + w) + 0.16 * (f - 0.5) + 0.16 * pore + 0.2 * (w - 0.45));
   tint *= k * vec3(1.0, 1.0 - 0.05 * strong * ring, 1.0 - 0.1 * strong * ring);
   relief += (f - 0.5) * 0.00006 * strong;
 }
@@ -70,11 +76,13 @@ void surface(int m, vec2 p, float seed, float pitch) {
     grain(p, seed, 1.0);
   } else if (m == 3 || m == 27) { // tissu, abat-jour éteint
     coat = 0.0;
-    float b = fbm(p * 26.0);
-    float a = mix(0.5, noise(p * 420.0 + seed), fine(0.003));
-    float w = mix(0.64, 0.5 * abs(sin(p.x * 2400.0)) + 0.5 * abs(sin(p.y * 2400.0)), fine(0.0013));
-    tint *= 0.74 + 0.22 * a + 0.2 * b + 0.12 * w;
-    relief = a * 0.0004 + b * 0.0009;
+    // Fils de chaîne et de trame, un peu irréguliers.
+    float k = fine(0.003);
+    float a = mix(0.5, noise(vec2(p.x * 90.0 + seed, p.y * 760.0)), k);
+    float c = mix(0.5, noise(vec2(p.x * 760.0, p.y * 90.0 + seed)), k);
+    float w = sin(p.x * 1900.0) * sin(p.y * 1900.0) * clamp(1.2 - px / 0.0008, 0.0, 1.0);
+    tint *= 0.82 + 0.16 * a + 0.16 * c + 0.06 * noise(p * 9.0) + 0.07 * w;
+    relief = (a + c) * 0.00022 + w * 0.00012;
   } else if (m == 4) { // tapis
     coat = 0.0;
     float a = mix(0.5, noise(p * 170.0), fine(0.006));
@@ -193,32 +201,67 @@ void surface(int m, vec2 p, float seed, float pitch) {
   }
 }
 
+// Pente de la surface vue du soleil, pour ne pas s'ombrer elle-même.
+vec2 lean() {
+  vec3 a = dFdx(v_shade), b = dFdy(v_shade);
+  float d = a.x * b.y - a.y * b.x;
+  if (abs(d) < 1e-14) return vec2(0.0);
+  return clamp(vec2(b.y * a.z - a.y * b.z, a.x * b.z - b.x * a.z) / d, -4.0, 4.0);
+}
+
 float depthAt(vec2 p) {
   return dot(texture(shade_map, p).rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0));
 }
 
-// Ombre douce : seize points tournés d'un pixel à l'autre.
-float sunlit(vec3 n) {
+float lit(vec2 at, float z) { return step(z, depthAt(at)); }
+
+// Ombre douce : seize points de la carte, pesés pour glisser sans grain.
+float sunlit(vec3 n, vec2 tilt) {
   vec3 q = v_shade;
   if (max(abs(q.x), abs(q.y)) > 0.995 || q.z > 0.999) return 1.0;
-  vec2 c = vec2(q.x, -q.y) * 0.5 + 0.5;
+  vec2 c = (vec2(q.x, -q.y) * 0.5 + 0.5) * 2048.0 - 0.5;
+  vec2 i = floor(c), f = c - i;
   float slope = clamp(1.0 - abs(dot(n, light.sun.xyz)), 0.0, 1.0);
-  float z = q.z - light.floor_.w * (1.5 + 5.0 * slope);
-  float a = hash(gl_FragCoord.xy) * 6.2832, s = 0.0;
-  mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
-  for (int i = 0; i < 12; i++) {
-    float f = float(i);
-    float t = f * 2.39996;
-    vec2 o = r * vec2(cos(t), sin(t)) * sqrt((f + 0.5) / 12.0) * 2.2 / 2048.0;
-    s += step(z, depthAt(c + o));
+  float z = q.z - light.floor_.w * (1.0 + 2.0 * slope);
+  // Profondeur du plan de la surface, d'un point de la carte au suivant.
+  vec2 g = tilt * vec2(1.0, -1.0) * 2.0 / 2048.0;
+  #define TAP(x, y) lit((i + vec2(x, y) + 0.5) / 2048.0, z + dot(vec2(x, y) - f, g))
+  float a = TAP(-1.0, -1.0), b = TAP(2.0, -1.0), d = TAP(-1.0, 2.0), e = TAP(2.0, 2.0);
+  // Tout au soleil ou tout à l'ombre : inutile d'insister.
+  float s = a + b + d + e;
+  if (s < 0.5 || s > 3.5) {
+    float m = TAP(0.0, 0.0) + TAP(1.0, 1.0);
+    if (abs(m - s * 0.5) < 0.5) return s * 0.25;
   }
-  return s / 12.0;
+  vec4 x = vec4(1.0 - f.x, 1.0, 1.0, f.x), y = vec4(1.0 - f.y, 1.0, 1.0, f.y);
+  float t = y.x * (x.x * a + TAP(0.0, -1.0) + TAP(1.0, -1.0) + x.w * b);
+  t += x.x * TAP(-1.0, 0.0) + TAP(0.0, 0.0) + TAP(1.0, 0.0) + x.w * TAP(2.0, 0.0);
+  t += x.x * TAP(-1.0, 1.0) + TAP(0.0, 1.0) + TAP(1.0, 1.0) + x.w * TAP(2.0, 1.0);
+  t += y.w * (x.x * d + TAP(0.0, 2.0) + TAP(1.0, 2.0) + x.w * e);
+  return smoothstep(0.0, 1.0, t / 9.0);
+}
+
+// Ce que la pièce renvoie dans la direction r, plus flou si c'est rugueux. La
+// sonde est au centre : on vise le point du mur que le rayon touche vraiment.
+vec3 around(vec3 r, float rough) {
+  vec3 a = (light.high.xyz - v_at) / r, b = (light.low.xyz - v_at) / r;
+  vec3 m = max(a, b);
+  float t = max(0.0, min(m.x, min(m.y, m.z)));
+  // Hors de la pièce sondée, la direction seule compte.
+  vec3 out_ = max(light.low.xyz - v_at, v_at - light.high.xyz);
+  float in_ = 1.0 - smoothstep(0.0, 0.3, max(out_.x, max(out_.y, out_.z)));
+  vec3 d = mix(r, normalize(v_at + r * t - light.probe.xyz), light.probe.w * in_);
+  return textureLod(room_map, d, sqrt(rough) * 5.5).rgb;
 }
 
 void main() {
   bool echo = light.floor_.y > 0.5;
   if (echo && v_at.z < light.floor_.x + 0.004) discard;
   int m = int(v_kind.x + 0.5);
+  soft = v_light;
+  if (v_light.z < -0.5) {
+    soft = mix(textureLod(before_map, v_light.xy, 0.0).rgb, textureLod(after_map, v_light.xy, 0.0).rgb, light.right.w);
+  }
   vec3 view = v_at - light.eye.xyz;
   float far = length(view);
   view /= far;
@@ -264,40 +307,47 @@ void main() {
   }
   tint = clamp(tint, 0.0, 0.92);
 
-  vec3 e = v_light;
+  vec3 e = soft;
   float c = max(0.02, -dot(n, view));
+  vec2 tilt = lean();
   if (light.sun.w > 0.0) {
     float s = dot(n, light.sun.xyz);
-    if (s > 0.0) e += light.sun.w * s * light.warm.rgb * sunlit(n);
+    if (s > 0.0) e += light.sun.w * s * light.warm.rgb * sunlit(n, tilt);
     // Une feuille à contre-jour laisse passer un vert plus jaune.
-    else if (m == 10) e += light.sun.w * -s * 0.45 * light.warm.rgb * vec3(1.1, 1.0, 0.5) * sunlit(-n);
+    else if (m == 10) e += light.sun.w * -s * 0.45 * light.warm.rgb * vec3(1.1, 1.0, 0.5) * sunlit(-n, tilt);
   }
 
   // Ce que la surface reflète : le ciel si elle le voit, sinon la pièce.
   vec3 r = reflect(view, n);
   vec3 open = sky(vec3(r.xy, max(r.z, 0.02)), false);
-  float seen = clamp(dot(v_light, vec3(0.7)) - 0.35, 0.0, 1.0);
+  float seen = clamp(dot(soft, vec3(0.7)) - 0.35, 0.0, 1.0);
   if (light.expo.w > 0.5) seen *= 0.4;
   float shine = 1.0 - rough;
-  vec3 room = v_light * (0.55 + 0.35 * r.z + 0.25 * shine * noise(r.xy * 4.0 + r.z * 3.0));
+  vec3 room = soft * (0.55 + 0.35 * r.z + 0.25 * shine * noise(r.xy * 4.0 + r.z * 3.0));
   vec3 echoed = mix(room, r.z > 0.0 ? open : room, seen);
+  if (light.ahead.w > 0.5) {
+    // Un recoin sombre reçoit aussi moins de reflets.
+    float hush = clamp(dot(soft, vec3(0.2126, 0.7152, 0.0722)) / max(light.low.w, 1e-4), 0.0, 1.0);
+    echoed = around(r, rough) * mix(0.35, 1.0, hush);
+  }
 
   bool metal = m == 5 || m == 22;
   // Un métal brossé mêle tout ce qui l'entoure : il garde peu du bleu du ciel.
-  if (metal) echoed = mix(vec3(dot(echoed, vec3(0.3, 0.55, 0.15))), echoed, 0.35);
+  if (metal && light.ahead.w < 0.5) echoed = mix(vec3(dot(echoed, vec3(0.3, 0.55, 0.15))), echoed, 0.35);
   bool ground = !echo && light.eye.w > 0.5 && n.z > 0.95 && abs(v_at.z - light.floor_.x) < 0.012;
   float a = 1.0 - c;
   float f = coat * (0.04 + 0.96 * a * a * a * a * a * (1.0 - rough * 0.8));
   vec3 done;
   if (metal) {
-    done = tint * echoed * 1.05;
+    // À contre-jour, tout métal blanchit.
+    done = mix(tint, vec3(0.9), a * a * a * a * a) * echoed;
   } else {
     done = tint * e * (1.0 - clamp(f, 0.0, 1.0)) + echoed * f;
     // Duvet des tissus : un voile clair aux contours.
-    if (m == 3 || m == 4 || m == 27) done += (0.35 * tint + 0.02) * v_light * a * a * a;
+    if (m == 3 || m == 4 || m == 27) done += (0.35 * tint + 0.02) * soft * a * a * a;
     if (light.sun.w > 0.0 && rough < 0.6) {
       float h = max(0.0, dot(r, light.sun.xyz));
-      done += light.warm.rgb * light.sun.w * pow(h, 8.0 / (rough * rough + 0.01)) * f * 0.6 * clamp(dot(e - v_light, vec3(1.0)), 0.0, 1.0);
+      done += light.warm.rgb * light.sun.w * pow(h, 8.0 / (rough * rough + 0.01)) * f * 0.6 * clamp(dot(e - soft, vec3(1.0)), 0.0, 1.0);
     }
   }
   // Vu d'une pièce, le dehors est retenu, comme sur une photo bien exposée.

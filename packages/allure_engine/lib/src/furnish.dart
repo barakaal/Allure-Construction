@@ -314,12 +314,13 @@ bool _blocked(Plan plan, Opening o) {
 }
 
 /// Ajoute une pièce type accolée au plan : elle partage un mur existant et
-/// garde l'ensemble le plus compact possible.
+/// garde l'ensemble le plus compact possible. [wallId] : mur à partager.
 Plan attachKitRoom(
   Plan plan,
   RoomKit kit, {
   required String name,
   required Quantity thickness,
+  String? wallId,
 }) {
   Plan at(Pt origin, {bool furnished = true}) => addKitRoom(
     plan,
@@ -374,6 +375,11 @@ Plan attachKitRoom(
         );
       }(),
   ];
+  bool onWall(Pt a, Pt b) {
+    final w = plan.walls[wallId]!;
+    return onSegment((a + b) * rat('1/2'), plan.start(w), plan.end(w));
+  }
+
   // Premier emplacement accolé, faute d'un qui donne aussi un passage.
   Pt? closed;
   for (final o in spots) {
@@ -388,8 +394,11 @@ Plan attachKitRoom(
       final p = at(o, furnished: false), r = p.rooms.values.last;
       final joint = [
         for (final w in p.wallsOf(r))
-          if (p.roomsOf(w.id).length > 1) w,
+          if (p.roomsOf(w.id).length > 1 &&
+              (wallId == null || onWall(p.start(w), p.end(w))))
+            w,
       ];
+      if (wallId != null && joint.isEmpty) continue;
       // Une fenêtre existante ne doit pas se retrouver entre deux pièces.
       if (joint.isEmpty ||
           joint.any(
@@ -406,6 +415,15 @@ Plan attachKitRoom(
     } on EngineException {
       continue;
     }
+  }
+  if (closed == null && wallId != null) {
+    throw planError(
+      'no_room_on_wall',
+      'Cette pièce ne tient pas contre ce mur : il a une fenêtre ou manque '
+          'de place.',
+      'This room does not fit against this wall: it has a window or lacks '
+          'space.',
+    );
   }
   return at(closed ?? Pt(x1 + rat(1), y0));
 }

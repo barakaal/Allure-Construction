@@ -374,8 +374,38 @@ class Scene3 {
     return out;
   }
 
-  List<Face3> ordered(V3 eye, bool Function(Face3) visible) =>
-      _tree.fromEye(eye, visible: visible, extra: extra);
+  /// [open] : portes et fenêtres ouvertes de ce niveau, de 0 à 1. Leurs
+  /// vantaux sont retirés de l'arbre et remis à leur place du moment.
+  List<Face3> ordered(
+    V3 eye,
+    bool Function(Face3) visible, [
+    Map<String, double> open = const {},
+  ]) => open.isEmpty
+      ? _tree.fromEye(eye, visible: visible, extra: extra)
+      : _tree.fromEye(
+          eye,
+          visible: (f) => _settled(f, open) && visible(f),
+          extra: [...extra, ..._swung(open)],
+        );
+
+  /// Un vantail déplacé ne porte plus de rang : il n'est pas retiré.
+  static bool _settled(Face3 f, Map<String, double> open) =>
+      f.leaf == null || !open.containsKey(f.ref);
+
+  Map<String, double> _open = const {};
+  List<Face3> _leaves = const [];
+  List<Face3> _swung(Map<String, double> open) {
+    if (identical(open, _open)) return _leaves;
+    _open = open;
+    return _leaves = [
+      for (final id in open.keys)
+        if (plan.openings[id] case final o?)
+          for (final f in swung(plan, _groups[o.wallId] ?? const [], {
+            id: open[id]!,
+          }))
+            f.fixed,
+    ];
+  }
 
   /// Face la plus proche sur un rayon.
   (Face3, V3)? pick(
@@ -383,10 +413,14 @@ class Scene3 {
     V3 dir,
     bool Function(Face3) visible, [
     bool Function(Face3)? among,
+    Map<String, double> open = const {},
   ]) {
     (Face3, V3)? best;
     var nearest = double.infinity;
-    for (final f in faces) {
+    final all = open.isEmpty
+        ? faces
+        : faces.where((f) => _settled(f, open)).followedBy(_swung(open));
+    for (final f in all) {
       if (!visible(f) || (among != null && !among(f))) continue;
       final n = f.normal, d = n.dot(dir);
       if (d >= -1e-12) continue;
@@ -422,6 +456,13 @@ const memberColors = <MemberKind, Color>{
   MemberKind.rimJoist: Color(0xFFA5743C),
   MemberKind.trimmer: Color(0xFF2F7FE0),
   MemberKind.bridging: Color(0xFFF2A7C3),
+  MemberKind.stringer: Color(0xFFE8562A),
+  MemberKind.tread: Color(0xFFF2D27A),
+  MemberKind.riser: Color(0xFF58B8D8),
+  MemberKind.stairHanger: Color(0xFF7A4FC4),
+  MemberKind.landingJoist: Color(0xFF2FA866),
+  MemberKind.landingPost: Color(0xFFD13B7A),
+  MemberKind.landingDeck: Color(0xFFC79A5E),
   MemberKind.subfloor: Color(0xFF9A7446),
   MemberKind.rafter: Color(0xFFDDB677),
   MemberKind.ridge: Color(0xFFC2452D),
@@ -450,6 +491,7 @@ class Scene3Painter extends CustomPainter {
     required this.cut,
     this.kinds,
     this.overlay,
+    this.open = const {},
     this.backdrop = true,
     super.repaint,
   });
@@ -463,6 +505,9 @@ class Scene3Painter extends CustomPainter {
 
   /// Pièces de bois affichées; `null` = toutes.
   final Set<MemberKind>? kinds;
+
+  /// Portes et fenêtres ouvertes, de 0 à 1.
+  final Map<String, double> open;
 
   /// Faux pour une tranche de maison posée sur une autre.
   final bool backdrop;
@@ -586,7 +631,7 @@ class Scene3Painter extends CustomPainter {
       canvas.restore();
     }
     if (camera.walking && !framing) _ceilings(canvas, clip);
-    solids(scene.ordered(eye, visible));
+    solids(scene.ordered(eye, visible, open));
     overlay?.call(canvas, size);
   }
 

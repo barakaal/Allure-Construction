@@ -13,6 +13,7 @@ import 'plan.dart';
 import 'numeric.dart';
 import 'quantity.dart';
 import 'shell.dart';
+import 'stair_framing.dart';
 import 'structure_takeoff.dart';
 import 'text.dart';
 
@@ -131,6 +132,8 @@ Calculator anyCalculator(String id) => id == furnishings.id
 Computed _inventory(Plan plan, List<Room> rooms) {
   final counts = <String, int>{};
   for (final i in plan.itemsOf(rooms)) {
+    // Bâti sur place : compté pièce par pièce, pas comme un objet acheté.
+    if (isFramedStairs(i)) continue;
     counts[i.type] = (counts[i.type] ?? 0) + 1;
   }
   if (counts.isEmpty) throw _nothing;

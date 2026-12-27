@@ -367,6 +367,7 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
           Positioned.fill(
             top: top,
             child: EmptyPlan(
+              onFreehand: () => editor.use(EditorTool.freehand),
               onDraw: () => editor.use(EditorTool.room),
               onKit: () => addKit(context, editor),
               onSize: () => PlanForms(editor).addRoom(context, fmt),

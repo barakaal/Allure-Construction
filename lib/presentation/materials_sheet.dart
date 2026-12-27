@@ -135,10 +135,7 @@ class _MaterialsSheetState extends ConsumerState<_MaterialsSheet> {
           Text(l.materialsFromPlanHint, style: text.bodySmall),
           if (settings.simulatePrices) ...[
             const SizedBox(height: 4),
-            Text(
-              l.onlinePricesNotice(isoDay(WebPrice.seen)),
-              style: text.bodySmall,
-            ),
+            Text(l.onlinePricesNotice(WebPrice.days), style: text.bodySmall),
           ],
         ],
       ),

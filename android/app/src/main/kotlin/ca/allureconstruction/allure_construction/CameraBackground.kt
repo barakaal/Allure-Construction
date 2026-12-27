@@ -65,6 +65,21 @@ class CameraBackground {
         GLES20.glDisableVertexAttribArray(uv)
     }
 
+    /**
+     * Loupe : redessine le centre de l'image, agrandi [zoom] fois, dans un
+     * carré de côté [side] centré en ([x], [y]), en pixels depuis le bas.
+     */
+    fun magnify(frame: Frame, width: Int, height: Int, x: Int, y: Int, side: Int, zoom: Float) {
+        val w = (width * zoom).toInt()
+        val h = (height * zoom).toInt()
+        GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glScissor(x - side / 2, y - side / 2, side, side)
+        GLES20.glViewport(x - w / 2, y - h / 2, w, h)
+        draw(frame)
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glViewport(0, 0, width, height)
+    }
+
     private fun shader(type: Int, source: String) = GLES20.glCreateShader(type).also {
         GLES20.glShaderSource(it, source)
         GLES20.glCompileShader(it)

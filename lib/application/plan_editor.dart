@@ -24,7 +24,17 @@ class Selection {
   int get hashCode => Object.hash(room, wall, opening, item);
 }
 
-enum EditorTool { select, room, outline, partition, opening, item }
+enum EditorTool {
+  select,
+
+  /// Trait à main levée, redressé en murs et en pièces.
+  freehand,
+  room,
+  outline,
+  partition,
+  opening,
+  item,
+}
 
 /// État d'édition d'un plan : outil, sélection, historique et aperçu. Partagé
 /// par le dessin 2D, la vue 3D et les panneaux.
@@ -57,6 +67,12 @@ class PlanEditor extends ChangeNotifier {
   OpeningStyle style = openingStyles.first;
   ItemType? itemModel;
 
+  /// Mur extérieur choisi, sur lequel les outils de dessin ajoutent une pièce.
+  String? anchor;
+
+  /// Trait brut du doigt, montré pendant le geste.
+  List<Pt> ink = const [];
+
   /// Sommets déjà posés d'un contour libre.
   List<Pt> points = const [];
 
@@ -66,8 +82,9 @@ class PlanEditor extends ChangeNotifier {
   /// Raison pour laquelle le geste en cours n'est pas applicable.
   Bi? problem;
 
-  void use(EditorTool t, {OpeningStyle? opening, ItemType? item}) {
+  void use(EditorTool t, {OpeningStyle? opening, ItemType? item, String? on}) {
     _tool = t;
+    anchor = on;
     style = opening ?? style;
     itemModel = item ?? itemModel;
     points = const [];
@@ -76,8 +93,9 @@ class PlanEditor extends ChangeNotifier {
     notifyListeners();
   }
 
-  void showDraft(List<Pt> outline, {Bi? because}) {
+  void showDraft(List<Pt> outline, {Bi? because, List<Pt> stroke = const []}) {
     draft = outline;
+    ink = stroke;
     problem = because;
     _preview = null;
     notifyListeners();
@@ -86,6 +104,7 @@ class PlanEditor extends ChangeNotifier {
   void setPoints(List<Pt> p) {
     points = p;
     draft = const [];
+    ink = const [];
     problem = null;
     notifyListeners();
   }
@@ -93,6 +112,7 @@ class PlanEditor extends ChangeNotifier {
   void _reset() {
     _preview = null;
     draft = const [];
+    ink = const [];
     problem = null;
   }
 

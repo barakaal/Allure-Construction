@@ -12,5 +12,7 @@ out=${1:-assets/shaders/real.shaderbundle}
   "SceneFragment":{"type":"fragment","file":"shaders/scene.frag"},
   "ShadeVertex":{"type":"vertex","file":"shaders/shade.vert"},
   "ShadeFragment":{"type":"fragment","file":"shaders/shade.frag"},
+  "BlurVertex":{"type":"vertex","file":"shaders/blur.vert"},
+  "BlurFragment":{"type":"fragment","file":"shaders/blur.frag"},
   "SkyVertex":{"type":"vertex","file":"shaders/sky.vert"},
   "SkyFragment":{"type":"fragment","file":"shaders/sky.frag"}}'

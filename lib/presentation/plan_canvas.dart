@@ -301,6 +301,8 @@ class _PlanCanvasState extends ConsumerState<PlanCanvas> {
                           colors: planColors(Theme.of(context).colorScheme),
                           draft: editor.draft,
                           points: editor.points,
+                          ink: editor.ink,
+                          anchor: editor.anchor,
                           refused: editor.problem != null,
                         ),
                       ),

@@ -425,13 +425,23 @@ Future<RoomKit?> _pickKit(BuildContext context, String title, bool sizes) =>
     );
 
 /// Ajoute une pièce type à côté du plan.
-Future<void> addKit(BuildContext context, PlanEditor editor) async {
+Future<void> addKit(
+  BuildContext context,
+  PlanEditor editor, {
+  String? on,
+}) async {
   final kit = await _pickKit(context, context.l.roomTemplates, true);
   if (kit == null || !context.mounted) return;
   final name = context.bi(kit.name);
   await guard(context, () async {
     editor.apply(
-      (p) => attachKitRoom(p, kit, name: name, thickness: PlanTools.thickness),
+      (p) => attachKitRoom(
+        p,
+        kit,
+        name: name,
+        thickness: PlanTools.thickness,
+        wallId: on,
+      ),
     );
     editor
       ..use(EditorTool.select)

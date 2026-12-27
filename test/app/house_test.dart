@@ -1,6 +1,9 @@
 import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/presentation/house_page.dart';
 import 'package:allure_construction/presentation/plan_editor_page.dart';
+import 'package:allure_construction/presentation/plan_painter.dart';
+import 'package:allure_construction/presentation/plan_thumb.dart';
+import 'package:allure_construction/presentation/walk.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +35,7 @@ void main() {
   testWidgets('ajouter un étage reprend le niveau du dessous', (t) async {
     final h = await Harness.start(t, seed: seed);
     await h.tapText('Maison Tremblay');
-    await h.tapText('Nouveau plan');
+    await h.tapText('Ajouter un niveau');
     await h.tapText('Étage au-dessus');
     await h.tapText('Continuer');
     await h.tapText('OK');
@@ -104,7 +107,8 @@ void main() {
     final h = await Harness.start(t, seed: tall);
     await h.tapText('Maison Tremblay');
     await h.tapText('Voir la maison en 3D');
-    // Les étages s'écartent, puis se referment.
+    // Les étages, écartés au départ, se referment puis s'écartent.
+    await h.tap(find.byTooltip('Écarter les étages'));
     await h.tap(find.byTooltip('Écarter les étages'));
     expect(t.takeException(), isNull);
     await h.tapText('Visiter la maison');
@@ -118,6 +122,110 @@ void main() {
     expect(find.text('Descendre · Rez-de-chaussée'), findsOneWidget);
     await h.tapText('Quitter la visite');
     expect(find.text('Visiter la maison'), findsOneWidget);
+    await h.stop();
+  });
+
+  testWidgets('tous les étages sur un plan : toucher une pièce y fait entrer', (
+    t,
+  ) async {
+    final h = await Harness.start(t, seed: tall);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Voir la maison en 3D');
+    ChoiceChip chip(String s) =>
+        t.widget(find.widgetWithText(ChoiceChip, s).first);
+    // Une maison à étages s'ouvre avec ses niveaux l'un sur l'autre.
+    expect(chip('Étages superposés').selected, isTrue);
+    await h.tapText('Côte à côte');
+    final all = await plans(h);
+    final house = Building([for (final (n, p) in all) (n, n, p)]);
+    final painter = t
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((c) => c.painter)
+        .whereType<HousePainter>()
+        .single;
+    final flat = painter.house.flat!,
+        box = find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is HousePainter,
+        );
+    expect(
+      flat.plan.rooms.length,
+      all.fold(0, (n, p) => n + p.$2.rooms.length),
+    );
+    // Une pièce de l'étage, dans le plan réuni.
+    final (room, _) = flat.rooms.last;
+    final (level, own) = flat.origin(room.id);
+    expect(level, 1);
+    final c = RoomCenter.of(flat.plan, room);
+    final at = painter.camera.project(V3(c.dx, c.dy, 0), t.getSize(box))!;
+    await t.tapAt(t.getTopLeft(box) + at);
+    await h.settle();
+    expect(find.text('Quitter la visite'), findsOneWidget);
+    expect(chip(house.levels[1].name).selected, isTrue);
+    expect(chip(own.name).selected, isTrue);
+    // Le petit plan ramène au rez-de-chaussée, première case en bas à gauche.
+    final mini = find.bySemanticsLabel(
+      'Plan de la maison : touchez une pièce pour y aller',
+    );
+    final r = t.getRect(mini);
+    await t.tapAt(r.bottomLeft + const Offset(14, -14));
+    await h.settle();
+    expect(chip('Rez-de-chaussée').selected, isTrue);
+    await h.tapText('Quitter la visite');
+    expect(chip('Côte à côte').selected, isTrue);
+    await h.tapText('Toute la maison');
+    expect(t.takeException(), isNull);
+    await h.stop();
+  });
+
+  testWidgets('projet : une seule maison, ses étages dedans; pièces réunies', (
+    t,
+  ) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await tall(r);
+        // Une pièce dessinée par erreur dans son propre plan.
+        await r.createPlan(
+          project,
+          'Bureau',
+          plan: Plan.empty.addRectangle(
+            name: 'Bureau',
+            length: ft(9),
+            width: ft(12),
+            height: ft(8),
+            thickness: inch('9/2'),
+          ),
+        );
+      },
+    );
+    await h.tapText('Maison Tremblay');
+    expect(find.byType(PlanCard), findsOneWidget);
+    expect(find.byType(HouseThumb), findsOneWidget);
+    expect(find.textContaining('3 étages · 5 pièces'), findsOneWidget);
+    final top = t.getTopLeft(find.text('Étage')).dy;
+    expect(t.getTopLeft(find.text('Rez-de-chaussée')).dy, greaterThan(top));
+
+    final row = find.ancestor(
+      of: find.text('Bureau'),
+      matching: find.byType(ListTile),
+    );
+    await h.tap(
+      find.descendant(of: row, matching: find.byIcon(Icons.more_vert)),
+    );
+    await h.tapText('Mettre sur l’étage « Rez-de-chaussée »');
+    await h.tapText('Annuler');
+    expect(await plans(h), hasLength(3));
+    await h.tap(
+      find.descendant(of: row, matching: find.byIcon(Icons.more_vert)),
+    );
+    await h.tapText('Mettre sur l’étage « Rez-de-chaussée »');
+    await h.tapText('Réunir');
+    final all = await plans(h);
+    expect([for (final p in all) p.$1], ['Rez-de-chaussée', 'Étage']);
+    expect(all.first.$2.rooms.values.last.name, 'Bureau');
+    // L'état d'avant est archivé.
+    final old = await h.run(() => h.repo.watchRevisions(ground).first);
+    expect(old, hasLength(1));
     await h.stop();
   });
 
@@ -175,6 +283,93 @@ void main() {
     expect(find.text('Câble électrique'), findsOneWidget);
     // Colonne d'évacuation absente : dit, jamais inventé.
     expect(find.textContaining('colonne d’évacuation'), findsWidgets);
+    await h.stop();
+  });
+
+  testWidgets('escalier intégré à la structure : bouton, limons, matériaux', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await seed(r);
+        final p = (await r.loadPlan(ground))!.plan;
+        await r.savePlan(
+          ground,
+          p.addItem(newItem(itemType('stairs_l'), p).copyWith(at: Pt.of(2, 2))),
+        );
+      },
+    );
+    Future<Item> stairs() async =>
+        (await plans(h)).single.$2.items.values
+            .firstWhere((i) => i.type == 'stairs_l');
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    final canvas = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is PlanPainter,
+    );
+    final painter = (t.widget(canvas) as CustomPaint).painter! as PlanPainter;
+    await t.tapAt(
+      t.getTopLeft(canvas) + painter.view.toScreen(toOffset(Pt.of(2, 2))),
+    );
+    await h.settle();
+    expect((await stairs()).stringers, isNull);
+    await h.tapText('Structurel');
+    final n = (await stairs()).stringers!;
+    await h.tapText('Détails');
+    await h.tap(find.byTooltip('Un limon de plus'));
+    expect((await stairs()).stringers, n + 1);
+    expect(find.text('Bois restant sous les entailles'), findsOneWidget);
+    for (final g in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
+      await expectLater(t, meetsGuideline(g));
+    }
+    await h.tapText('Structure');
+    await h.tapText('Limon d’escalier');
+    expect(find.textContaining('2x12'), findsWidgets);
+    await h.tap(find.byTooltip('Fermer'));
+    await h.tap(find.byTooltip('Matériaux du plan'));
+    await h.tapText('Escaliers de charpente');
+    expect(t.takeException(), isNull);
+    await h.stop();
+    handle.dispose();
+  });
+
+  testWidgets('un escalier posé fait partie de la structure; un ancien aussi, '
+      'sur demande', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await seed(r);
+        final p = (await r.loadPlan(ground))!.plan;
+        await r.savePlan(
+          ground,
+          p.addItem(newItem(itemType('stairs_l'), p).copyWith(at: Pt.of(2, 2))),
+        );
+      },
+    );
+    Future<List<Item>> stairs() async => [
+      for (final i in (await plans(h)).single.$2.items.values)
+        if (isStairs(i.type)) i,
+    ];
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    // L'ancien ne change pas tout seul.
+    expect((await stairs()).single.stringers, isNull);
+    await h.tapText('Structure');
+    await h.tapText('Intégrer l’escalier à la structure');
+    expect((await stairs()).single.stringers, isNotNull);
+    expect(find.text('Intégrer l’escalier à la structure'), findsNothing);
+    expect(find.text('Limon d’escalier'), findsOneWidget);
+    await h.tapText('2D');
+    await h.tapText('Objets');
+    await t.enterText(find.byType(TextField).last, 'escalier droit');
+    await h.settle();
+    await h.tapText('Escalier droit');
+    await h.tapText('Placer au centre');
+    final all = await stairs();
+    expect(all, hasLength(2));
+    expect(all.every(isFramedStairs), isTrue);
     await h.stop();
   });
 

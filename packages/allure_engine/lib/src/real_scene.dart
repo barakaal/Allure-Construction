@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:rational/rational.dart';
 
 import 'items.dart';
+import 'leaves.dart';
 import 'mesh.dart';
 import 'placement.dart';
 import 'plan.dart';
@@ -12,6 +13,7 @@ import 'shell.dart';
 import 'stairs.dart';
 import 'tracer.dart';
 
+part 'real_cabinets.dart';
 part 'real_models.dart';
 
 V3 _unit(V3 v) => v * (1 / math.max(1e-12, v.length));
@@ -24,6 +26,7 @@ class RealScene {
 
   RealScene._(this.closed);
   final bool closed;
+  Map<String, double> _open = const {};
   final _soup = Soup();
   final _known = <(Matter, int, double, int), int>{};
   final _lamps = <Lamp>[], _portals = <Portal>[];
@@ -33,6 +36,10 @@ class RealScene {
 
   /// [closed] : plafonds posés, lumière par les fenêtres. Sinon la scène est
   /// ouverte au ciel; chaque vue peut escamoter des murs ([Tracer]).
+  ///
+  /// [open] : portes et fenêtres ouvertes, par [leafRef]. En scène close,
+  /// chaque vantail garde un nom ([leafName]) : la puce graphique le déplace
+  /// sans rien reconstruire.
   static TraceScene of(
     Plan plan, {
     bool closed = true,
@@ -42,8 +49,9 @@ class RealScene {
     Mood mood = Mood.day,
     bool? lights,
     double? grade,
+    Map<String, double> open = const {},
   }) {
-    final s = RealScene._(closed);
+    final s = RealScene._(closed).._open = open;
     // Le plancher de chaque niveau s'ouvre au-dessus des escaliers du dessous.
     final pile = [(plan, 0.0), ...others]..sort((a, b) => a.$2.compareTo(b.$2));
     final low = grade ?? pile.first.$2;
@@ -185,6 +193,7 @@ class RealScene {
         [for (final p in f.points) V3(p.x, p.y, dz)],
         m,
         const V3(0, 0, 1),
+        grow: .0008,
       );
     }
     // Seuils : le plancher passe sous les portes et les passages.
@@ -235,17 +244,23 @@ class RealScene {
     }
     for (final w in plan.walls.values) {
       for (final f in wallSkin(plan, w)) {
+        final ref = f.leaf == null ? '' : leafRef(dz, f.ref!);
+        final t = _open[ref];
         _soup
-          ..attach(cut ? f.host : null)
+          ..attach(
+            closed && f.leaf != null
+                ? leafName(ref, f.leaf!)
+                : (cut ? f.host : null),
+          )
           ..shell = f.kind == FaceKind.wall || f.kind == FaceKind.wallEdge;
-        _face(f, dz);
+        _face(t == null ? f : swung(plan, [f], {f.ref!: t}).single, dz);
       }
     }
     for (final i in plan.items.values) {
       final mount = itemType(i.type).mount;
       // Sans plafond, un luminaire flotterait dans le vide.
       if (!closed && mount == Mount.ceiling && dz == 0) continue;
-      _soup.attach(cut && mount == Mount.wall ? i.wallId : null);
+      _soup.attach(cut ? hangsOn(i) : null);
       _soup.shell = false;
       if (closed || dz == 0) _boxes.add(_boxOf(i, dz));
       final r = plan.roomAt(i.at);
@@ -336,11 +351,33 @@ class RealScene {
         _ => _mat(Matter.paint, color),
       };
     }
-    _polygon([for (final p in f.points) V3(p.x, p.y, p.z + dz)], m, n);
+    _polygon(
+      [for (final p in f.points) V3(p.x, p.y, p.z + dz)],
+      m,
+      n,
+      grow: f.kind == FaceKind.wall ? .0008 : 0,
+    );
+  }
+
+  /// Contour de [p] repoussé de [by] vers l'extérieur, dans son plan.
+  static List<V3> _grown(List<V3> p, V3 n, double by) {
+    final k = p.length, out = <V3>[];
+    for (var i = 0; i < k; i++) {
+      final a = _unit(p[i] - p[(i + k - 1) % k]);
+      final b = _unit(p[(i + 1) % k] - p[i]);
+      final u = a.cross(n), v = b.cross(n), c = 1 + u.dot(v);
+      // Pointe très aiguë : on s'en tient à un débord droit.
+      out.add(p[i] + (u + v) * (c < .3 ? by : by / c));
+    }
+    return out;
   }
 
   /// Polygone plan, concave au besoin; trame en mètres dans son plan.
-  void _polygon(List<V3> p, int mat, V3 n) {
+  ///
+  /// [grow] : débord en mètres, pour qu'aucun jour ne perce entre deux faces
+  /// voisines dont les sommets ne coïncident pas.
+  void _polygon(List<V3> p, int mat, V3 n, {double grow = 0}) {
+    if (grow > 0) p = _grown(p, n, grow);
     // u horizontal, v vers le haut de la face.
     final flat = n.z.abs() > .999;
     final u = flat ? const V3(1, 0, 0) : _unit(const V3(0, 0, 1).cross(n));

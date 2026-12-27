@@ -5,6 +5,7 @@ import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/platform/scan_bridge.dart';
 import 'package:allure_construction/presentation/plan_panel.dart';
 import 'package:allure_construction/presentation/plan_painter.dart';
+import 'package:allure_construction/presentation/web_page.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,25 @@ import 'package:material_ui/material_ui.dart';
 import 'harness.dart';
 
 void main() {
+  testWidgets('une référence ouvre sa page officielle dans l’application', (
+    t,
+  ) async {
+    final h = await Harness.start(t);
+    await h.tap(find.byTooltip('Réglages'));
+    await h.tapText('Trouver ma municipalité');
+    expect(find.byType(WebPage), findsOneWidget);
+    expect(find.text('www.quebec.ca'), findsOneWidget);
+    // Sans vue web, comme dans cet essai, le navigateur prend le relais.
+    await h.tapText('Ouvrir dans le navigateur');
+    expect(
+      h.gateway.opened.single.path,
+      '/gouvernement/portrait-quebec/repertoire-municipalites',
+    );
+    await h.tap(find.byTooltip('Fermer'));
+    expect(find.text('Trouver ma municipalité'), findsOneWidget);
+    await h.stop();
+  });
+
   testWidgets('calcul rapide hors ligne puis enregistrement et restauration', (
     t,
   ) async {
@@ -345,6 +365,48 @@ void main() {
     expect(
       (await h.run(() => h.repo.watchRevisions(ids.$2).first)).single.reason,
       'Avant intégration d’un relevé',
+    );
+    await h.stop();
+  });
+
+  testWidgets('comparer les quincailleries du Québec', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        final p = await r.createProject('P');
+        await r.saveEstimate(
+          projectId: p,
+          name: 'Gypse',
+          calculatorId: 'drywall',
+          params: {'area': sf(300)},
+        );
+      },
+    );
+    await h.tapText('P');
+    await h.tapText('Achats');
+    expect(find.textContaining('Canac · indicatif'), findsWidgets);
+    for (final s in ['BMR', 'Patrick Morin', 'Réno-Dépôt', 'RONA']) {
+      expect(find.textContaining('$s · '), findsWidgets, reason: s);
+    }
+    // Magasin préféré : ses prix passent d'abord, puis on revient.
+    final bmr = find.ancestor(
+      of: find.textContaining(RegExp(r'^BMR · \d+/')),
+      matching: find.byType(ChoiceChip),
+    );
+    await h.tap(bmr);
+    expect(find.textContaining('BMR · indicatif'), findsWidgets);
+    await h.tap(bmr);
+    expect(find.textContaining('BMR · indicatif'), findsNothing);
+    // Prix d'un magasin retenu pour un article.
+    await h.tap(find.byTooltip('Utiliser le prix de Patrick Morin').first);
+    expect(find.text('Patrick Morin'), findsNothing);
+    expect(find.textContaining('Patrick Morin'), findsWidgets);
+    // Un magasin sans prix relevé s'ouvre en recherche.
+    await h.tap(find.byType(TextButton).first);
+    await h.tap(find.widgetWithText(ActionChip, 'Réno-Dépôt').last);
+    expect(
+      h.gateway.opened.last.queryParameters['q'],
+      allOf(contains('site:renodepot.com'), isNot(contains('canac'))),
     );
     await h.stop();
   });

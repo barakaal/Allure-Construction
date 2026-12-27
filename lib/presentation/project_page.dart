@@ -143,92 +143,230 @@ class _PlansTab extends ConsumerWidget {
         if (b.project.notes.isNotEmpty) Text(b.project.notes),
         if (b.plans.isEmpty)
           Padding(padding: const EdgeInsets.all(8), child: Text(l.noPlans)),
-        if (b.plans.any((p) => p.plan.rooms.isNotEmpty))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: FilledButton.tonalIcon(
-              onPressed: () => context.go('/project/${b.project.id}/house'),
-              icon: const Icon(Icons.home_work_outlined),
-              label: Text(l.seeHouse),
-            ),
+        if (_levels.isNotEmpty) _house(context, ref, fmt),
+        if (b.plans.isEmpty) ...[
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: () => _add(context, ref),
+            icon: const Icon(Icons.add),
+            label: Text(l.newPlan),
           ),
-        if (b.house.levels.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton.icon(
-              onPressed: () => context.go('/project/${b.project.id}/levels'),
-              icon: const Icon(Icons.layers_outlined),
-              label: Text(l.allLevels),
-            ),
+        ],
+        if (_separate.isNotEmpty) SectionTitle(l.separatePlans),
+        for (final row in _separate) _tile(context, ref, row, fmt),
+        if (_levels.isEmpty && b.plans.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: () => _add(context, ref),
+            icon: const Icon(Icons.add),
+            label: Text(l.addLevel),
           ),
-        for (final row in b.plans) _tile(context, ref, row, fmt),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: () => _add(context, ref),
-          icon: const Icon(Icons.add),
-          label: Text(l.newPlan),
-        ),
       ],
     );
   }
 
-  Widget _tile(BuildContext context, WidgetRef ref, PlanRow row, Fmt fmt) {
-    final l = context.l, plan = row.plan, repo = ref.read(repositoryProvider);
-    final area = plan.rooms.values.fold(
+  static LevelRole _role(PlanRow p) => p.plan.shell.role;
+
+  /// Niveaux de la maison, du plus haut au plus bas.
+  List<PlanRow> get _levels => [
+    ...b.plans.where((p) => _role(p) == LevelRole.storey).toList().reversed,
+    ...b.plans.where((p) => _role(p) == LevelRole.basement),
+  ];
+
+  /// Variantes et bâtiments qui ne font pas partie de la maison.
+  List<PlanRow> get _separate => [
+    for (final p in b.plans)
+      if (_role(p) == LevelRole.separate) p,
+  ];
+
+  static Quantity _area(Plan plan) => plan.rooms.values.fold(
+    Quantity.zero(Dimension.area),
+    (s, r) => s + RoomTakeoff.of(plan, r).floorArea,
+  );
+
+  /// La maison en une seule carte : maquette, puis ses étages en lignes.
+  Widget _house(BuildContext context, WidgetRef ref, Fmt fmt) {
+    final l = context.l, base = '/project/${b.project.id}';
+    final drawn = b.house.levels;
+    final area = drawn.fold(
       Quantity.zero(Dimension.area),
-      (s, r) => s + RoomTakeoff.of(plan, r).floorArea,
+      (s, x) => s + _area(x.plan),
     );
-    void open() => context.go('/project/${b.project.id}/plan/${row.id}');
+    void see() => context.go('$base/house');
     return PlanCard(
-      plan: plan,
-      name: row.name,
-      onTap: open,
-      child: ListTile(
-        title: Text(row.name),
-        subtitle: Text(l.planSummary(plan.rooms.length, fmt.area(area))),
-        onTap: open,
-        trailing: PopupMenuButton<bool?>(
-          itemBuilder: (_) => [
-            PopupMenuItem(value: true, child: Text(l.rename)),
-            PopupMenuItem(
-              onTap: () =>
-                  // Une variante ne s'empile pas sur la maison.
-                  repo.createPlan(
-                    b.project.id,
-                    l.copyOf(row.name),
-                    plan: plan.updateShell(
-                      plan.shell.copyWith(role: LevelRole.separate),
-                    ),
-                  ),
-              child: Text(l.duplicatePlan),
-            ),
-            PopupMenuItem(value: false, child: Text(l.delete)),
-          ],
-          onSelected: (rename) async {
-            if (rename == null) return;
-            if (rename) {
-              final n = await askText(
-                context,
-                title: l.levelName,
-                initial: row.name,
-              );
-              if (n != null) await repo.renamePlan(row.id, n);
-            } else if (await confirm(
-              context,
-              title: l.deletePlan(row.name),
-              message: l.deletePlanWarning,
-              action: l.delete,
-            )) {
-              await repo.deletePlan(
-                row.id,
-                reason: Bi(
-                  'Le plan « ${row.name} » a été supprimé.',
-                  'Plan “${row.name}” was deleted.',
+      plan: drawn.firstOrNull?.plan,
+      house: b.house,
+      name: l.house,
+      onTap: see,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (drawn.isNotEmpty) ...[
+            ListTile(
+              title: Text(
+                l.house,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              subtitle: Text(
+                l.houseSummary(
+                  drawn.length,
+                  drawn.fold(0, (n, x) => n + x.plan.rooms.length),
+                  fmt.area(area),
                 ),
-              );
-            }
-          },
-        ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: FilledButton.icon(
+                onPressed: see,
+                icon: const Icon(Icons.home_work_outlined),
+                label: Text(l.seeHouse),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (final row in _levels) ...[
+            const Divider(height: 1),
+            _row(
+              context,
+              ref,
+              row,
+              fmt,
+              leading: Icon(
+                _role(row) == LevelRole.basement
+                    ? Icons.foundation
+                    : Icons.layers_outlined,
+              ),
+            ),
+          ],
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: () => _add(context, ref),
+                  icon: const Icon(Icons.add),
+                  label: Text(l.addLevel),
+                ),
+                if (drawn.length > 1)
+                  TextButton.icon(
+                    onPressed: () => context.go('$base/levels'),
+                    icon: const Icon(Icons.grid_view),
+                    label: Text(l.allLevels),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Met les pièces de [row] sur l'étage [to] : une maison dessinée pièce par
+  /// pièce, chacune dans son plan, redevient un seul étage.
+  Future<void> _join(
+    BuildContext context,
+    WidgetRef ref,
+    PlanRow row,
+    PlanRow to,
+  ) async {
+    final l = context.l;
+    if (!await confirm(
+          context,
+          title: l.joinTitle(row.name, to.name),
+          message: l.joinWarning(row.name, to.name),
+          action: l.joinAction,
+        ) ||
+        !context.mounted) {
+      return;
+    }
+    await guard(
+      context,
+      () => ref
+          .read(repositoryProvider)
+          .joinPlan(
+            row.id,
+            to.id,
+            revision: l.revisionBeforeEdit,
+            reason: Bi(
+              'Les pièces de « ${row.name} » sont passées sur « ${to.name} ».',
+              'The rooms of “${row.name}” moved onto “${to.name}”.',
+            ),
+          ),
+    );
+  }
+
+  /// Plan à part, avec sa propre maquette.
+  Widget _tile(BuildContext context, WidgetRef ref, PlanRow row, Fmt fmt) =>
+      PlanCard(
+        plan: row.plan,
+        name: row.name,
+        onTap: () => context.go('/project/${b.project.id}/plan/${row.id}'),
+        child: _row(context, ref, row, fmt),
+      );
+
+  Widget _row(
+    BuildContext context,
+    WidgetRef ref,
+    PlanRow row,
+    Fmt fmt, {
+    Widget? leading,
+  }) {
+    final l = context.l, plan = row.plan, repo = ref.read(repositoryProvider);
+    return ListTile(
+      leading: leading,
+      title: Text(row.name),
+      subtitle: Text(l.planSummary(plan.rooms.length, fmt.area(_area(plan)))),
+      onTap: () => context.go('/project/${b.project.id}/plan/${row.id}'),
+      trailing: PopupMenuButton<bool?>(
+        itemBuilder: (_) => [
+          PopupMenuItem(value: true, child: Text(l.rename)),
+          PopupMenuItem(
+            onTap: () =>
+                // Une variante ne s'empile pas sur la maison.
+                repo.createPlan(
+                  b.project.id,
+                  l.copyOf(row.name),
+                  plan: plan.updateShell(
+                    plan.shell.copyWith(role: LevelRole.separate),
+                  ),
+                ),
+            child: Text(l.duplicatePlan),
+          ),
+          if (plan.rooms.isNotEmpty)
+            for (final to in _levels)
+              if (to.id != row.id)
+                PopupMenuItem(
+                  onTap: () => _join(context, ref, row, to),
+                  child: Text(l.joinLevel(to.name)),
+                ),
+          PopupMenuItem(value: false, child: Text(l.delete)),
+        ],
+        onSelected: (rename) async {
+          if (rename == null) return;
+          if (rename) {
+            final n = await askText(
+              context,
+              title: l.levelName,
+              initial: row.name,
+            );
+            if (n != null) await repo.renamePlan(row.id, n);
+          } else if (await confirm(
+            context,
+            title: l.deletePlan(row.name),
+            message: l.deletePlanWarning,
+            action: l.delete,
+          )) {
+            await repo.deletePlan(
+              row.id,
+              reason: Bi(
+                'Le plan « ${row.name} » a été supprimé.',
+                'Plan “${row.name}” was deleted.',
+              ),
+            );
+          }
+        },
       ),
     );
   }

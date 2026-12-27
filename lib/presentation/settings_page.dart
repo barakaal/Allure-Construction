@@ -6,6 +6,7 @@ import '../application/providers.dart';
 import 'format.dart';
 import 'param_form.dart';
 import 'price_sheet.dart';
+import 'web_page.dart';
 import 'widgets.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -81,21 +82,8 @@ class SettingsPage extends ConsumerWidget {
             ),
           SectionTitle(l.references),
           Notice(l.referencesNotice, icon: Icons.gavel),
-          for (final r in ruleBook.rules)
-            Card(
-              child: ListTile(
-                title: Text(context.bi(r.title)),
-                subtitle: Text(
-                  '${context.bi(r.jurisdiction)}\n${context.bi(r.scope)}',
-                ),
-                isThreeLine: true,
-                trailing: Text(switch (r.validation) {
-                  RuleValidation.unverified => l.ruleUnverified,
-                  RuleValidation.verified => l.ruleVerified,
-                  RuleValidation.superseded => l.ruleSuperseded,
-                }),
-              ),
-            ),
+          Text(l.rulesRead(rulesRead)),
+          for (final r in ruleBook.rules) _RuleCard(r),
           SectionTitle(l.about),
           Text(l.aboutText),
           TextButton(
@@ -112,6 +100,65 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
             child: Text(l.licenses),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Référence, son édition et ses pages officielles, ouvertes dans l'app.
+class _RuleCard extends StatelessWidget {
+  const _RuleCard(this.rule);
+  final RegulatoryRule rule;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l, r = rule, from = r.effectiveFrom;
+    void open(RuleLink k) => showWebPage(
+      context,
+      title: context.bi(r.title),
+      uri: Uri.parse(context.bi(k.url)),
+    );
+    final edition = [
+      if (r.edition != null) l.ruleEdition(r.edition!),
+      ?r.reference,
+      if (from != null) l.ruleSince(from.toIso8601String().substring(0, 10)),
+    ].join(' · ');
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            title: Text(context.bi(r.title)),
+            subtitle: Text(
+              [
+                context.bi(r.jurisdiction),
+                if (edition.isNotEmpty) edition,
+                context.bi(r.scope),
+                switch (r.validation) {
+                  RuleValidation.unverified => l.ruleUnverified,
+                  RuleValidation.verified => l.ruleVerified,
+                  RuleValidation.superseded => l.ruleSuperseded,
+                },
+              ].join('\n'),
+            ),
+            onTap: r.links.isEmpty ? null : () => open(r.links.first),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Wrap(
+              spacing: 4,
+              children: [
+                for (final k in r.links)
+                  TextButton.icon(
+                    onPressed: () => open(k),
+                    icon: const Icon(Icons.menu_book_outlined),
+                    label: Text(context.bi(k.label)),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

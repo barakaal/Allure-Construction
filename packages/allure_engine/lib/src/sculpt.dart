@@ -324,7 +324,9 @@ class Sculpt {
     int mat, {
     double droop = 0,
     double fold = .25,
-    int cuts = 5,
+    int cuts = 7,
+    int across = 2,
+    double ripple = 0,
     double widest = .45,
   }) {
     final id = _leafId++ % 97;
@@ -334,7 +336,7 @@ class Sculpt {
     side = _unit(side);
     final up = _unit(side.cross(along));
     sheet(
-      2,
+      across,
       cuts,
       (u, v) {
         final a = 2 * u - 1;
@@ -346,7 +348,10 @@ class Sculpt {
         return from +
             along * v +
             side * (a * w) +
-            up * (a.abs() * w * fold) -
+            // Limbe creusé, bord un peu ondulé.
+            up *
+                (a.abs() * w * fold +
+                    a * a * ripple * width * math.sin(v * 19 + id + a)) -
             V3(0, 0, droop * v * v);
       },
       mat,

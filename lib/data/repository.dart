@@ -271,6 +271,20 @@ class ProjectRepository {
     },
   );
 
+  /// Déplace les pièces du plan [from] sur l'étage [to], puis retire [from].
+  /// L'état de [to] avant la réunion est archivé sous [revision].
+  Future<void> joinPlan(
+    String from,
+    String to, {
+    required String revision,
+    required Bi reason,
+  }) => db.transaction(() async {
+    final a = await loadPlan(from), b = await loadPlan(to);
+    if (a == null || b == null || a.projectId != b.projectId) return;
+    await savePlan(to, joinPlans(b.plan, a.plan), revision: revision);
+    await deletePlan(from, reason: reason);
+  });
+
   /// Enregistre le plan et recalcule, dans la même transaction, toutes les
   /// estimations qui en dépendent. [revision] archive d'abord l'état actuel.
   Future<void> savePlan(String id, Plan plan, {String? revision}) =>

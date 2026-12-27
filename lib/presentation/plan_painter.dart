@@ -233,6 +233,8 @@ class PlanPainter extends CustomPainter {
     required this.textStyle,
     this.draft = const [],
     this.points = const [],
+    this.ink = const [],
+    this.anchor,
     this.refused = false,
     this.under,
     this.networks,
@@ -254,6 +256,12 @@ class PlanPainter extends CustomPainter {
 
   /// Tracé en cours et sommets déjà posés, aux axes des murs.
   final List<Pt> draft, points;
+
+  /// Trait brut du doigt.
+  final List<Pt> ink;
+
+  /// Mur sur lequel la prochaine pièce s'appuie.
+  final String? anchor;
   final bool refused;
 
   @override
@@ -652,6 +660,23 @@ class PlanPainter extends CustomPainter {
 
   void _drafts(Canvas canvas) {
     final color = refused ? colors.refused : colors.accent;
+    if (scene.plan.walls[anchor] case final w?) {
+      canvas.drawLine(
+        view.toScreen(toOffset(scene.plan.start(w))),
+        view.toScreen(toOffset(scene.plan.end(w))),
+        Paint()
+          ..color = colors.accent
+          ..strokeWidth = math.max(5, w.thickness.toDouble() * view.scale),
+      );
+    }
+    if (ink.length > 1) {
+      canvas.drawPath(
+        Path()..addPolygon([
+          for (final p in ink) view.toScreen(toOffset(p)),
+        ], false),
+        inkPaint(colors),
+      );
+    }
     if (draft.length > 1) {
       final path = Path()
         ..addPolygon(
@@ -866,6 +891,8 @@ class PlanPainter extends CustomPainter {
       old.colors != colors ||
       old.draft != draft ||
       old.points != points ||
+      old.ink != ink ||
+      old.anchor != anchor ||
       old.refused != refused ||
       old.fmt.imperial != fmt.imperial ||
       old.fmt.lang != fmt.lang ||
@@ -986,6 +1013,14 @@ Handle? handleAt(
 }
 
 /// Poignée : pastille blanche cerclée; la rotation porte une flèche courbe.
+/// Trait de crayon sous le doigt.
+Paint inkPaint(PlanColors colors) => Paint()
+  ..color = colors.text.withValues(alpha: .45)
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = 4
+  ..strokeJoin = StrokeJoin.round
+  ..strokeCap = StrokeCap.round;
+
 void drawHandle(
   Canvas canvas,
   Offset at,
@@ -1003,6 +1038,17 @@ void drawHandle(
     )
     ..drawCircle(at, radius, Paint()..color = colors.accent)
     ..drawCircle(at, radius - 3, Paint()..color = colors.handle);
+  if (icon == HandleKind.extend) {
+    final plus = Paint()
+      ..color = colors.accent
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas
+      ..drawCircle(at, 14, Paint()..color = colors.accent)
+      ..drawCircle(at, 12, Paint()..color = colors.handle)
+      ..drawLine(at - const Offset(6, 0), at + const Offset(6, 0), plus)
+      ..drawLine(at - const Offset(0, 6), at + const Offset(0, 6), plus);
+  }
   if (icon != HandleKind.itemTurn) return;
   canvas.drawArc(
     Rect.fromCircle(center: at, radius: radius - 5),

@@ -40,10 +40,10 @@ int stairRisers(Item i) {
 
 StairLayout stairLayout(Item i) {
   final n = stairRisers(i), riser = i.height / rat(n);
-  final (a, b) = _flights(i.type, n);
+  final (a, b) = stairFlightTreads(i.type, n);
   final run = switch (i.type) {
     'stairs' => i.depth / rat(n - 1),
-    'stairs_l' => a == 0 ? null : (i.depth - _landing(i)) / rat(a),
+    'stairs_l' => a == 0 ? null : (i.depth - stairLanding(i)) / rat(a),
     'stairs_u' =>
       a == 0 ? null : (i.depth - i.width / rat(2)) / rat(math.max(a, b)),
     _ => null,
@@ -52,10 +52,10 @@ StairLayout stairLayout(Item i) {
 }
 
 /// Côté du palier carré d'un quart tournant.
-Rational _landing(Item i) => minR(i.width, i.depth) * rat('43/100');
+Rational stairLanding(Item i) => minR(i.width, i.depth) * rat('43/100');
 
 /// Marches avant et après le palier.
-(int, int) _flights(String type, int risers) {
+(int, int) stairFlightTreads(String type, int risers) {
   if (type != 'stairs_l' && type != 'stairs_u') return (risers - 1, 0);
   final rest = math.max(0, risers - 2);
   return ((rest + 1) ~/ 2, rest ~/ 2);
@@ -124,8 +124,8 @@ List<ItemPart> _stairParts(Item i) {
   switch (i.type) {
     case 'stairs_l':
       // Première volée le long de la gauche, palier au fond, puis à droite.
-      final (a, b) = _flights(i.type, n);
-      final l = _landing(i).toDouble(), lx = l / w, ly = l / d;
+      final (a, b) = stairFlightTreads(i.type, n);
+      final l = stairLanding(i).toDouble(), lx = l / w, ly = l / d;
       for (var k = 0; k < a; k++) {
         step(0, lx, (1 - ly) * k / a, (1 - ly) * (k + 1) / a, k + 1);
       }
@@ -142,7 +142,7 @@ List<ItemPart> _stairParts(Item i) {
       rail(lx - tx, lx, 0, 1 - ly, 1 / n, (a + 1) / n);
       rail(lx, 1, 1 - ly, 1 - ly + ty, (a + 1) / n, (n - 1) / n);
     case 'stairs_u':
-      final (a, b) = _flights(i.type, n);
+      final (a, b) = stairFlightTreads(i.type, n);
       final ly = math.min(.6, w / 2 / d), m = math.max(a, b);
       for (var k = 0; k < a; k++) {
         final y = (1 - ly) * (m - a + k) / m;
@@ -234,7 +234,7 @@ List<(double, double)> stairPath(Item i) {
   final w = i.width.toDouble(), d = i.depth.toDouble();
   switch (i.type) {
     case 'stairs_l':
-      final l = _landing(i).toDouble(), x = l / w / 2, y = 1 - l / d / 2;
+      final l = stairLanding(i).toDouble(), x = l / w / 2, y = 1 - l / d / 2;
       return [(x, 0), (x, y), (1, y)];
     case 'stairs_u':
       final y = 1 - math.min(.6, w / 2 / d) / 2;

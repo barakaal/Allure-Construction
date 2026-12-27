@@ -107,6 +107,18 @@ class _ScanPageState extends ConsumerState<ScanPage> {
               'height': l.scanHeight,
               'closure': l.scanClosure,
               'indicative': l.scanIndicative,
+              'scanFloor': l.scanFindFloor,
+              'takeHeight': l.scanTakeHeight,
+              'ceilingReady': l.scanCeilingReady,
+              'holdStill': l.scanHoldStill,
+              'unstable': l.scanUnstable,
+              'tooFar': l.scanTooFar,
+              'tooClose': l.scanTooClose,
+              'cornerFound': l.scanCornerFound,
+              'magnet': l.scanMagnet,
+              'tooDark': l.scanTooDark,
+              'tooFast': l.scanTooFast,
+              'tooPlain': l.scanTooPlain,
             },
           );
       if (c == null || !mounted) return;

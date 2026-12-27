@@ -46,7 +46,7 @@ Date | phase | changements | tests et résultats | blocages | décisions | proch
 - Taxes par défaut 5 % et 9,975 % : modifiables, **à vérifier** par l'utilisateur.
 - Icônes générées par redimensionnement du logo original, inchangé. À 228 px, l'icône iOS de 1024 px est un agrandissement un peu flou : une source plus grande est souhaitable avant publication.
 - Identifiant `ca.allureconstruction.allure_construction` provisoire. Il devient définitif à la première publication.
-- APK de débogage téléchargeable depuis la CI pendant 14 jours, avec l'accord du propriétaire, pour les essais sur appareils (`.github/workflows/ci.yml`). La clé de débogage change à chaque compilation : il faut désinstaller avant d'installer une autre version, donc sauvegarder ses projets d'abord.
+- APK de débogage téléchargeable depuis la CI pendant 14 jours, avec l'accord du propriétaire, pour les essais sur appareils (`.github/workflows/ci.yml`). La clé de débogage de la CI peut changer : pour les essais du propriétaire, le même APK est signé avec une clé de débogage locale stable, et les versions s'installent l'une sur l'autre.
 
 ### Tests réellement exécutés
 | Vérification | Résultat |
@@ -298,3 +298,224 @@ Demande du propriétaire : se servir des skills ajoutés pour améliorer l'appli
 
 ### Prochaine action
 Réduire la mémoire graphique du mode réel et viser 60 images par seconde; essayer l'application sur iPhone.
+
+## Session du 2026-12-26 (soir) — étages sur un même plan, escaliers de charpente
+Demandes du propriétaire : corriger les marbrures, dépasser 60 images par seconde, voir tous les étages sur un même plan, objets plus réalistes; pouvoir intégrer un escalier à la structure.
+
+### Changements
+- Mode réel : lumière du soleil adoucie sans grain, reflets de la pièce, bois et literie refaits, 28 meubles et appareils sculptés de plus (`real_cabinets.dart`), cadence de l'écran demandée au téléphone (`MainActivity.kt`).
+- Maison : vue « Tous sur un plan »; toucher une pièce y fait entrer (`house_page.dart`, `building.dart`).
+- Escalier « Structurel » (`stair_framing.dart`, nouveau) : limons entaillés, marches, contremarches, planche de suspension, palier sur poteaux. Une couleur par pièce dans la vue Structure, une étape de montage, une liste « Escaliers de charpente » liée au coût.
+
+### Décisions
+- L'option est par escalier et désactivée au départ. Champ facultatif `stringers` dans le plan : les anciens plans se lisent sans changement, aucune migration. Une version antérieure de l'application ignore l'option.
+- Un escalier structurel n'est plus compté comme objet acheté. Le colimaçon reste un objet préfabriqué.
+- Aucun connecteur de métal dessiné. Aucune règle citée : l'article du code sur les limons n'a pas pu être lu. Sections (2x12, 2x10, 4x4), entraxe de départ des limons (600 mm) et clous sont des hypothèses, résultat non certifié.
+- Un escalier trop raide pour un limon entaillé est refusé avec une explication.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. `dart test` (moteur) : 242 réussis. `flutter test` : 71 réussis dans `test/app`, 1 ignoré faute de puce graphique; 9 réussis dans `test/data` et `test/drift`.
+- Images regardées : `docs/renders/escalier_structurel.jpg`, `docs/renders/application_mode_reel.jpg`.
+
+### Erreurs rencontrées
+- **Installation refusée sur le Z Fold** : signature différente. La clé d'essai était dans un cache de la CI réservé à la PR n° 1; après la fusion, une nouvelle clé a été créée. L'ancienne n'est plus accessible. Rien n'a été désinstallé.
+
+### Prochaine action
+Avec l'accord du propriétaire : sauvegarder ses projets, réinstaller une fois avec une clé stable gardée hors de Git, restaurer, puis mesurer la fluidité. La cadence de 60 images par seconde n'est pas encore mesurée sur cette version.
+
+## Session du 2026-12-26 (nuit) — main levée, portes ouvrantes, pièce sur un mur
+Demande du propriétaire : dessiner à la main des murs et des pièces, ouvrir portes et fenêtres en se déplaçant, ajouter des pièces sur le mur sélectionné.
+
+### Fichiers
+- `packages/allure_engine/lib/src/freehand.dart` (nouveau) : `readInk` lit un trait et le redresse; `applyInk` l'ajoute au plan; `draftOnWall` appuie une pièce sur un mur.
+- `packages/allure_engine/lib/src/leaves.dart` (nouveau) : vantaux mobiles de chaque modèle de porte et de fenêtre, porte devant soi.
+- `plan.dart` : `splitRoom` accepte une cloison coudée (`via`). `furnish.dart` : pièce modèle contre un mur donné. `mesh.dart`, `real_scene.dart` : chaque vantail est numéroté.
+- `lib/application/plan_editor.dart`, `plan_tools.dart` : outil « Main levée », mur d'appui, poignée « + ».
+- `lib/presentation/doors.dart` (nouveau); `plan_3d_view.dart`, `house_page.dart`, `scene3d.dart`, `real_gpu.dart`, `real_view.dart`, `editor_bars.dart`, `plan_canvas.dart`, `plan_painter.dart`; `shaders/scene.vert`, `shade.vert` et le paquet de shaders.
+
+### Décisions
+- Main levée, en 2D et en 3D : une boucle fait une pièce, un trait dans une pièce fait un mur (droit ou en L), un trait dehors qui rejoint deux fois la maison fait une pièce accolée. Des murs dessinés un à un attendent que le contour se ferme. Le résultat est déterministe : cotes intérieures rondes (3 po ou 5 cm), alignement sur les murs voisins. Une annulation retire un dessin.
+- Mur extérieur choisi : tirer le « + », dessiner la pièce, prendre une pièce modèle, ou saisir des mesures. L'outil « Pièce » s'appuie aussi sur ce mur.
+- « Dessiner au doigt » s'appelle maintenant « Tracer un rectangle », pour ne pas le confondre avec la main levée.
+- Visite : toucher une porte ou une fenêtre l'ouvre ou la ferme; un bouton l'offre aussi quand elle est devant soi; une porte s'ouvre seule quand on marche vers elle. Rien n'est enregistré dans le plan.
+- Mode réel : la lumière indirecte reste celle des portes fermées; ombres du soleil, reflets et « HD » suivent les portes. Recalculer la lumière à chaque porte ferait saccader la visite.
+- Les mouvements sont une illustration : ils ne remplacent pas les dégagements du fabricant. Une porte ouverte peut traverser un meuble.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 286 réussis |
+| `flutter test` (application, données, migrations) | 83 réussis, 1 ignoré (lancé à part, ligne suivante) |
+| `gpu_test.dart` sur puce graphique simulée | 1 réussi |
+| Contrôle visuel | Regardés en 2D : trait, pièces, mur choisi, « + ». Regardés en 3D dessin et réel : portes battantes, pliantes, coulissantes et de garage, fenêtres, à trois degrés d'ouverture |
+| Téléphone | **Non testé** : ni installation, ni fluidité de cette version |
+
+### Erreurs rencontrées et corrigées
+- Mode réel : quand la puce graphique prend du retard, les réglages de la carte d'ombre et de la sonde de reflets pouvaient être réécrits avant usage; le soleil traversait alors les murs, ou les reflets prenaient une teinte fausse jusqu'au changement suivant. Ces deux passes ont maintenant leurs propres tampons.
+- Trois murs dessinés un à un se refermaient trop tôt en triangle : le contour attend maintenant le dernier mur, d'équerre.
+
+### Limites
+- La face extérieure d'une porte d'entrée ouverte garde sa lumière de dehors et paraît trop claire à l'intérieur.
+- Quelques points isolés d'un pixel restent aux arêtes en mode réel.
+
+### Prochaine action
+Installer cette version sur le téléphone par-dessus la précédente, puis mesurer la fluidité et la mémoire dans une pièce meublée (objectif : 60 images par seconde ou plus).
+
+## Session du 2026-12-26 (nuit, suite) — hauteur des objets déplacés
+Constat du propriétaire : des décorations déplacées tombaient au niveau 0 du plancher.
+
+### Causes et corrections
+| Cause | Correction |
+|---|---|
+| Seul le centre de l'objet comptait : au bord d'une table, il tombait | Il reste dessus jusqu'à 15 cm au-delà du bord, ramené sur le meuble |
+| Tablette murale, comptoir seul, bibliothèque et réfrigérateur ne portaient rien | Toute surface plane assez large porte; hauteur prise sur la forme du meuble (matelas et assise compris, et non le dossier) |
+| En 3D, toucher une table visait le plancher derrière | Le dessus touché est utilisé |
+| Objet mural : le doigt hors du mur le descendait au sol | Il garde sa hauteur hors du mur et quand on glisse de côté; un geste vertical la change |
+| Hauteur réglée à la main effacée par un déplacement | Conservée, au plafond comme sur une surface |
+| Meuble déplacé, tourné ou agrandi : ce qu'il portait restait en l'air | Les objets posés suivent; ceux d'une tablette murale suivent aussi son mur |
+
+Loin de tout meuble, un objet de surface dont la hauteur n'a pas été réglée à la main va toujours au sol. Les objets déjà tombés dans un plan existant ne sont pas relevés d'office : les glisser sur leur meuble suffit.
+
+### Fichiers
+`packages/allure_engine/lib/src/placement.dart` (`supportFor`, `carryItem`, `hangsOn`), `mesh.dart`, `real_scene.dart`, `lib/application/plan_tools.dart`, `lib/presentation/plan_3d_view.dart`, `editor_bars.dart`, `plan_panel.dart`; essais `support_test.dart` et `test/app/heights_test.dart`.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 293 réussis |
+| `flutter test` (application, données, migrations) | 86 réussis, 1 ignoré (lancé à part) |
+| `gpu_test.dart` sur puce graphique simulée | 1 réussi |
+| Contrôle visuel | Coussins, lampe, cadre, vase, bougies, portable et livres regardés en 3D dessin; bougies, lampe, vase et coussins en mode réel |
+| Téléphone | **Non testé** |
+
+### Prochaine action
+Installer cette version sur le téléphone avec l'accord du propriétaire, puis mesurer la fluidité.
+
+## Session du 2026-12-27 — étages superposés, une maison par projet
+Demande du propriétaire : les étages en 3D l'un sur l'autre et non côte à côte; ne plus voir chaque pièce listée comme un plan indépendant.
+
+### Changements
+- La maison en 3D s'ouvre avec ses étages l'un au-dessus de l'autre, nommés; toucher une pièce y fait entrer. « Toute la maison » les referme; « Côte à côte » reste offert, en dernier.
+- Un projet montre une seule carte « Maison » : maquette de la maison entière, total des étages et pièces, puis ses étages en lignes. Les plans à part sont dessous, sous leur propre titre. L'accueil montre aussi la maison entière.
+- « Mettre sur l'étage … » (menu d'un plan) : une pièce dessinée dans son propre plan rejoint un étage et partage le mur; plusieurs pièces se posent à un mètre. Confirmation exigée, état d'avant de l'étage archivé.
+
+### Fichiers
+`packages/allure_engine/lib/src/plan.dart` (`absorb`), `building.dart` (`joinPlans`), `lib/data/repository.dart` (`joinPlan`), `house_page.dart`, `project_page.dart`, `plan_thumb.dart`, `home_page.dart`, textes; essais `join_test.dart`, `house_test.dart`.
+
+### Limites
+- Les étages superposés n'existent qu'en dessin : le mode réel montre la maison refermée.
+- L'onglet Matériaux garde une liste par étage.
+- Après une réunion, les calculs enregistrés du plan retiré sont marqués périmés.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 295 réussis |
+| `flutter test` (application, données, migrations) | 87 réussis, 1 ignoré (lancé à part) |
+| `gpu_test.dart` sur puce graphique simulée | 1 réussi |
+| Contrôle visuel | Accueil, projet, étages superposés, maison refermée, côte à côte : regardés |
+| Téléphone | Version précédente installée et ouverte; celle-ci **non testée** |
+
+### Prochaine action
+Installer cette version sur le téléphone, puis mesurer la fluidité.
+
+## Session du 2026-12-27 (suite) — quincailleries du Québec, escaliers dans la structure
+Demandes du propriétaire : des prix de référence de quincailleries du Québec dans Achats; « les marches ne font plus partie de la structure ».
+
+### Changements
+- **Achats** : BMR, Patrick Morin et Réno-Dépôt s'ajoutent à Canac, Home Depot et RONA. 42 prix relevés le 2026-12-27 avec un moteur de recherche, chacun avec sa page et sa date. Une carte dit combien d'articles chaque magasin affiche; en toucher un fait passer ses prix d'abord. Chaque article compare le coût de toute la quantité par magasin. Un magasin sans prix relevé s'ouvre en recherche.
+- **Escaliers** : cause trouvée — un escalier posé démarrait comme simple objet, hors structure. Il est maintenant bâti dans la structure dès sa pose (sauf colimaçon ou pente trop raide), et « Structurel » permet de l'en sortir. Les escaliers déjà posés ne changent pas seuls : la vue Structure offre « Intégrer l'escalier à la structure ».
+
+### Fichiers
+`prices.dart`, `stair_framing.dart`, `settings.dart`, `pricing.dart`, `plan_tools.dart`, `price_sheet.dart`, `purchases_view.dart`, `materials_sheet.dart`, `plan_3d_view.dart`, `pdf_export.dart`, textes; essais `materials_test.dart`, `flow_test.dart`, `house_test.dart`.
+
+### Limites
+- Les prix sont figés dans l'application : ils ne se mettent pas à jour seuls. Les pages des magasins n'ont pas été ouvertes, seulement les résultats du moteur; plusieurs pages d'un même magasin se contredisaient. Prix courant retenu plutôt que soldé quand les deux étaient visibles.
+- Réno-Dépôt n'a que quatre prix : ses pages en montrent peu dans la recherche.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 296 réussis |
+| `flutter test` (application, données, migrations) | 89 réussis, 1 ignoré |
+| Contrôle visuel | Page Achats, fenêtre de prix, structure avant et après intégration : regardés |
+| Téléphone | ffbb9b2 installée et ouverte sur le Z Fold par-dessus l'ancienne |
+
+### Prochaine action
+Installer sur le téléphone, puis mesurer la fluidité.
+
+## Session du 2026-12-27 (suite) — scan caméra plus facile
+Demande du propriétaire : « vérifie le scan caméra et améliore-le, parfois c'est dur de prendre les mesures ».
+
+### Causes trouvées dans le code Android
+- Le premier coin n'était accepté que si ARCore avait déjà vu le plancher exactement sous le viseur, rare dans un coin.
+- Le point était pris sur une seule image : toucher le bouton suffisait à le déplacer.
+- Une hauteur mal visée ne disait rien; un suivi perdu n'expliquait pas pourquoi.
+
+### Changements
+- Plancher vu prolongé jusqu'aux murs; un dessus de table est écarté dès que le plancher est aperçu.
+- Mesure = médiane d'une visée tenue immobile; anneau vert quand elle se tient; vibration quand elle est prise; message si la main bouge plus de 3 s.
+- Loupe ×3 à côté du viseur; angle affiché à chaque coin; invitation à s'approcher au-delà de 4 m.
+- Aimant : se cale sur la rencontre de deux murs vus (20 cm au plus), toujours signalé, désactivable; aucun angle droit supposé.
+- Un grand bouton suit la visée : ajouter le coin, refermer au coin 1, prendre la hauteur au-dessus de n'importe quel coin.
+- Raisons affichées : trop sombre, trop vite, surface trop unie.
+
+### Fichiers
+`ArMath.kt`, `ArMeasureActivity.kt`, `CameraBackground.kt`, `ArMathTest.kt`, `scan_page.dart`, textes.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 296 réussis |
+| `flutter test` (application, données, migrations) | 89 réussis, 1 ignoré |
+| Calculs de visée (JUnit) | 7 réussis |
+| Compilation de l'écran avec des doublures ARCore | Réussie, sauf une annotation antérieure retirée de la copie d'essai |
+| Mesure réelle avec la caméra | **Non essayée** : aucune précision annoncée |
+| Téléphone | 0ca692a installée et ouverte sur le Z Fold par-dessus l'ancienne |
+
+### Limites
+Les seuils (immobilité, 20 cm, 4 m) sont des choix d'usage à régler sur l'appareil. L'écran iPhone garde l'ancienne visée.
+
+### Prochaine action
+Installer, puis relever une pièce mesurée au ruban et noter les écarts.
+
+## Session du 2026-12-27 (suite) — références ouvrables
+Demande du propriétaire : trouver sur Internet les références des réglages; un toucher ouvre dans l'application la page où chercher les articles.
+
+### Changements
+- Chaque référence a sa ou ses pages officielles (Légis Québec, CNRC, RBQ, Gouvernement du Québec, Colombie-Britannique), avec édition et date d'effet quand la source les donne. Le statut reste « non vérifiée » : aucun calcul n'en dépend.
+- « Efficacité énergétique » précise maintenant la partie 11 (petits bâtiments d'habitation). La référence de la Colombie-Britannique, déjà citée par la vue Structure, est ajoutée à la liste.
+- Page web dans l'application : adresse visible, recherche d'un article ou d'un mot avec surlignage et compte, retour, recharger, ouvrir dans le navigateur. Pages chiffrées seulement; les PDF vont au navigateur.
+- Dépendance ajoutée : `webview_flutter` 4.14.1 (équipe Flutter, licence BSD à trois clauses). Permission Android `INTERNET` déclarée; aucune donnée du projet n'est envoyée.
+
+### Fichiers
+`regulation.dart`, `text.dart`, `settings_page.dart`, `web_page.dart`, `page_find.dart`, `AndroidManifest.xml`, `pubspec.yaml`, textes; essais `budget_test.dart`, `flow_test.dart`.
+
+### Limites
+- Pages trouvées par un moteur de recherche et lues par extraits : ces sites ne sont pas joignables depuis l'environnement de travail. À ouvrir une à une sur l'appareil.
+- Aucun site ne réunit les guides des fabricants : le lien mène au recueil de produits évalués du CNRC.
+- Les pages de la RBQ se contredisent sur la fin de la période transitoire (octobre 2026 ou 2027) : l'application n'affiche pas de date.
+- L'édition 2012 citée pour le clouage n'a pas été trouvée en ligne : le lien mène à l'édition 2024.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 296 réussis |
+| `flutter test` (application, données, migrations) | 90 réussis, 1 ignoré |
+| Recherche dans la page (Chromium, page d'essai) | Accents, casse, retour au début, page protégée : conformes |
+| Contrôle visuel | Liste des références et surlignage : regardés |
+| Vue web sur téléphone (d7aa52e, Z Fold) | Texte du règlement en anglais vu à l'écran; le propriétaire confirme que les liens fonctionnent. Recherche d'un article **non confirmée** sur l'appareil |
+| Compilation Android sur GitHub (2e39c7f) | **Échouée** : l'analyse `lintVital` plante sous Java 17 (`List.removeLast` absent) sur `webview_flutter_android`. Corrigé en compilant avec Java 21, analyse conservée |
+
+### Après installation
+- Les pages du CNRC s'ouvrent maintenant en français quand l'application est en français; les deux adresses répondent depuis le téléphone (200). Pas encore installé.
+- Incident : des touches automatiques envoyées au téléphone sont tombées dans une autre application, faute de vérifier l'application affichée avant chacune. Règle : vérifier l'application au premier plan avant chaque touche et s'arrêter si elle change.
+
+### Prochaine action
+Relever une pièce mesurée au ruban et noter les écarts du scan.
