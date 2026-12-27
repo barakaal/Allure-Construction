@@ -335,6 +335,44 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('un escalier posé fait partie de la structure; un ancien aussi, '
+      'sur demande', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        await seed(r);
+        final p = (await r.loadPlan(ground))!.plan;
+        await r.savePlan(
+          ground,
+          p.addItem(newItem(itemType('stairs_l'), p).copyWith(at: Pt.of(2, 2))),
+        );
+      },
+    );
+    Future<List<Item>> stairs() async => [
+      for (final i in (await plans(h)).single.$2.items.values)
+        if (isStairs(i.type)) i,
+    ];
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    // L'ancien ne change pas tout seul.
+    expect((await stairs()).single.stringers, isNull);
+    await h.tapText('Structure');
+    await h.tapText('Intégrer l’escalier à la structure');
+    expect((await stairs()).single.stringers, isNotNull);
+    expect(find.text('Intégrer l’escalier à la structure'), findsNothing);
+    expect(find.text('Limon d’escalier'), findsOneWidget);
+    await h.tapText('2D');
+    await h.tapText('Objets');
+    await t.enterText(find.byType(TextField).last, 'escalier droit');
+    await h.settle();
+    await h.tapText('Escalier droit');
+    await h.tapText('Placer au centre');
+    final all = await stairs();
+    expect(all, hasLength(2));
+    expect(all.every(isFramedStairs), isTrue);
+    await h.stop();
+  });
+
   for (final dark in [false, true]) {
     testWidgets('maison accessible (${dark ? 'sombre' : 'clair'})', (t) async {
       final handle = t.ensureSemantics();

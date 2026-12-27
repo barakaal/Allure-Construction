@@ -15,6 +15,19 @@ import 'structure.dart';
 /// colimaçon arrive préfabriqué : il reste un objet posé.
 bool canFrameStairs(String type) => isStairs(type) && type != 'stairs_spiral';
 
+/// [i] bâti dans la structure quand sa forme le permet, sinon inchangé.
+Item builtIn(Item i) =>
+    i.stringers == null && canFrameStairs(i.type) && stringerThroat(i) > 0
+    ? i.copyWith(stringers: () => defaultStringers(i))
+    : i;
+
+/// Escaliers du plan encore posés comme de simples objets, alors qu'ils
+/// pourraient faire partie de la structure.
+List<Item> looseStairs(Plan plan) => [
+  for (final i in plan.items.values)
+    if (!identical(builtIn(i), i)) i,
+];
+
 bool isFramedStairs(Item i) => i.stringers != null && canFrameStairs(i.type);
 
 /// Dimensions réelles dessinées, en mètres : hypothèses, jamais un calcul de

@@ -535,5 +535,12 @@
   "joinWarning": "The rooms of “{from}” move onto “{to}”, next to the others. “{from}” leaves the list with its old revisions; its calculations remain, marked as outdated.",
   "@joinWarning": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
   "joinAction": "Join",
-  "stackedTip": "Tap a room on any storey to step inside."
+  "stackedTip": "Tap a room on any storey to step inside.",
+  "stores": "Hardware stores",
+  "storesHint": "Number of items with a posted price. Tap a store to use its prices first.",
+  "useStorePrice": "Use the {store} price",
+  "searchAt": "Look for this product at",
+  "@useStorePrice": {"placeholders": {"store": {"type": "String"}}},
+  "buildStairsIn": "{n, plural, =1{Build the staircase into the structure} other{Build the {n} staircases into the structure}}",
+  "@buildStairsIn": {"placeholders": {"n": {"type": "int"}}}
 }

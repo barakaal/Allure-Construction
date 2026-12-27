@@ -150,6 +150,40 @@ void main() {
       expect(webPricesFor(cable, Region.qc).first.$2.costOf(cable), rat('278'));
     });
 
+    test('Québec : chaque quincaillerie a des prix, la préférée d’abord', () {
+      final here = Store.hardwareIn(Region.qc);
+      expect(
+        here,
+        containsAll([
+          Store.canac,
+          Store.rona,
+          Store.homeDepot,
+          Store.renoDepot,
+          Store.bmr,
+          Store.patrickMorin,
+        ]),
+      );
+      expect(here, isNot(contains(Store.ikea)));
+      expect(Store.hardwareIn(Region.on), isNot(contains(Store.renoDepot)));
+      for (final s in here) {
+        expect(webPrices.where((w) => w.store == s), isNotEmpty);
+      }
+      final sheet = item(lists(empty)['drywall']!.line('drywall.sheet'));
+      final (w, q) = webPricesFor(sheet, Region.qc, first: Store.bmr).first;
+      expect((w.store, w.price), (Store.bmr, '19.98'));
+      expect(q.date, DateTime.utc(2026, 12, 27));
+      // Un magasin sans ce produit ne masque pas les autres.
+      expect(
+        webPricesFor(sheet, Region.qc, first: Store.renoDepot).first.$1.store,
+        Store.canac,
+      );
+      // Une seule offre par produit et par magasin.
+      final seen = <String>{};
+      for (final w in webPrices) {
+        expect(seen.add('${w.store}${w.materials}'), isTrue, reason: w.url);
+      }
+    });
+
     test('format différent : aucun prix à la pièce inventé', () {
       final odd = item(
         EstimateLine.compute(

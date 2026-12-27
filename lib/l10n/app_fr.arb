@@ -751,5 +751,12 @@
   "joinWarning": "Les pièces de « {from} » passent sur l’étage « {to} », à côté des autres. « {from} » disparaît de la liste avec ses anciennes révisions; ses calculs restent, marqués périmés.",
   "@joinWarning": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
   "joinAction": "Réunir",
-  "stackedTip": "Touchez une pièce d’un étage pour y entrer en caméra."
+  "stackedTip": "Touchez une pièce d’un étage pour y entrer en caméra.",
+  "stores": "Quincailleries",
+  "storesHint": "Nombre d’articles dont le prix est affiché. Touchez un magasin pour utiliser ses prix d’abord.",
+  "useStorePrice": "Utiliser le prix de {store}",
+  "searchAt": "Chercher ce produit chez",
+  "@useStorePrice": {"placeholders": {"store": {"type": "String"}}},
+  "buildStairsIn": "{n, plural, =1{Intégrer l’escalier à la structure} other{Intégrer les {n} escaliers à la structure}}",
+  "@buildStairsIn": {"placeholders": {"n": {"type": "int"}}}
 }

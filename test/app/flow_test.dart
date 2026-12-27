@@ -349,6 +349,48 @@ void main() {
     await h.stop();
   });
 
+  testWidgets('comparer les quincailleries du Québec', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        final p = await r.createProject('P');
+        await r.saveEstimate(
+          projectId: p,
+          name: 'Gypse',
+          calculatorId: 'drywall',
+          params: {'area': sf(300)},
+        );
+      },
+    );
+    await h.tapText('P');
+    await h.tapText('Achats');
+    expect(find.textContaining('Canac · indicatif'), findsWidgets);
+    for (final s in ['BMR', 'Patrick Morin', 'Réno-Dépôt', 'RONA']) {
+      expect(find.textContaining('$s · '), findsWidgets, reason: s);
+    }
+    // Magasin préféré : ses prix passent d'abord, puis on revient.
+    final bmr = find.ancestor(
+      of: find.textContaining(RegExp(r'^BMR · \d+/')),
+      matching: find.byType(ChoiceChip),
+    );
+    await h.tap(bmr);
+    expect(find.textContaining('BMR · indicatif'), findsWidgets);
+    await h.tap(bmr);
+    expect(find.textContaining('BMR · indicatif'), findsNothing);
+    // Prix d'un magasin retenu pour un article.
+    await h.tap(find.byTooltip('Utiliser le prix de Patrick Morin').first);
+    expect(find.text('Patrick Morin'), findsNothing);
+    expect(find.textContaining('Patrick Morin'), findsWidgets);
+    // Un magasin sans prix relevé s'ouvre en recherche.
+    await h.tap(find.byType(TextButton).first);
+    await h.tap(find.widgetWithText(ActionChip, 'Réno-Dépôt').last);
+    expect(
+      h.gateway.opened.last.queryParameters['q'],
+      allOf(contains('site:renodepot.com'), isNot(contains('canac'))),
+    );
+    await h.stop();
+  });
+
   testWidgets('prix, taxes et suivi des achats', (t) async {
     final h = await Harness.start(
       t,

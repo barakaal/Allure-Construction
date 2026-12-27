@@ -12,6 +12,7 @@ class AppSettings {
     this.region = Region.qc,
     this.city = '',
     this.simulatePrices = true,
+    this.store,
   });
 
   factory AppSettings.fromMap(Map<String, String> m) {
@@ -30,6 +31,7 @@ class AppSettings {
       region: Region.values.asNameMap()[m['region']] ?? Region.qc,
       city: m['city'] ?? '',
       simulatePrices: m['webPrices'] != 'false',
+      store: Store.values.asNameMap()[m['store']],
     );
   }
 
@@ -49,6 +51,9 @@ class AppSettings {
   /// Combler les prix manquants par des prix relevés en ligne.
   final bool simulatePrices;
 
+  /// Quincaillerie dont les prix passent d'abord; null = aucune préférée.
+  final Store? store;
+
   Map<String, String> toMap() => {
     'language': language ?? '',
     'imperial': '$imperial',
@@ -57,6 +62,7 @@ class AppSettings {
     'region': region.name,
     'city': city,
     'webPrices': '$simulatePrices',
+    'store': store?.name ?? '',
   };
 
   AppSettings copyWith({
@@ -66,6 +72,7 @@ class AppSettings {
     String? qst,
     String? city,
     bool? simulatePrices,
+    Store? Function()? store,
   }) => AppSettings(
     language: language == null ? this.language : language(),
     imperial: imperial ?? this.imperial,
@@ -74,6 +81,7 @@ class AppSettings {
     region: region,
     city: city ?? this.city,
     simulatePrices: simulatePrices ?? this.simulatePrices,
+    store: store == null ? this.store : store(),
   );
 
   /// Change de région et propose ses taux de taxe.
@@ -85,6 +93,7 @@ class AppSettings {
     region: r,
     city: r == region ? city : '',
     simulatePrices: simulatePrices,
+    store: store != null && store!.serves(r) ? store : null,
   );
 
   List<TaxRate> taxes(String lang) => [

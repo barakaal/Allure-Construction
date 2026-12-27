@@ -22,7 +22,11 @@ class Pricing {
   bool isOwn(PurchaseItem i) => bundle.quotes.containsKey(i.key);
 
   List<(WebPrice, PriceQuote)> web(PurchaseItem i) =>
-      webPricesFor(i, settings.region);
+      webPricesFor(i, settings.region, first: settings.store);
+
+  /// Articles dont [s] affiche un prix.
+  int covered(Store s) =>
+      items.where((i) => web(i).any((w) => w.$1.store == s)).length;
 
   PriceQuote? quoteFor(PurchaseItem i) =>
       bundle.quotes[i.key] ??

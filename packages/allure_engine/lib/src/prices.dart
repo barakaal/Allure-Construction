@@ -57,9 +57,22 @@ enum Store {
   kent('Kent', 'kent.ca', {Region.nb, Region.ns, Region.pe, Region.nl}),
   homeDepot('Home Depot', 'homedepot.ca', {}),
   rona('RONA', 'rona.ca', {}),
-  ikea('IKEA', 'ikea.com/ca', {});
+  bmr('BMR', 'bmr.ca', {Region.qc}),
+  patrickMorin('Patrick Morin', 'patrickmorin.com', {Region.qc}),
+  renoDepot('Réno-Dépôt', 'renodepot.com', {Region.qc}),
+  ikea('IKEA', 'ikea.com/ca', {}, hardware: false);
 
-  const Store(this.label, this.site, this.regions);
+  const Store(this.label, this.site, this.regions, {this.hardware = true});
+
+  /// Quincaillerie; faux pour un marchand de meubles.
+  final bool hardware;
+
+  /// Quincailleries où magasiner dans [r].
+  static List<Store> hardwareIn(Region r) => [
+    for (final s in values)
+      if (s.hardware && s.serves(r)) s,
+  ];
+
   final String label, site;
   final Set<Region> regions;
 
@@ -80,6 +93,7 @@ class WebPrice {
     this.path, {
     this.size = ('1', Unit.each),
     this.count = 1,
+    this.day = 26,
   });
 
   /// Matériaux de la liste auxquels ce produit peut servir de repère.
@@ -95,7 +109,17 @@ class WebPrice {
 
   String get url => 'https://$path';
 
-  static final seen = DateTime.utc(2026, 12, 26);
+  /// Jour du relevé, en décembre 2026.
+  final int day;
+  DateTime get seen => DateTime.utc(2026, 12, day);
+
+  /// Premier et dernier jours de relevé, pour les avis.
+  static final String days = () {
+    final all = {
+      for (final w in webPrices) w.seen.toIso8601String().substring(0, 10),
+    }.toList()..sort();
+    return all.length == 1 ? all.single : '${all.first} – ${all.last}';
+  }();
 
   /// Prix unitaire pour [item], ou `null` si le format ne convient pas.
   PriceQuote? quote(PurchaseItem item) {
@@ -126,8 +150,13 @@ class WebPrice {
   }
 }
 
-/// Prix relevés utiles à [item] dans [region] : détaillants régionaux d'abord.
-List<(WebPrice, PriceQuote)> webPricesFor(PurchaseItem item, Region region) {
+/// Prix relevés utiles à [item] dans [region] : le magasin [first] choisi par
+/// l'utilisateur, puis les détaillants régionaux.
+List<(WebPrice, PriceQuote)> webPricesFor(
+  PurchaseItem item,
+  Region region, {
+  Store? first,
+}) {
   final found = [
     for (final w in webPrices)
       if (w.store.serves(region))
@@ -135,9 +164,11 @@ List<(WebPrice, PriceQuote)> webPricesFor(PurchaseItem item, Region region) {
   ];
   return [
     for (final f in found)
-      if (f.$1.store.regions.isNotEmpty) f,
+      if (f.$1.store == first) f,
     for (final f in found)
-      if (f.$1.store.regions.isEmpty) f,
+      if (f.$1.store != first && f.$1.store.regions.isNotEmpty) f,
+    for (final f in found)
+      if (f.$1.store != first && f.$1.store.regions.isEmpty) f,
   ];
 }
 
@@ -146,7 +177,8 @@ const _foot12 = ('12', Unit.foot);
 const _foot16 = ('16', Unit.foot);
 const _sheet = ('32', Unit.squareFoot);
 
-/// Relevé du 26 décembre 2026. Aucun prix n'est extrapolé : un matériau
+/// Relevés des 26 et 27 décembre 2026; prix courant plutôt que prix soldé, et
+/// rien quand les pages d'un magasin se contredisent trop. Aucun prix n'est extrapolé : un matériau
 /// absent d'ici reste sans prix jusqu'à ce que l'utilisateur en saisisse un.
 const List<WebPrice> webPrices = [
   // Gypse et ossature
@@ -730,5 +762,425 @@ const List<WebPrice> webPrices = [
     '46.40',
     'www.canac.ca/canac/en/2/p/bardeaux-d-asphalte-cambridge-noir-double/CAND',
     size: ('33.3', Unit.squareFoot),
+  ),
+  // Quincailleries du Québec, relevé du 27 décembre
+  WebPrice(
+    {'drywall.sheet'},
+    Store.bmr,
+    Bi(
+      'Gypse ultraléger CGC 1/2 po, 4 × 8 pi',
+      'CGC ultralight drywall 1/2 in, 4 × 8 ft',
+    ),
+    '19.98',
+    'www.bmr.ca/fr/cgc-panneau-de-gypse-ultraleger-1-2-x-4-x-8-031-2002.html',
+    size: _sheet,
+    day: 27,
+  ),
+  WebPrice(
+    {'drywall.sheet'},
+    Store.patrickMorin,
+    Bi(
+      'Gypse ultraléger CGC 1/2 po, 4 × 8 pi',
+      'CGC ultralight drywall 1/2 in, 4 × 8 ft',
+    ),
+    '19.84',
+    'patrickmorin.com/fr/panneau-de-gypse-regulier-ultra-leger-1-2-po-x-4-pi-x-8-pi-gypr1208',
+    size: _sheet,
+    day: 27,
+  ),
+  WebPrice(
+    {'drywall.sheet'},
+    Store.rona,
+    Bi(
+      'Gypse léger Easi-Lite 1/2 po, 4 × 8 pi',
+      'Easi-Lite drywall 1/2 in, 4 × 8 ft',
+    ),
+    '18.99',
+    'www.rona.ca/fr/produit/panneau-de-cloison-seche-en-gypse-leger-1-2-po-x-4-pi-x-8-pi-12237-42335004',
+    size: _sheet,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.2x4.studs', 'framing.furring'},
+    Store.bmr,
+    Bi(
+      'Épinette séchée 2 × 4 × 8 pi, no 2 et mieux',
+      'Kiln-dried spruce 2 × 4 × 8 ft, No. 2 and better',
+    ),
+    '3.98',
+    'www.bmr.ca/fr/bmr-2-x-4-x-8-epinette-sec-2-meil-069-6199.html',
+    size: _foot8,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.2x4.studs', 'framing.furring'},
+    Store.patrickMorin,
+    Bi(
+      'Épinette séchée 2 × 4 × 8 pi, no 2 et mieux',
+      'Kiln-dried spruce 2 × 4 × 8 ft, No. 2 and better',
+    ),
+    '3.85',
+    'patrickmorin.com/fr/bois-d-epinette-sec-no-2-et-meilleur-2-x-4-x-8-ep020408m',
+    size: _foot8,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.2x4.studs', 'framing.furring'},
+    Store.homeDepot,
+    Bi(
+      'Montant EPS 2 × 4 × 8 pi, catégorie standard',
+      'SPF stud 2 × 4 × 8 ft, standard grade',
+    ),
+    '3.98',
+    'www.homedepot.ca/product/2-inch-x-4-inch-x-8-ft-spf-2btr-grade-lumber/1001802962',
+    size: _foot8,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.sheathing', 'framing.roofdeck'},
+    Store.bmr,
+    Bi('OSB 7/16 po, 4 × 8 pi', 'OSB 7/16 in, 4 × 8 ft'),
+    '17.48',
+    'www.bmr.ca/fr/bmr-7-16-x-4-x-8-panneau-osb-001-0469.html',
+    size: _sheet,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.sheathing', 'framing.roofdeck'},
+    Store.patrickMorin,
+    Bi('OSB Aspenite 7/16 po, 4 × 8 pi', 'Aspenite OSB 7/16 in, 4 × 8 ft'),
+    '16.50',
+    'patrickmorin.com/fr/panneau-de-copeaux-aspenite-osb-7-16-po-x-4-pi-x-8-pi-asp71648',
+    size: _sheet,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.joist.2x10'},
+    Store.bmr,
+    Bi('Épinette séchée 2 × 10 × 16 pi', 'Kiln-dried spruce 2 × 10 × 16 ft'),
+    '30.98',
+    'www.bmr.ca/fr/bmr-epinette-sec-2-x-10-x-16-011-1412.html',
+    size: _foot16,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.joist.2x10'},
+    Store.patrickMorin,
+    Bi('Épinette séchée 2 × 10 × 16 pi', 'Kiln-dried spruce 2 × 10 × 16 ft'),
+    '29.70',
+    'patrickmorin.com/fr/bois-d-epinette-sec-no-2-et-meilleur-2-po-x-10-po-x-16-pi-ep021016kd',
+    size: _foot16,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.joist.2x10'},
+    Store.homeDepot,
+    Bi(
+      'EPS 2 × 10 × 16 pi, no 2 et mieux',
+      'SPF 2 × 10 × 16 ft, No. 2 and better',
+    ),
+    '24.48',
+    'www.homedepot.ca/product/2-inch-x-10-inch-x-16-ft-spf-2-btr-builder-grade-lumber/1001848062',
+    size: _foot16,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.joist.2x8', 'framing.rafter.2x8', 'framing.ceiling.2x8'},
+    Store.patrickMorin,
+    Bi('Épinette séchée 2 × 8 × 16 pi', 'Kiln-dried spruce 2 × 8 × 16 ft'),
+    '21.70',
+    'patrickmorin.com/fr/bois-d-epinette-sec-no-2-et-meilleur-2-po-x-8-po-x-16-pi-ep020816kd',
+    size: _foot16,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.rafter.2x6', 'framing.ceiling.2x6', 'framing.ridge.2x6'},
+    Store.bmr,
+    Bi('Épinette séchée 2 × 6 × 16 pi', 'Kiln-dried spruce 2 × 6 × 16 ft'),
+    '15.98',
+    'www.bmr.ca/fr/bmr-2-x-6-x-16-epinette-sec-2-meil-069-6427.html',
+    size: _foot16,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.rafter.2x6', 'framing.ceiling.2x6', 'framing.ridge.2x6'},
+    Store.patrickMorin,
+    Bi('Épinette séchée 2 × 6 × 16 pi', 'Kiln-dried spruce 2 × 6 × 16 ft'),
+    '15.19',
+    'patrickmorin.com/fr/bois-d-epinette-sec-no-2-et-meilleur-2-x-6-x-16-ep020616kd',
+    size: _foot16,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.rafter.2x6', 'framing.ceiling.2x6', 'framing.ridge.2x6'},
+    Store.rona,
+    Bi('EPS Select 2 × 6 × 16 pi', 'SPF Select 2 × 6 × 16 ft'),
+    '20.24',
+    'www.rona.ca/en/product/2-in-x-6-in-x-16-ft-spf-select-lumber-ep2616ss-0971168',
+    size: _foot16,
+    day: 27,
+  ),
+  WebPrice(
+    {'framing.subfloor'},
+    Store.bmr,
+    Bi(
+      'Sous-plancher OSB embouveté 19/32 po, 4 × 8 pi',
+      'T&G OSB subfloor 19/32 in, 4 × 8 ft',
+    ),
+    '27.48',
+    'bmr.ca/fr/bmr-5-8-x-4-x-8-panneau-osb-embouvete-001-0496.html',
+    size: _sheet,
+    day: 27,
+  ),
+  WebPrice(
+    {'paint.primer'},
+    Store.bmr,
+    Bi('Apprêt d’intérieur au latex, 3,78 L', 'Interior latex primer, 3.78 L'),
+    '23.98',
+    'www.bmr.ca/en/bmr-interior-latex-primer-3-78-l-002-8524.html',
+    size: ('3.78', Unit.litre),
+    day: 27,
+  ),
+  WebPrice(
+    {'floor.laminate'},
+    Store.bmr,
+    Bi('Plancher laminé 12 mm Architek Tibet', 'Architek Tibet 12 mm laminate'),
+    '1.99',
+    'www.bmr.ca/fr/architek-plancher-12-mm-ac5-tibet-14-59-pi-002-5539.html',
+    size: ('1', Unit.squareFoot),
+    day: 27,
+  ),
+  WebPrice(
+    {'net.cable'},
+    Store.bmr,
+    Bi('Câble NMD90 14/2, 75 m', 'NMD90 14/2 cable, 75 m'),
+    '119.98',
+    'www.bmr.ca/fr/cables-p-t-i-cable-electrique-nmd90-14-2-246-1-300-v-blanc-060-0059.html',
+    size: ('75', Unit.metre),
+    day: 27,
+  ),
+  WebPrice(
+    {'net.cable'},
+    Store.patrickMorin,
+    Bi('Câble NMD90 14/2, 75 m', 'NMD90 14/2 cable, 75 m'),
+    '149.99',
+    'patrickmorin.com/fr/fil-electrique-residentiel-prise-de-courant-eclairage-nmd90-14-2-1798050',
+    size: ('75', Unit.metre),
+    day: 27,
+  ),
+  WebPrice(
+    {'net.cable'},
+    Store.renoDepot,
+    Bi('Câble NMD90 14/2 Southwire, 75 m', 'Southwire NMD90 14/2 cable, 75 m'),
+    '179.99',
+    'renodepot.com/en/southwire-electric-wire-copper-14-2-15a-nmd90-246-ft-67247776-17985080',
+    size: ('75', Unit.metre),
+    day: 27,
+  ),
+  WebPrice(
+    {'net.cable'},
+    Store.rona,
+    Bi('Câble NMD90 14/2 Southwire, 75 m', 'Southwire NMD90 14/2 cable, 75 m'),
+    '164.99',
+    'www.rona.ca/en/product/southwire-romex-simpull-electric-cable-nmd90-14-2-gauge-75-m-coil-white-47174875-4120002',
+    size: ('75', Unit.metre),
+    day: 27,
+  ),
+  WebPrice(
+    {'item.switch'},
+    Store.bmr,
+    Bi('Interrupteur Leviton Decora 15 A', 'Leviton Decora 15 A switch'),
+    '8.28',
+    'www.bmr.ca/fr/leviton-interrupteur-decora-1-voie-15-a-120-277-v-blanc-001-5998.html',
+    day: 27,
+  ),
+  WebPrice(
+    {'net.pipeCold', 'net.pipeHot'},
+    Store.bmr,
+    Bi(
+      'Tuyau PEX Plumsource 1/2 po, 100 pi',
+      'Plumsource PEX pipe 1/2 in, 100 ft',
+    ),
+    '37.98',
+    'www.bmr.ca/en/plumsource-white-pex-pipe-1-2-in-x-100-ft-071-6864.html',
+    size: ('100', Unit.foot),
+    day: 27,
+  ),
+  WebPrice(
+    {'net.pipeCold', 'net.pipeHot'},
+    Store.patrickMorin,
+    Bi('Tuyau PEX Superpex 1/2 po, 100 pi', 'Superpex PEX pipe 1/2 in, 100 ft'),
+    '34.99',
+    'patrickmorin.com/fr/tuyau-pex-1-2-po-x-100-pi-1159023',
+    size: ('100', Unit.foot),
+    day: 27,
+  ),
+  WebPrice(
+    {'net.pipeCold', 'net.pipeHot'},
+    Store.rona,
+    Bi('Tuyau PEX BOW 1/2 po, 100 pi', 'BOW PEX pipe 1/2 in, 100 ft'),
+    '41.99',
+    'www.rona.ca/en/product/bow-pex-ftpe-1-2-in-x-100-ft-588855-1159179',
+    size: ('100', Unit.foot),
+    day: 27,
+  ),
+  WebPrice(
+    {'net.drain'},
+    Store.bmr,
+    Bi('Tuyau ABS IPEX 3 po × 12 pi', 'IPEX ABS pipe 3 in × 12 ft'),
+    '39.98',
+    'www.bmr.ca/fr/ipex-tuyau-a-paroi-aveolee-abs-dwv-3-x-12-007-7613.html',
+    size: _foot12,
+    day: 27,
+  ),
+  WebPrice(
+    {'item.toilet'},
+    Store.bmr,
+    Bi('Toilette 2 pièces Runfine 4,8 L', 'Runfine 2-piece toilet 4.8 L'),
+    '259.98',
+    'www.bmr.ca/fr/runfine-international-toilette-cuvette-allongee-2-pieces-chasse-vortex-4-8-l-blanc-070-4656.html',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.toilet'},
+    Store.patrickMorin,
+    Bi('Toilette 2 pièces Joux 4,8 L', 'Joux 2-piece toilet 4.8 L'),
+    '229.99',
+    'patrickmorin.com/fr/toilette-2-piece-joux-ada-4-8-l-2906638',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.toilet'},
+    Store.renoDepot,
+    Bi('Toilette 2 pièces Foremost Evalin', 'Foremost Evalin 2-piece toilet'),
+    '179.00',
+    'renodepot.com/en/foremost-elongated-front-2-piece-toilet-evalin-4-l-6-l-white-78195027',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.toilet'},
+    Store.rona,
+    Bi(
+      'Toilette 2 pièces Project Source Eco to Go 4,8 L',
+      'Project Source Eco to Go 2-piece toilet 4.8 L',
+    ),
+    '189.00',
+    'www.rona.ca/en/product/project-source-eco-to-go-2-piece-toilet-round-bowl-48-l-78195092',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.bathtub'},
+    Store.bmr,
+    Bi(
+      'Baignoire en alcôve Opaz Aveiro 60 × 30 po',
+      'Opaz Aveiro alcove bathtub 60 × 30 in',
+    ),
+    '364.96',
+    'www.bmr.ca/fr/opaz-bain-en-alcove-aveiro-drain-a-gauche-blanc-30-x-60-002-5424.html',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.water_heater'},
+    Store.bmr,
+    Bi(
+      'Chauffe-eau électrique GSW 60 gallons, entrée par le bas',
+      'GSW 60-gallon electric water heater, bottom entry',
+    ),
+    '859.96',
+    'www.bmr.ca/fr/gsw-chauffe-eau-electrique-60-gal-entree-par-le-bas-002-7448.html',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.water_heater'},
+    Store.patrickMorin,
+    Bi(
+      'Chauffe-eau électrique GSW 60 gallons',
+      'GSW 60-gallon electric water heater',
+    ),
+    '799.99',
+    'patrickmorin.com/fr/chauffe-eau-electrique-6-ans-6-ans-entree-vers-le-haut-240-v-60-gal-0135204',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.water_heater'},
+    Store.renoDepot,
+    Bi(
+      'Chauffe-eau électrique Giant 60 gallons',
+      'Giant 60-gallon electric water heater',
+    ),
+    '694.00',
+    'www.renodepot.com/en/giant-electric-water-heater-standard-60-gallon-ecopeak-172stps-3f7m-01355056',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.water_heater'},
+    Store.rona,
+    Bi(
+      'Chauffe-eau électrique GSW 60 gallons',
+      'GSW 60-gallon electric water heater',
+    ),
+    '749.00',
+    'www.rona.ca/en/product/gsw-electric-water-heater-60-gal-4500-watt-240-volt-residential-100210842-97736570',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.baseboard_heater'},
+    Store.bmr,
+    Bi(
+      'Plinthe électrique Stelpro Brava 1500 W',
+      'Stelpro Brava 1500 W baseboard heater',
+    ),
+    '121.95',
+    'www.bmr.ca/fr/stelpro-plinthe-electrique-brava-1-500-w-blanc-27-88-x-5-x-2-56-021-9981.html',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.baseboard_heater'},
+    Store.patrickMorin,
+    Bi(
+      'Plinthe électrique Stelpro Brava 1500 W',
+      'Stelpro Brava 1500 W baseboard heater',
+    ),
+    '109.99',
+    'patrickmorin.com/fr/plinthe-electrique-brava-b-66-1-4-po-1500w-blanc-0391017',
+    day: 27,
+  ),
+  WebPrice(
+    {'item.baseboard_heater'},
+    Store.renoDepot,
+    Bi(
+      'Plinthe électrique Stelpro Prima 1500 W',
+      'Stelpro Prima 1500 W baseboard heater',
+    ),
+    '145.95',
+    'www.renodepot.com/en/heating-and-electrical/heating-and-cooling/baseboards',
+    day: 27,
+  ),
+  WebPrice(
+    {'roof.shingle.shingle'},
+    Store.bmr,
+    Bi('Bardeaux BP Dakota, 32,3 pi²', 'BP Dakota shingles, 32.3 sq ft'),
+    '42.98',
+    'www.bmr.ca/fr/materiaux-de-construction/toitures/bardeaux-a-toitures.html',
+    size: ('32.3', Unit.squareFoot),
+    day: 27,
+  ),
+  WebPrice(
+    {'roof.shingle.shingle'},
+    Store.patrickMorin,
+    Bi('Bardeaux BP Mystique, 32,9 pi²', 'BP Mystique shingles, 32.9 sq ft'),
+    '45.95',
+    'patrickmorin.com/fr/bardeaux-d-asphaltes-brun-classique-garantie-a-vie-barmyb',
+    size: ('32.9', Unit.squareFoot),
+    day: 27,
+  ),
+  WebPrice(
+    {'roof.shingle.shingle'},
+    Store.rona,
+    Bi('Bardeaux BP Dakota, 32,3 pi²', 'BP Dakota shingles, 32.3 sq ft'),
+    '40.99',
+    'www.rona.ca/fr/produit/bardeaux-dasphalte-bp-dakota-32-3-pi2-21-paquet-gris-ardoise-fibre-de-verre-693268-09515478',
+    size: ('32.3', Unit.squareFoot),
+    day: 27,
   ),
 ];

@@ -337,8 +337,10 @@ class PlanTools {
     return addOpeningAt(p, editor.style, w.wallId, w.s, step: step);
   }
 
-  Plan _item(Plan p, Pt at) =>
-      p.addItem(placeItem(p, newItem(editor.itemModel!, p), at, step: step));
+  /// Un escalier fait partie de la structure dès sa pose; on peut l'en sortir.
+  Plan _item(Plan p, Pt at) => p.addItem(
+    builtIn(placeItem(p, newItem(editor.itemModel!, p), at, step: step)),
+  );
 
   /// Termine le tracé. Renvoie l'erreur à afficher si rien n'a été ajouté.
   Bi? finish({required bool keep}) {

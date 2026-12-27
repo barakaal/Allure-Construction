@@ -242,12 +242,7 @@ Future<Uint8List> buildPdf(
               pw.Text('$k : ${fmt.money(v)}', textAlign: pw.TextAlign.right),
             pw.Text('${l.total} : ${fmt.money(totals.total)}', style: bold),
             if (totals.unpriced > 0) warning(l.unpriced(totals.unpriced)),
-            if (pricing.simulated)
-              warning(
-                l.onlinePricesNotice(
-                  WebPrice.seen.toIso8601String().substring(0, 10),
-                ),
-              ),
+            if (pricing.simulated) warning(l.onlinePricesNotice(WebPrice.days)),
           ],
         ],
       ],

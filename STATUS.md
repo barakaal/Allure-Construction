@@ -421,3 +421,29 @@ Demande du propriétaire : les étages en 3D l'un sur l'autre et non côte à c�
 
 ### Prochaine action
 Installer cette version sur le téléphone, puis mesurer la fluidité.
+
+## Session du 2026-12-27 (suite) — quincailleries du Québec, escaliers dans la structure
+Demandes du propriétaire : des prix de référence de quincailleries du Québec dans Achats; « les marches ne font plus partie de la structure ».
+
+### Changements
+- **Achats** : BMR, Patrick Morin et Réno-Dépôt s'ajoutent à Canac, Home Depot et RONA. 42 prix relevés le 2026-12-27 avec un moteur de recherche, chacun avec sa page et sa date. Une carte dit combien d'articles chaque magasin affiche; en toucher un fait passer ses prix d'abord. Chaque article compare le coût de toute la quantité par magasin. Un magasin sans prix relevé s'ouvre en recherche.
+- **Escaliers** : cause trouvée — un escalier posé démarrait comme simple objet, hors structure. Il est maintenant bâti dans la structure dès sa pose (sauf colimaçon ou pente trop raide), et « Structurel » permet de l'en sortir. Les escaliers déjà posés ne changent pas seuls : la vue Structure offre « Intégrer l'escalier à la structure ».
+
+### Fichiers
+`prices.dart`, `stair_framing.dart`, `settings.dart`, `pricing.dart`, `plan_tools.dart`, `price_sheet.dart`, `purchases_view.dart`, `materials_sheet.dart`, `plan_3d_view.dart`, `pdf_export.dart`, textes; essais `materials_test.dart`, `flow_test.dart`, `house_test.dart`.
+
+### Limites
+- Les prix sont figés dans l'application : ils ne se mettent pas à jour seuls. Les pages des magasins n'ont pas été ouvertes, seulement les résultats du moteur; plusieurs pages d'un même magasin se contredisaient. Prix courant retenu plutôt que soldé quand les deux étaient visibles.
+- Réno-Dépôt n'a que quatre prix : ses pages en montrent peu dans la recherche.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 296 réussis |
+| `flutter test` (application, données, migrations) | 89 réussis, 1 ignoré |
+| Contrôle visuel | Page Achats, fenêtre de prix, structure avant et après intégration : regardés |
+| Téléphone | 2ca48c5 installée et ouverte, projet conservé; cette version-ci **non installée** |
+
+### Prochaine action
+Installer sur le téléphone, puis mesurer la fluidité.

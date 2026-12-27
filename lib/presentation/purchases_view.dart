@@ -46,13 +46,49 @@ class PurchasesView extends ConsumerWidget {
               onPressed: () => showRegion(context),
             ),
           ),
+          _stores(context, ref, pricing),
           for (final i in items) _item(context, ref, i, fmt, pricing, names),
           SectionTitle(l.budget),
           _budget(context, ref, totals, fmt),
-          if (pricing.simulated)
-            Notice(l.onlinePricesNotice(isoDay(WebPrice.seen))),
         ],
       ],
+    );
+  }
+
+  /// Quincailleries de la région : combien d'articles chacune affiche, et
+  /// laquelle passe d'abord.
+  Widget _stores(BuildContext context, WidgetRef ref, Pricing pricing) {
+    final l = context.l, s = pricing.settings, n = pricing.items.length;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.stores, style: Theme.of(context).textTheme.titleSmall),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final x in Store.hardwareIn(s.region))
+                  ChoiceChip(
+                    label: Text('${x.label} · ${pricing.covered(x)}/$n'),
+                    selected: s.store == x,
+                    onSelected: (on) => ref
+                        .read(settingsProvider.notifier)
+                        .update(s.copyWith(store: () => on ? x : null)),
+                  ),
+              ],
+            ),
+            Text(
+              [
+                l.storesHint,
+                if (pricing.simulated) l.onlinePricesNotice(WebPrice.days),
+              ].join('\n'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -66,6 +102,11 @@ class PurchasesView extends ConsumerWidget {
   ) {
     final l = context.l, quote = pricing.quotes[i.key], cost = quote?.costOf(i);
     final p = b.progress[i.key], n = i.orderCount;
+    // Coût de toute la quantité dans chaque magasin : ils se comparent.
+    final offers = <Store, PriceQuote>{};
+    for (final (w, q) in pricing.web(i)) {
+      if (q.costOf(i) != null) offers.putIfAbsent(w.store, () => q);
+    }
     final bought = p?.bought ?? 0, installed = p?.installed ?? 0;
     Future<void> save(int x, int y) => ref
         .read(repositoryProvider)
@@ -110,6 +151,25 @@ class PurchasesView extends ConsumerWidget {
                 ),
               ],
             ),
+            if (offers.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final e in offers.entries)
+                    ActionChip(
+                      tooltip: l.useStorePrice(e.key.label),
+                      avatar: quote?.supplier == e.key.label
+                          ? const Icon(Icons.check, size: 18)
+                          : null,
+                      label: Text(
+                        '${e.key.label} · ${fmt.money(e.value.costOf(i)!)}',
+                      ),
+                      onPressed: () => ref
+                          .read(repositoryProvider)
+                          .saveQuote(b.project.id, i.key, e.value),
+                    ),
+                ],
+              ),
             if (n != null) ...[
               _Stepper(
                 label: l.bought,

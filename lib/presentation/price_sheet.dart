@@ -20,16 +20,20 @@ Unit? priceUnit(PurchaseItem i, Fmt fmt) => switch (i.gross.dimension) {
 
 /// Recherche chez les détaillants de la région. Rien n'est envoyé tant que
 /// l'utilisateur n'ouvre pas la page.
-Uri priceSearch(String label, Region region, String city) =>
-    Uri.https('www.google.com', '/search', {
-      'q': [
-        label,
-        'prix',
-        if (city.isNotEmpty) city,
-        '(${[for (final s in Store.values)
-          if (s.serves(region)) 'site:${s.site}'].join(' OR ')})',
-      ].join(' '),
-    });
+Uri priceSearch(
+  String label,
+  Region region,
+  String city, {
+  Store? at,
+}) => Uri.https('www.google.com', '/search', {
+  'q': [
+    label,
+    'prix',
+    if (city.isNotEmpty) city,
+    '(${[for (final s in Store.values)
+      if (at == null ? s.serves(region) : s == at) 'site:${s.site}'].join(' OR ')})',
+  ].join(' '),
+});
 
 Future<void> openLink(BuildContext context, WidgetRef ref, Uri uri) async {
   final messenger = ScaffoldMessenger.of(context), text = context.l.linkFailed;
@@ -93,7 +97,7 @@ class _RegionSheet extends ConsumerWidget {
           value: s.simulatePrices,
           onChanged: (v) => set(s.copyWith(simulatePrices: v)),
         ),
-        Notice(l.onlinePricesNotice(isoDay(WebPrice.seen))),
+        Notice(l.onlinePricesNotice(WebPrice.days)),
         const SizedBox(height: 8),
         Notice(l.taxesRegionNotice),
       ],
@@ -178,6 +182,10 @@ class _PriceDialogState extends ConsumerState<_PriceDialog> {
     final l = context.l, fmt = widget.fmt, item = widget.item;
     final s = ref.watch(settingsProvider);
     final web = widget.pricing.web(item);
+    final others = [
+      for (final x in Store.hardwareIn(s.region))
+        if (!web.any((w) => w.$1.store == x)) x,
+    ];
     return AlertDialog(
       title: Text(context.bi(item.label)),
       content: SizedBox(
@@ -198,7 +206,9 @@ class _PriceDialogState extends ConsumerState<_PriceDialog> {
                     title: Text(
                       '${w.store.label} · ${fmt.money(rat(w.price))}',
                     ),
-                    subtitle: Text(context.bi(w.product)),
+                    subtitle: Text(
+                      '${context.bi(w.product)}\n${isoDay(w.seen)}',
+                    ),
                     trailing: IconButton(
                       tooltip: l.openPage,
                       icon: const Icon(Icons.open_in_new),
@@ -207,8 +217,32 @@ class _PriceDialogState extends ConsumerState<_PriceDialog> {
                     onTap: () => Navigator.pop(context, _PriceResult(q)),
                   ),
                 Text(
-                  l.onlinePricesNotice(isoDay(WebPrice.seen)),
+                  l.onlinePricesNotice(WebPrice.days),
                   style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (others.isNotEmpty) ...[
+                Text(l.searchAt, style: Theme.of(context).textTheme.titleSmall),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final x in others)
+                      ActionChip(
+                        avatar: const Icon(Icons.open_in_new, size: 18),
+                        label: Text(x.label),
+                        onPressed: () => openLink(
+                          context,
+                          ref,
+                          priceSearch(
+                            context.bi(item.label),
+                            s.region,
+                            s.city,
+                            at: x,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 8),
               ],

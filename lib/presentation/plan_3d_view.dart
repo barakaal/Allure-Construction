@@ -636,6 +636,12 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
                 right: 8,
                 bottom: widget.padding.bottom + 8,
                 child: _StructurePanel(
+                  loose: looseStairs(editor.plan).length,
+                  onBuildStairs: () => editor.apply(
+                    (p) =>
+                        looseStairs(p)
+                            .fold(p, (q, i) => q.updateItem(builtIn(i))),
+                  ),
                   model: scene.structure!,
                   part: part,
                   fmt: fmt,
@@ -756,6 +762,8 @@ class _OverlayPainter extends CustomPainter {
 /// Couches, légende et fiche de la pièce touchée.
 class _StructurePanel extends StatelessWidget {
   const _StructurePanel({
+    required this.loose,
+    required this.onBuildStairs,
     required this.model,
     required this.part,
     required this.fmt,
@@ -767,6 +775,10 @@ class _StructurePanel extends StatelessWidget {
     required this.onStep,
     required this.onClose,
   });
+
+  /// Escaliers posés qui ne font pas encore partie de la structure.
+  final int loose;
+  final VoidCallback onBuildStairs;
   final StructureModel model;
   final StructurePart? part;
   final Fmt fmt;
@@ -795,6 +807,12 @@ class _StructurePanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (loose > 0)
+              FilledButton.tonalIcon(
+                onPressed: onBuildStairs,
+                icon: const Icon(Icons.stairs_outlined),
+                label: Text(l.buildStairsIn(loose)),
+              ),
             if (kind != null) ...[
               Row(
                 children: [
