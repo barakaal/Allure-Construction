@@ -218,6 +218,59 @@ List<List<(double, double)>> outsideOf(
   return out;
 }
 
+/// Volume convexe : intersection des demi-espaces n·p ≤ d.
+typedef Solid = List<(V3 n, double d)>;
+
+/// Parties d'un polygone convexe hors de [solid]. Une face posée sur le bord
+/// est dehors.
+List<List<V3>> outsideSolid(List<V3> poly, Solid solid) {
+  const e = 1e-6;
+  final out = <List<V3>>[];
+  var rest = poly;
+  for (final (n, d) in solid) {
+    final s = [for (final p in rest) n.dot(p) - d];
+    if (s.every((v) => v >= -e)) return [poly];
+    if (s.every((v) => v <= e)) continue;
+    final away = <V3>[], inside = <V3>[];
+    for (var i = 0; i < rest.length; i++) {
+      final j = (i + 1) % rest.length, p = rest[i], q = rest[j];
+      if (s[i] >= -e) away.add(p);
+      if (s[i] <= e) inside.add(p);
+      if ((s[i] > e && s[j] < -e) || (s[i] < -e && s[j] > e)) {
+        final m = p + (q - p) * (s[i] / (s[i] - s[j]));
+        away.add(m);
+        inside.add(m);
+      }
+    }
+    if (away.length > 2) out.add(away);
+    if (inside.length < 3) return [poly];
+    rest = inside;
+  }
+  return out;
+}
+
+/// Parties hors de tous les [solids].
+List<List<V3>> outsideAll(List<V3> poly, Iterable<Solid> solids) {
+  var parts = [poly];
+  for (final s in solids) {
+    parts = [for (final p in parts) ...outsideSolid(p, s)];
+  }
+  return parts;
+}
+
+/// Colonne verticale sur un polygone convexe antihoraire, à partir de [from].
+Solid column(List<(double, double)> p, [double? from]) => [
+  if (from != null) (const V3(0, 0, -1), -from),
+  for (var i = 0; i < p.length; i++)
+    () {
+      final (ax, ay) = p[i];
+      final (bx, by) = p[(i + 1) % p.length];
+      final l = math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+      final n = V3((by - ay) / l, (ax - bx) / l, 0);
+      return (n, n.x * ax + n.y * ay);
+    }(),
+];
+
 double _area(List<(double, double)> p) {
   var s = 0.0;
   for (var i = 0; i < p.length; i++) {
@@ -241,6 +294,12 @@ Rational _cornerExtension(Plan plan, Wall w, String node) {
       Rational.zero;
   return aligned ? Rational.zero : o.thickness / rat(2);
 }
+
+/// Longueur dessinée d'un mur, coins compris.
+Rational drawnLength(Plan plan, Wall w) =>
+    plan.wallLength(w) +
+    _cornerExtension(plan, w, w.a) +
+    _cornerExtension(plan, w, w.b);
 
 int argb(String hex) => 0xFF000000 | int.parse(hex, radix: 16);
 
@@ -391,6 +450,8 @@ Iterable<Face3> wallSkin(Plan plan, Wall w) sync* {
   // Étendue visible, couleur et matière de chaque côté.
   const under = .02;
   final spans = <bool, (double, double, int)>{};
+  // Partie vue de la pièce; le reste est glissé dans les murs voisins.
+  final bare = <bool, (double, double)>{};
   final cuts = {first, last};
   for (final r in rooms) {
     final i = r.nodeIds.indexOf(w.a);
@@ -399,6 +460,7 @@ Iterable<Face3> wallSkin(Plan plan, Wall w) sync* {
     var a = face.s0.toDouble(), b = face.s1.toDouble();
     if (a > b) (a, b) = (b, a);
     cuts.addAll([a, b]);
+    bare[left] = (a, b);
     // Glissée de deux centimètres dans le mur voisin, sauf à un angle saillant.
     if (a > 0) cuts.add(a -= under);
     if (b < length) cuts.add(b += under);
@@ -447,6 +509,7 @@ Iterable<Face3> wallSkin(Plan plan, Wall w) sync* {
     final span = spans[left], d = left ? half : -half;
     final (from, to, color) = span ?? (first, last, outside);
     final finish = span == null && rooms.length < 2 ? clad : null;
+    final (seen, end) = bare[left] ?? (first, last);
     for (var i = 0; i + 1 < xs.length; i++) {
       final a = xs[i], b = xs[i + 1], x = (a + b) / 2;
       if (x < from || x > to) continue;
@@ -460,6 +523,7 @@ Iterable<Face3> wallSkin(Plan plan, Wall w) sync* {
           color,
           z,
           finish: finish,
+          kind: x < seen || x > end ? FaceKind.wallEdge : FaceKind.wall,
         );
       }
     }
@@ -473,13 +537,15 @@ Iterable<Face3> wallSkin(Plan plan, Wall w) sync* {
       final before = i > 0 && !empty((xs[i - 1] + x) / 2, z);
       final after = i + 1 < xs.length && !empty((x + xs[i + 1]) / 2, z);
       if (before == after) continue;
-      final color = i == 0 || i + 1 == xs.length ? outside : edge;
+      final end = i == 0 || i + 1 == xs.length;
+      final color = end ? outside : edge;
       yield quad(
         after
             ? [(x, half, lo), (x, -half, lo), (x, -half, hi), (x, half, hi)]
             : [(x, -half, lo), (x, half, lo), (x, half, hi), (x, -half, hi)],
         color,
         z,
+        kind: end ? FaceKind.wallEdge : FaceKind.wall,
       );
     }
   }

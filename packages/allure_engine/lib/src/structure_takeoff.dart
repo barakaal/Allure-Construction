@@ -3,6 +3,8 @@ import 'package:rational/rational.dart';
 import 'calculator.dart';
 import 'cutting.dart';
 import 'estimate.dart';
+import 'carpentry.dart';
+import 'foundation_takeoff.dart';
 import 'framing.dart';
 import 'framing_estimate.dart';
 import 'geometry.dart';
@@ -147,11 +149,12 @@ final Map<String, Calculator> structureCalculators = {
     ]),
   ])
     c.id: c,
+  ...groundCalculators,
 };
 
 /// Pièces dont le plancher est en bois : ni sous-sol, ni dalle de béton.
 Iterable<Room> woodFloors(Plan plan, Iterable<Room> rooms) =>
-    plan.shell.role == LevelRole.basement
+    plan.shell.concreteFloor
     ? const []
     : rooms.where((r) => r.floor != 'concrete');
 
@@ -200,6 +203,12 @@ Computed structureTakeoff(
   Params p, {
   Storeys? within,
 }) => switch (id) {
+  _ when groundCalculators.containsKey(id) => groundTakeoff(
+    id,
+    plan,
+    p,
+    within: within,
+  ),
   'floor_framing' => _floor(plan, rooms, p, within),
   'stair_framing' => _stairs(plan, rooms, p, within),
   'roof_framing' => _roofing(plan, rooms, p, within),
@@ -481,7 +490,7 @@ Computed _roofing(Plan plan, List<Room> rooms, Params p, Storeys? within) {
   if (roof == null || roof.isEmpty) throw _nothing;
   final flat = roof.spec.type == RoofType.flat;
   final section = p.choice('section'), stock = p.q('stock');
-  final top = _open(plan, rooms, within);
+  final framing = roof.spec.built, top = _open(plan, rooms, within);
   final m = _model(
     plan,
     p.q('spacing'),
@@ -507,8 +516,35 @@ Computed _roofing(Plan plan, List<Room> rooms, Params p, Storeys? within) {
   }
 
   int n(MemberKind k) => m.count(k);
+  // Fermes comptées à la pièce, par portée arrondie au centimètre.
+  final trusses = <int, int>{};
+  if (framing == RoofFraming.trusses) {
+    for (final t in roofTrusses(
+      roof,
+      outlines(plan),
+      p.q('spacing').si.toDouble(),
+    )) {
+      trusses.update((t.span * 100).round(), (n) => n + 1, ifAbsent: () => 1);
+    }
+  }
   return Computed(
     [
+      for (final cm in trusses.keys.toList()..sort((a, b) => b - a))
+        EstimateLine.compute(
+          materialId: 'roof.truss.$cm',
+          label: Bi(
+            'Ferme préfabriquée, portée ${formatRational(rat(cm) / rat(100), decimals: 2, separator: ',')} m',
+            'Prefabricated truss, span ${formatRational(rat(cm) / rat(100), decimals: 2, separator: '.')} m',
+          ),
+          net: Quantity.count(trusses[cm]!),
+          packageSize: Quantity.count(1),
+          packageLabel: const Bi('ferme', 'truss'),
+          formula: const Bi(
+            'nombre de fermes dessinées à cette portée',
+            'number of trusses drawn at this span',
+          ),
+          assumptions: const [trussNotice],
+        ),
       ?line(
         'rafter',
         Bi('Chevrons $section', '$section rafters'),
@@ -557,10 +593,16 @@ Computed _roofing(Plan plan, List<Room> rooms, Params p, Storeys? within) {
     warnings: [
       ...m.warnings,
       if (long) _tooLong,
-      const Bi(
-        'Entraits, poteaux de faîte, pignons, porte-à-faux et contreventement non comptés; des fermes préfabriquées remplaceraient ces pièces.',
-        'Collar ties, ridge posts, gable framing, overhang framing and bracing not counted; prefabricated trusses would replace these members.',
-      ),
+      if (framing == RoofFraming.trusses)
+        const Bi(
+          'Contreventement, attaches, fermes maîtresses et échelles de débord de pignon non comptés : ils viennent avec le plan du fabricant.',
+          'Bracing, ties, girder trusses and gable overhang ladders not counted: they come with the manufacturer’s plan.',
+        )
+      else
+        const Bi(
+          'Entraits, poteaux de faîte, pignons, porte-à-faux et contreventement non comptés; des fermes préfabriquées remplaceraient ces pièces.',
+          'Collar ties, ridge posts, gable framing, overhang framing and bracing not counted; prefabricated trusses would replace these members.',
+        ),
     ],
   );
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:meta/meta.dart';
 import 'package:rational/rational.dart';
 
+import 'foundation.dart';
 import 'geometry.dart';
 import 'mesh.dart';
 import 'numeric.dart';
@@ -53,8 +54,30 @@ class Building {
       levels.add(Level(id, name, plan, z));
       z += plan.storeyHeight;
     }
+    // Une fondation oubliée sur un étage ne compte pas : il repose sur un
+    // autre niveau.
+    for (var i = 1; i < levels.length; i++) {
+      final l = levels[i];
+      if (l.plan.shell.foundation == null) continue;
+      levels[i] = Level(l.id, l.name, carried(l.plan), l.base);
+    }
     return Building._(levels, apart);
   }
+
+  /// [plan] tel qu'il est porté par un autre niveau, sans fondation.
+  static Plan carried(Plan plan) => plan.shell.foundation == null
+      ? plan
+      : plan.updateShell(plan.shell.copyWith(foundation: () => null));
+
+  /// Fondation du niveau le plus bas, dans le repère de ce niveau.
+  late final FoundationModel? foundation = levels.isEmpty
+      ? null
+      : foundationModel(levels.first.plan, toZero: -levels.first.base);
+
+  /// Hauteur du terrain fini; au plancher du rez-de-chaussée sans fondation.
+  double get grade => foundation == null
+      ? 0
+      : -levels.first.plan.shell.foundation!.exposed.toDouble();
 
   final List<Level> levels;
 
@@ -88,10 +111,32 @@ class Building {
   RoofModel? roof(int i) => roofModel(
     levels[i].plan,
     above: i + 1 < levels.length ? levels[i + 1].plan : null,
+    // Un étage plus haut encore peut avancer au-dessus de ce toit.
+    higher: [
+      for (var j = i + 2; j < levels.length; j++)
+        (
+          levels[j].plan,
+          (levels[j].base -
+                  levels[j - 1].plan.shell.floorAbove -
+                  levels[i].base -
+                  levels[i].plan.ceiling)
+              .toDouble(),
+        ),
+    ],
   );
 
   /// Escaliers qui n'atteignent pas exactement l'étage suivant.
   List<Bi> get warnings => [
+    ...?foundation?.notes,
+    if (foundation?.type == FoundationType.full &&
+        levels.length > 1 &&
+        !levels[1].basement &&
+        OutlineMeasure(outlines(levels[1].plan)).area() >
+            foundation!.measure.area() * rat('102/100'))
+      const Bi(
+        'Le rez-de-chaussée dépasse du sous-sol : la fondation de cette partie n’est ni dessinée ni comptée.',
+        'The ground floor extends past the basement: the foundation of that part is neither drawn nor counted.',
+      ),
     for (final l in levels)
       if (l != levels.last)
         for (final i in l.plan.items.values)
@@ -116,8 +161,11 @@ List<Face3> bandFaces(Plan plan) {
       if (plan.roomsOf(w.id).length > 1 || w.height >= top) continue;
       final u = (plan.end(w) - plan.start(w)).unit;
       final h = w.thickness.toDouble() / 2;
-      out.addAll(
-        LineFrame(plan.start(w), u).box(
+      final i = r.nodeIds.indexOf(w.a);
+      final left = r.nodeIds[(i + 1) % r.nodeIds.length] == w.b;
+      final away = V3(u.y.toDouble(), -u.x.toDouble(), 0) * (left ? 1 : -1);
+      out.addAll([
+        for (final f in LineFrame(plan.start(w), u).box(
           -h,
           plan.wallLength(w).toDouble() + h,
           -h,
@@ -125,28 +173,52 @@ List<Face3> bandFaces(Plan plan) {
           w.height.toDouble(),
           top.toDouble(),
           kind: FaceKind.wall,
+          edgeKind: FaceKind.wallEdge,
           right: color,
           left: color,
           end: color,
           edge: color,
           ref: w.id,
+          // Il part avec son mur quand celui-ci est escamoté.
+          host: w.id,
           rightFinish: finish,
           leftFinish: finish,
-        ),
-      );
+        ))
+          // Seul le parement se voit : bouts et revers butent sur les murs
+          // voisins, qui l'emportent.
+          f.normal.dot(away) <= 0
+              ? Face3(
+                  FaceKind.wallEdge,
+                  f.points,
+                  ref: f.ref,
+                  color: f.color,
+                  host: f.host,
+                  finish: f.finish,
+                )
+              : f,
+      ]);
     }
   }
   return out;
 }
 
-/// Épaisseur de plancher sous [plan], vue de l'extérieur; sans [plate], le
-/// dessous reste ouvert.
-List<Face3> floorBand(Plan plan, Rational thickness, {bool plate = true}) {
+/// Épaisseur de plancher sous [plan], vue de l'extérieur. Le dessous s'ouvre
+/// aux trémies [wells] et s'arrête à ce que couvre déjà [under].
+List<Face3> floorBand(
+  Plan plan,
+  Rational thickness, {
+  List<List<(double, double)>> wells = const [],
+  Plan? under,
+}) {
   if (thickness.signum <= 0) return const [];
   final out = <Face3>[], z = -thickness.toDouble();
   final color = claddingColor(plan.shell);
   final finish = claddings[plan.shell.cladding];
   final loops = outlines(plan);
+  final open = [
+    for (final w in wells) column(w),
+    if (under != null) ...columns(under),
+  ];
   for (final l in loops) {
     for (var i = 0; i < l.length; i++) {
       final a = l[i], b = l[(i + 1) % l.length];
@@ -161,13 +233,13 @@ List<Face3> floorBand(Plan plan, Rational thickness, {bool plate = true}) {
         ),
       );
     }
-    if (!plate || signedArea(l).signum < 0) continue;
+    if (signedArea(l).signum < 0) continue;
     for (final t in triangulate(l)) {
-      out.add(
-        Face3(FaceKind.wall, [
-          for (final p in t.reversed) V3(p.x.toDouble(), p.y.toDouble(), z),
-        ], color: 0xFFE6E2D9),
-      );
+      for (final part in outsideAll([
+        for (final p in t.reversed) V3(p.x.toDouble(), p.y.toDouble(), z),
+      ], open)) {
+        out.add(Face3(FaceKind.wallEdge, part, color: 0xFFE6E2D9));
+      }
     }
   }
   return out;
@@ -189,6 +261,34 @@ List<Face3> wellFaces(List<List<(double, double)>> wells, double depth) => [
       }(),
 ];
 
+/// Dalle neutre là où le toit choisi ne peut pas être construit, dans le
+/// repère du dessus des murs : la maison ne reste pas ouverte à la pluie.
+List<Face3> lidFaces(Plan plan, Plan? above) {
+  final out = <Face3>[], over = above == null ? <Solid>[] : columns(above);
+  const color = 0xFFB4B8BB;
+  void add(List<V3> p) => out.addAll([
+    for (final q in outsideAll(p, over)) Face3(FaceKind.wall, q, color: color),
+  ]);
+  for (final l in outlines(plan)) {
+    for (var i = 0; i < l.length; i++) {
+      final a = l[i], b = l[(i + 1) % l.length];
+      final (ax, ay) = (a.x.toDouble(), a.y.toDouble());
+      final (bx, by) = (b.x.toDouble(), b.y.toDouble());
+      add([
+        V3(ax, ay, 0),
+        V3(bx, by, 0),
+        V3(bx, by, roofEdge),
+        V3(ax, ay, roofEdge),
+      ]);
+    }
+    if (signedArea(l).signum < 0) continue;
+    for (final t in triangulate(l)) {
+      add([for (final p in t) V3(p.x.toDouble(), p.y.toDouble(), roofEdge)]);
+    }
+  }
+  return out;
+}
+
 /// Relevé de l'enveloppe d'un niveau, aux faces extérieures finies.
 @immutable
 class ShellTakeoff {
@@ -196,6 +296,13 @@ class ShellTakeoff {
     required this.facade,
     required this.openings,
     required this.gables,
+    required this.height,
+    required this.outerCorners,
+    required this.innerCorners,
+    required this.starter,
+    required this.around,
+    required this.axis,
+    required this.slab,
     this.roof,
   });
 
@@ -203,6 +310,18 @@ class ShellTakeoff {
   final Quantity facade;
   final Quantity openings;
   final Quantity gables;
+
+  /// Hauteur de façade du niveau.
+  final Quantity height;
+
+  /// Coins saillants et rentrants du contour.
+  final int outerCorners, innerCorners;
+
+  /// Contour moins les portes; tour des ouvertures, sans le seuil des portes.
+  final Quantity starter, around;
+
+  /// Murs extérieurs mesurés à l'axe, et surface qu'ils entourent.
+  final Quantity axis, slab;
   final RoofModel? roof;
   Quantity get siding => facade + gables;
 }
@@ -212,18 +331,45 @@ ShellTakeoff shellTakeoff(Building b, int i) {
   final last = i + 1 >= b.levels.length;
   // Le bandeau de plancher revient au niveau du dessous.
   final height = last ? l.plan.ceiling : l.plan.storeyHeight;
-  var length = Rational.zero, open = Rational.zero;
+  final z = Rational.zero, two = rat(2);
+  var length = z, open = z, sills = z, around = z, axis = z, slab = z;
+  var outer = 0, inner = 0;
   for (final o in outlines(l.plan)) {
     length += perimeterOf(o);
+    slab += signedArea(o);
+    for (var j = 0; j < o.length; j++) {
+      final p = o[j], u = p - o[(j + o.length - 1) % o.length];
+      final v = o[(j + 1) % o.length] - p;
+      final turn = (u.x * v.y - u.y * v.x).signum;
+      if (turn > 0) outer++;
+      if (turn < 0) inner++;
+    }
   }
-  for (final o in l.plan.openings.values) {
-    if (l.plan.roomsOf(o.wallId).length == 1) open += o.width * o.height;
+  for (final w in l.plan.walls.values) {
+    if (l.plan.roomsOf(w.id).length != 1) continue;
+    final n = l.plan.wallLength(w);
+    axis += n;
+    slab -= n * w.thickness;
+    for (final o in l.plan.openingsOf(w.id)) {
+      open += o.width * o.height;
+      final onFloor = o.sill == z;
+      if (onFloor) sills += o.width;
+      around += o.height * two + o.width * (onFloor ? Rational.one : two);
+    }
   }
   Quantity area(Rational r) => Quantity(r, Dimension.area);
+  Quantity line(Rational r) => Quantity(r, Dimension.linear);
   return ShellTakeoff(
     facade: area(length * height),
     openings: area(open),
-    gables: area(roof?.gables ?? Rational.zero),
+    gables: area(roof?.gables ?? z),
+    height: line(height),
+    outerCorners: outer,
+    innerCorners: inner,
+    starter: line(maxR(z, length - sills)),
+    around: line(around),
+    axis: line(axis),
+    slab: area(maxR(z, slab)),
     roof: roof,
   );
 }
@@ -321,17 +467,30 @@ class HouseSlice {
 
   /// Bandeaux, toits et joues de trémies qui tombent dans cette tranche.
   final List<Face3> shell = [];
+
+  /// Haut des objets du niveau du dessous qui dépasse de ce plancher : la
+  /// main courante d'un escalier. Leur référence est [fromBelow].
+  final List<Face3> raised = [];
+  static const fromBelow = '*dessous';
+
+  /// Hauteur du plancher suivant, où s'arrêtent les objets de ce niveau.
+  double? top;
+
+  /// Joues de trémies à peindre avec son plancher; nul quand la tranche du
+  /// dessous les porte déjà.
+  double depth = .3;
 }
 
 /// Découpe la maison jusqu'au niveau [top] compris. Sans [basements], on part
 /// du premier étage hors sol. [inside] : pour une visite, rien ne bouche les
-/// trémies.
+/// trémies. [spread] : étages écartés, chacun avec son propre plancher.
 List<HouseSlice> houseSlices(
   Building b, {
   int? top,
   bool roofs = true,
   bool basements = true,
   bool inside = false,
+  bool spread = false,
 }) {
   final last = top ?? b.levels.length - 1;
   final out = <HouseSlice>[
@@ -342,12 +501,16 @@ List<HouseSlice> houseSlices(
   // Pose des faces données dans le repère d'un niveau, coupées à chaque
   // plancher pour que chaque morceau aille dans sa tranche.
   void put(List<Face3> faces, double base) {
+    if (spread) {
+      out.firstWhere((s) => s.base == base).shell.addAll(faces);
+      return;
+    }
     for (var k = 0; k < out.length; k++) {
       final s = out[k];
       final from = k == 0 ? double.negativeInfinity : s.base;
       final to = k + 1 == out.length ? double.infinity : out[k + 1].base;
       for (final f in faces) {
-        final p = _between(
+        final p = betweenHeights(
           [for (final v in f.points) V3(v.x, v.y, v.z + base)],
           from,
           to,
@@ -365,15 +528,45 @@ List<HouseSlice> houseSlices(
     if (k + 1 < out.length || roofs) put(bandFaces(s.level.plan), s.base);
     if (k > 0) {
       final under = out[k - 1].level.plan;
+      final thick = under.shell.floorAbove.toDouble();
+      s.depth = spread ? thick : 0;
       put(
-        floorBand(s.level.plan, under.shell.floorAbove, plate: !inside),
+        floorBand(
+          s.level.plan,
+          under.shell.floorAbove,
+          wells: s.wells,
+          // En visite, le plafond de la pièce tient lieu de dessous.
+          under: inside ? under : null,
+        ),
         s.base,
       );
-      put(wellFaces(s.wells, under.shell.floorAbove.toDouble()), s.base);
+      if (!spread) {
+        put(wellFaces(s.wells, thick), s.base);
+        final z = out[k - 1].top = s.base - out[k - 1].base;
+        for (final i in under.items.values) {
+          for (final f in itemMesh(i)) {
+            if (!f.points.any((v) => v.z > z + 1e-6)) continue;
+            final p = betweenHeights(f.points, z, double.infinity);
+            if (p.length < 3) continue;
+            s.raised.add(
+              Face3(
+                f.kind,
+                [for (final v in p) V3(v.x, v.y, v.z - z)],
+                ref: isStairs(i.type) ? HouseSlice.fromBelow : null,
+                color: f.color,
+                finish: f.finish,
+              ),
+            );
+          }
+        }
+      }
     }
     if (roofs) {
+      final r = b.roof(i);
       put(
-        b.roof(i)?.faces ?? const [],
+        r != null && r.isEmpty
+            ? lidFaces(s.level.plan, b.above(s.level.id)?.plan)
+            : r?.faces ?? const [],
         s.base + s.level.plan.ceiling.toDouble(),
       );
     }
@@ -382,7 +575,7 @@ List<HouseSlice> houseSlices(
 }
 
 /// Partie d'un polygone convexe entre deux hauteurs.
-List<V3> _between(List<V3> p, double from, double to) {
+List<V3> betweenHeights(List<V3> p, double from, double to) {
   const e = 1e-7;
   List<V3> clip(List<V3> p, double Function(V3) d) {
     if (p.every((v) => d(v) >= -e)) return p;

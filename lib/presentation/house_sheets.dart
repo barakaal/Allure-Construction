@@ -58,6 +58,8 @@ Future<void> addLevel(
         ? role == LevelRole.storey
               ? Plan.empty
               : Plan.empty.updateShell(Shell.initial.copyWith(role: role))
+        : role == LevelRole.basement && from.shell.foundation != null
+        ? basementUnder(from, copy, name, spec: from.shell.foundation)
         : levelFrom(from, copy, role: role, outlineName: name),
   );
   router.go('/project/${b.project.id}/plan/$id');
@@ -131,12 +133,21 @@ class _NewLevelState extends State<_NewLevel> {
 }
 
 /// Revêtement, toit et place d'un niveau; chaque choix s'applique aussitôt.
-Future<void> showShell(BuildContext context, String projectId, String planId) =>
-    lowSheet<void>(context, (_) => _ShellSheet(projectId, planId));
+/// [roofOnly] : le toit seulement.
+Future<void> showShell(
+  BuildContext context,
+  String projectId,
+  String planId, {
+  bool roofOnly = false,
+}) => lowSheet<void>(
+  context,
+  (_) => _ShellSheet(projectId, planId, roofOnly: roofOnly),
+);
 
 class _ShellSheet extends ConsumerStatefulWidget {
-  const _ShellSheet(this.projectId, this.planId);
+  const _ShellSheet(this.projectId, this.planId, {this.roofOnly = false});
   final String projectId, planId;
+  final bool roofOnly;
   @override
   ConsumerState<_ShellSheet> createState() => _ShellSheetState();
 }
@@ -167,6 +178,7 @@ class _ShellSheetState extends ConsumerState<_ShellSheet> {
     void set(Shell s) => _save(row.id, plan.updateShell(s));
     void setRoof(RoofSpec r) => set(shell.copyWith(roof: () => r));
     final small = Theme.of(context).textTheme.bodySmall;
+    final all = !widget.roofOnly;
     List<Widget> colors(
       String original,
       int base,
@@ -200,58 +212,61 @@ class _ShellSheetState extends ConsumerState<_ShellSheet> {
             spacing: 6,
             children: [
               for (final p in b.plans)
-                ChoiceChip(
-                  label: Text(p.name),
-                  selected: p.id == _id,
-                  onSelected: (_) => setState(() => _id = p.id),
+                if (all || p.plan.shell.role != LevelRole.basement)
+                  ChoiceChip(
+                    label: Text(p.name),
+                    selected: p.id == _id,
+                    onSelected: (_) => setState(() => _id = p.id),
+                  ),
+            ],
+          ),
+        if (all) ...[
+          SectionTitle(l.cladding),
+          Wrap(
+            children: [
+              for (final e in claddings.entries)
+                Swatch(
+                  color: Color(e.value.color),
+                  finish: e.value,
+                  label: context.bi(e.value.name),
+                  selected: shell.cladding == e.key,
+                  onTap: () => set(
+                    shell.copyWith(cladding: e.key, claddingColor: () => null),
+                  ),
                 ),
             ],
           ),
-        SectionTitle(l.cladding),
-        Wrap(
-          children: [
-            for (final e in claddings.entries)
-              Swatch(
-                color: Color(e.value.color),
-                finish: e.value,
-                label: context.bi(e.value.name),
-                selected: shell.cladding == e.key,
-                onTap: () => set(
-                  shell.copyWith(cladding: e.key, claddingColor: () => null),
-                ),
-              ),
-          ],
-        ),
-        SectionTitle(l.claddingColor),
-        ...colors(
-          l.originalColor,
-          (claddings[shell.cladding] ?? claddings[defaultCladding]!).color,
-          shell.claddingColor,
-          (c) => set(shell.copyWith(claddingColor: () => c)),
-        ),
-        if (b.plans.length > 1)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () async {
-                for (final p in b.plans) {
-                  final q = p.plan;
-                  if (q.shell.role != LevelRole.storey) continue;
-                  await _save(
-                    p.id,
-                    q.updateShell(
-                      q.shell.copyWith(
-                        cladding: shell.cladding,
-                        claddingColor: () => shell.claddingColor,
-                      ),
-                    ),
-                  );
-                }
-              },
-              icon: const Icon(Icons.layers_outlined),
-              label: Text(l.sameOnAllStoreys),
-            ),
+          SectionTitle(l.claddingColor),
+          ...colors(
+            l.originalColor,
+            (claddings[shell.cladding] ?? claddings[defaultCladding]!).color,
+            shell.claddingColor,
+            (c) => set(shell.copyWith(claddingColor: () => c)),
           ),
+          if (b.plans.length > 1)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () async {
+                  for (final p in b.plans) {
+                    final q = p.plan;
+                    if (q.shell.role != LevelRole.storey) continue;
+                    await _save(
+                      p.id,
+                      q.updateShell(
+                        q.shell.copyWith(
+                          cladding: shell.cladding,
+                          claddingColor: () => shell.claddingColor,
+                        ),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.layers_outlined),
+                label: Text(l.sameOnAllStoreys),
+              ),
+            ),
+        ],
         if (shell.role != LevelRole.basement) ...[
           SectionTitle(l.roof),
           Wrap(
@@ -272,6 +287,9 @@ class _ShellSheetState extends ConsumerState<_ShellSheet> {
                       old == null
                           ? s
                           : s.copyWith(
+                              framing: old.framing,
+                              ice: old.ice,
+                              winter: old.winter,
                               overhang: old.overhang,
                               turn: old.turn,
                               color: () => old.color,
@@ -322,6 +340,39 @@ class _ShellSheetState extends ConsumerState<_ShellSheet> {
               fmt,
               (v) => setRoof(roof.copyWith(overhang: v)),
             ),
+            if (roof.type != RoofType.flat) ...[
+              SectionTitle(l.roofBuilt),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final f in RoofFraming.values)
+                    ChoiceChip(
+                      label: Text(context.bi(f.label)),
+                      selected: roof.framing == f,
+                      onSelected: (_) => setRoof(roof.copyWith(framing: f)),
+                    ),
+                ],
+              ),
+              Text(context.bi(roof.framing.about), style: small),
+            ],
+            SectionTitle(l.coldWeather),
+            if (roof.type != RoofType.flat)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.ac_unit),
+                title: Text(l.iceMembrane),
+                subtitle: Text(l.iceMembraneHint),
+                value: roof.ice,
+                onChanged: (v) => setRoof(roof.copyWith(ice: v)),
+              ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.severe_cold),
+              title: Text(l.winterRoof),
+              subtitle: Text(l.winterRoofHint),
+              value: roof.winter,
+              onChanged: (v) => setRoof(roof.copyWith(winter: v)),
+            ),
             SectionTitle(l.roofCovering),
             Wrap(
               children: [
@@ -346,24 +397,26 @@ class _ShellSheetState extends ConsumerState<_ShellSheet> {
             ),
           ],
         ],
-        SectionTitle(l.levelPlace),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final r in LevelRole.values)
-              ChoiceChip(
-                label: Text(context.bi(r.label)),
-                selected: shell.role == r,
-                onSelected: (_) => set(shell.copyWith(role: r)),
-              ),
-          ],
-        ),
-        _length(
-          l.floorAbove,
-          shell.floorAbove,
-          fmt,
-          (v) => set(shell.copyWith(floorAbove: v)),
-        ),
+        if (all) ...[
+          SectionTitle(l.levelPlace),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final r in LevelRole.values)
+                ChoiceChip(
+                  label: Text(context.bi(r.label)),
+                  selected: shell.role == r,
+                  onSelected: (_) => set(shell.copyWith(role: r)),
+                ),
+            ],
+          ),
+          _length(
+            l.floorAbove,
+            shell.floorAbove,
+            fmt,
+            (v) => set(shell.copyWith(floorAbove: v)),
+          ),
+        ],
         Text(l.shellNotice, style: small),
       ],
     );
@@ -380,22 +433,48 @@ class _ShellSheetState extends ConsumerState<_ShellSheet> {
     title: Text(label),
     subtitle: Text(fmt.length(Quantity(value, Dimension.linear))),
     trailing: const Icon(Icons.edit_outlined),
-    onTap: () => showParamDialog(
-      context,
-      title: label,
-      fmt: fmt,
-      specs: [
-        lengthParam(
-          'v',
-          label,
-          label,
-          imperial: Unit.inch,
-          metric: Unit.centimetre,
-          allowZero: true,
-        ),
-      ],
-      initial: {'v': Quantity(value, Dimension.linear)},
-      onSubmit: (v) => set((v['v']! as Quantity).si),
+    onTap: () => askLength(context, label, value, fmt, set),
+  );
+}
+
+/// Demande une longueur d'enveloppe ou de fondation.
+Future<void> askLength(
+  BuildContext context,
+  String label,
+  Rational value,
+  Fmt fmt,
+  void Function(Rational) set,
+) => showParamDialog(
+  context,
+  title: label,
+  fmt: fmt,
+  specs: [
+    lengthParam(
+      'v',
+      label,
+      label,
+      imperial: Unit.inch,
+      metric: Unit.centimetre,
+      allowZero: true,
+    ),
+  ],
+  initial: {'v': Quantity(value, Dimension.linear)},
+  onSubmit: (v) => set((v['v']! as Quantity).si),
+);
+
+/// Sous-sol creusé sous [above]. Il reprend la fondation dessinée, sinon les
+/// valeurs de départ.
+Plan basementUnder(
+  Plan above,
+  LevelCopy copy,
+  String name, {
+  FoundationSpec? spec,
+}) {
+  final p = levelFrom(above, copy, role: LevelRole.basement, outlineName: name);
+  return p.updateShell(
+    p.shell.copyWith(
+      foundation: () => (spec ?? FoundationSpec.standard(FoundationType.full))
+          .as(FoundationType.full),
     ),
   );
 }

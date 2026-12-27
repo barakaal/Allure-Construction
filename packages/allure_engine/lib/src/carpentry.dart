@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:meta/meta.dart';
 
 import 'framing.dart';
+import 'geometry.dart';
 import 'mesh.dart';
 import 'roof.dart';
 import 'shell.dart';
@@ -135,6 +136,62 @@ final Map<MemberKind, Joint> joints = {
 /// Ordre de montage. Chaque étape ajoute ses pièces aux précédentes.
 const List<(Bi, Bi, Set<MemberKind>)> assemblySteps = [
   (
+    Bi('Excavation et drain', 'Excavation and drain'),
+    Bi(
+      'Creuser jusqu’au sol non remanié et non gelé, puis poser le drain au bord des semelles.',
+      'Dig down to undisturbed, unfrozen soil, then lay the drain beside the footings.',
+    ),
+    {MemberKind.excavation, MemberKind.drainTile},
+  ),
+  (
+    Bi('Armature', 'Reinforcement'),
+    Bi(
+      'Coffrer, puis placer les barres du plan approuvé avant de couler.',
+      'Set the forms, then place the bars of the approved plan before pouring.',
+    ),
+    {MemberKind.rebar},
+  ),
+  (
+    Bi('Semelles', 'Footings'),
+    Bi(
+      'Première coulée : elle répartit le poids de la maison sur le sol.',
+      'First pour: it spreads the weight of the house over the soil.',
+    ),
+    {MemberKind.footing},
+  ),
+  (
+    Bi('Murs et piliers', 'Walls and piers'),
+    Bi(
+      'Deuxième coulée, une fois les semelles assez dures; pieux vissés à cette étape.',
+      'Second pour, once footings are hard enough; screw piles go in at this step.',
+    ),
+    {MemberKind.foundationWall, MemberKind.pier, MemberKind.screwPile},
+  ),
+  (
+    Bi('Isolant et granulats', 'Insulation and gravel'),
+    Bi(
+      'Isolant contre les murs, lit de pierre compacté, puis isolant sous la dalle.',
+      'Insulation against the walls, compacted stone bed, then insulation under the slab.',
+    ),
+    {MemberKind.gravel, MemberKind.rigidFoam},
+  ),
+  (
+    Bi('Dalle', 'Slab'),
+    Bi(
+      'Dernière coulée, sur une feuille continue qui bloque l’humidité.',
+      'Last pour, over a continuous sheet that blocks moisture.',
+    ),
+    {MemberKind.concreteSlab},
+  ),
+  (
+    Bi('Protection d’hiver', 'Winter protection'),
+    Bi(
+      'Couvrir ou chauffer chaque coulée dès sa mise en place, jusqu’à la fin de la protection.',
+      'Cover or heat each pour as soon as it is placed, until protection ends.',
+    ),
+    {MemberKind.blanket},
+  ),
+  (
     Bi('Plancher', 'Floor'),
     Bi(
       'Solives et ceinture, trémie doublée, entretoises, puis sous-plancher.',
@@ -215,10 +272,17 @@ const List<(Bi, Bi, Set<MemberKind>)> assemblySteps = [
   (
     Bi('Plafond et toit', 'Ceiling and roof'),
     Bi(
-      'Chevrons à l’entraxe, faîte, arêtiers et noues, puis bordure de toit.',
-      'Rafters on layout, ridge, hips and valleys, then fascia.',
+      'Chevrons ou fermes à l’entraxe, faîte, arêtiers et noues, puis bordure de toit.',
+      'Rafters or trusses on layout, ridge, hips and valleys, then fascia.',
     ),
-    {MemberKind.rafter, MemberKind.ridge, MemberKind.fascia},
+    {
+      MemberKind.rafter,
+      MemberKind.ridge,
+      MemberKind.fascia,
+      MemberKind.trussChord,
+      MemberKind.trussTie,
+      MemberKind.trussWeb,
+    },
   ),
 ];
 
@@ -388,6 +452,155 @@ List<Beam> roofBeams(RoofModel roof, double gap) {
     // Contour antihoraire : l'intérieur du versant est à gauche.
     for (final (p, q) in free) {
       board(MemberKind.fascia, a + u * p, a + u * q, 1);
+    }
+  }
+  return out;
+}
+
+/// Ferme : ses pièces, et sa portée entre les faces extérieures des murs.
+typedef Truss = ({List<Beam> beams, double span, double height});
+
+/// Fermes en travers du faîte, à l'entraxe [gap], appuyées sur les murs du
+/// contour [loops]. Dessin de principe : le fabricant choisit membrures,
+/// diagonales et connecteurs.
+List<Truss> roofTrusses(RoofModel roof, List<List<Pt>> loops, double gap) {
+  const deck = .02, depth = .089;
+  final tops = [
+    for (final f in roof.faces)
+      if (f.finish != null && f.normal.z > f.normal.length * .1) f,
+  ];
+  if (tops.isEmpty) return const [];
+  // Sens de la pente dominante.
+  var ax = 0.0, ay = 0.0;
+  for (final f in tops) {
+    ax += f.normal.x.abs();
+    ay += f.normal.y.abs();
+  }
+  final alongX = ax >= ay;
+  double s(double x, double y) => alongX ? x : y;
+  double c(double x, double y) => alongX ? y : x;
+  V3 at(double s, double c, double z) => alongX ? V3(s, c, z) : V3(c, s, z);
+  final walls = [
+    for (final l in loops)
+      [for (final p in l) (p.x.toDouble(), p.y.toDouble())],
+  ];
+  final all = [
+    for (final l in walls)
+      for (final p in l) c(p.$1, p.$2),
+  ];
+  if (all.isEmpty) return const [];
+  final lo = all.reduce(math.min) + _t / 2, hi = all.reduce(math.max) - _t / 2;
+
+  final out = <Truss>[];
+  for (final k in [for (var k = lo; k < hi - _t; k += gap) k, hi]) {
+    // Dessus du toit dans ce plan, morceau par morceau.
+    final roofline = <(V3, V3)>[];
+    for (final f in tops) {
+      final hits = <V3>[];
+      for (var i = 0; i < f.points.length; i++) {
+        final a = f.points[i], b = f.points[(i + 1) % f.points.length];
+        final x = c(a.x, a.y) - k, y = c(b.x, b.y) - k;
+        if ((x > 0) != (y > 0)) hits.add(a + (b - a) * (x / (x - y)));
+      }
+      if (hits.length != 2) continue;
+      hits.sort((a, b) => s(a.x, a.y).compareTo(s(b.x, b.y)));
+      if (s(hits[1].x, hits[1].y) - s(hits[0].x, hits[0].y) > .01) {
+        roofline.add((hits[0], hits[1]));
+      }
+    }
+    if (roofline.isEmpty) continue;
+    double? top(double x) {
+      double? z;
+      for (final (a, b) in roofline) {
+        final p = s(a.x, a.y), q = s(b.x, b.y);
+        if (x < p - 1e-6 || x > q + 1e-6) continue;
+        final v = a.z + (b.z - a.z) * (x - p) / (q - p);
+        if (z == null || v > z) z = v;
+      }
+      return z;
+    }
+
+    final hits = <double>[];
+    for (final l in walls) {
+      for (var i = 0; i < l.length; i++) {
+        final (px, py) = l[i];
+        final (qx, qy) = l[(i + 1) % l.length];
+        final x = c(px, py) - k, y = c(qx, qy) - k;
+        if ((x > 0) == (y > 0)) continue;
+        hits.add(s(px, py) + (s(qx, qy) - s(px, py)) * x / (x - y));
+      }
+    }
+    hits.sort();
+    for (var i = 0; i + 1 < hits.length; i += 2) {
+      // Seulement la partie que ce toit couvre.
+      var a = hits[i], b = hits[i + 1];
+      final cover = [
+        for (final (p, q) in roofline)
+          if (s(q.x, q.y) > a && s(p.x, p.y) < b) (s(p.x, p.y), s(q.x, q.y)),
+      ];
+      if (cover.isEmpty) continue;
+      final left = cover.map((v) => v.$1).reduce(math.min);
+      final right = cover.map((v) => v.$2).reduce(math.max);
+      a = math.max(a, left);
+      b = math.min(b, right);
+      if (b - a < .6) continue;
+      final beams = <Beam>[];
+      var peak = 0.0;
+      void bar(MemberKind kind, V3 p, V3 q, double d, [bool plumb = false]) {
+        final u = q - p, len = u.length;
+        if (len < .12) return;
+        final side = at(0, _t / 2, 0) - at(0, 0, 0);
+        final along = u * (1 / len);
+        final V3 down;
+        if (plumb) {
+          final flat = math.max(.2, math.sqrt(1 - along.z * along.z));
+          down = V3(0, 0, -d / flat);
+        } else {
+          final n = side.cross(along);
+          final w = n * (1 / n.length);
+          down = w * d;
+        }
+        List<V3> cut(V3 o) => [
+          o - side,
+          o + side,
+          o + side + down,
+          o - side + down,
+        ];
+        final shift = plumb ? const V3(0, 0, 0) : down * -.5;
+        beams.add((
+          kind: kind,
+          low: cut(p + shift),
+          high: cut(q + shift),
+          length: len,
+        ));
+      }
+
+      // Membrures hautes, bouts en débord compris.
+      for (final (p, q) in roofline) {
+        final sp = s(p.x, p.y), sq = s(q.x, q.y);
+        if (sq < a || sp > b) continue;
+        // Une autre pente passe au-dessus : pièce cachée.
+        final m = (p + q) * .5;
+        if ((top(s(m.x, m.y)) ?? m.z) > m.z + .01) continue;
+        const d = V3(0, 0, -deck);
+        bar(MemberKind.trussChord, p + d, q + d, depth, true);
+        peak = math.max(peak, math.max(p.z, q.z));
+      }
+      bar(MemberKind.trussTie, at(a, k, depth), at(b, k, depth), depth, true);
+      // Diagonales en W, plus nombreuses sur une longue portée.
+      final n = math.max(3, ((b - a) / 2.6).ceil()), step = (b - a) / n;
+      V3? high(double x) {
+        final z = top(x);
+        return z == null || z < .45 ? null : at(x, k, z - deck - depth);
+      }
+
+      for (var j = 1; j < n; j++) {
+        final foot = at(a + step * j, k, depth);
+        for (final x in [a + step * (j - .5), a + step * (j + .5)]) {
+          if (high(x) case final h?) bar(MemberKind.trussWeb, foot, h, .064);
+        }
+      }
+      out.add((beams: beams, span: b - a, height: peak));
     }
   }
   return out;

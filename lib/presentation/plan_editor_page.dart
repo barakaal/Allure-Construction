@@ -17,8 +17,10 @@ import 'materials_sheet.dart';
 import 'plan_3d_view.dart';
 import 'plan_canvas.dart';
 import 'plan_panel.dart';
+import 'plan_thumb.dart';
 import 'theme.dart';
 import 'share_shot.dart';
+import 'dimension_sheet.dart';
 import 'widgets.dart';
 
 enum _View { plan, finish, structure }
@@ -228,6 +230,11 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
                 PopupMenuItem(value: () => _open('scan'), child: Text(l.scan)),
                 if (editor.plan.rooms.isNotEmpty)
                   PopupMenuItem(value: _shareImage, child: Text(l.shareImage)),
+                if (editor.plan.rooms.isNotEmpty)
+                  PopupMenuItem(
+                    value: () => showDimensionCheck(context, editor.plan, fmt),
+                    child: Text(l.checkDimensions),
+                  ),
                 PopupMenuItem(value: _revisions, child: Text(l.revisions)),
               ],
             ),
@@ -326,13 +333,14 @@ class _PlanEditorPageState extends ConsumerState<PlanEditorPage> {
           right: 64,
           child: Align(
             alignment: Alignment.topLeft,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.topLeft,
+            // Trop large à grande taille de texte : défile, sans rapetisser les
+            // cibles à toucher.
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               child: ToolSurface(
                 child: SegmentedButton<_View>(
                   style: SegmentedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     textStyle: Theme.of(context).textTheme.titleSmall
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
@@ -432,19 +440,56 @@ class _RevisionsSheet extends ConsumerWidget {
       child: ListView(
         shrinkWrap: true,
         children: [
-          ListTile(title: Text(l.revisions), subtitle: Text(l.revisionsHint)),
-          if (rows.isEmpty) ListTile(title: Text(l.noRevisions)),
-          for (final r in rows)
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(r.reason),
-              subtitle: Text(fmt.date(r.createdAt)),
-              trailing: TextButton(
-                onPressed: () => Navigator.pop(context, (plan: r.plan)),
-                child: Text(l.restore),
-              ),
+          ListTile(
+            title: Text(l.revisions),
+            subtitle: Text(l.revisionsHint),
+            trailing: IconButton(
+              tooltip: l.revisionSave,
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: () async {
+                final repo = ref.read(repositoryProvider);
+                final name = await askText(context, title: l.revisionName);
+                final row = name == null ? null : await repo.loadPlan(planId);
+                if (row != null) {
+                  await repo.savePlan(planId, row.plan, revision: name);
+                }
+              },
             ),
+          ),
+          if (rows.isEmpty) ListTile(title: Text(l.noRevisions)),
+          for (final r in rows) _RevisionTile(r, fmt),
         ],
+      ),
+    );
+  }
+}
+
+/// Construite seulement quand elle devient visible : un plan peut avoir des
+/// centaines de révisions.
+class _RevisionTile extends StatelessWidget {
+  const _RevisionTile(this.row, this.fmt);
+  final RevisionRow row;
+  final Fmt fmt;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l, plan = row.plan;
+    return ListTile(
+      leading: SizedBox(
+        width: 72,
+        height: 56,
+        child: plan.rooms.isEmpty
+            ? const Icon(Icons.history)
+            : ExcludeSemantics(child: PlanThumb(plan)),
+      ),
+      title: Text(row.reason),
+      subtitle: Text(
+        '${fmt.date(row.createdAt)}\n'
+        '${l.planSummary(plan.rooms.length, fmt.area(planArea(plan)))}',
+      ),
+      trailing: TextButton(
+        onPressed: () => Navigator.pop(context, (plan: plan)),
+        child: Text(l.restore),
       ),
     );
   }

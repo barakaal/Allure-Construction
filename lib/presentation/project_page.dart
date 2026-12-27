@@ -11,12 +11,14 @@ import '../export/project_export.dart';
 import 'format.dart';
 import 'house_sheets.dart';
 import 'materials_sheet.dart';
+import 'merge_sheet.dart';
 import 'plan_thumb.dart';
 import 'purchases_view.dart';
 import 'result_view.dart';
+import 'site_view.dart';
 import 'widgets.dart';
 
-enum _Action { pdf, csv, backup, rename, notes, delete }
+enum _Action { pdf, csv, backup, merge, rename, notes, delete }
 
 class ProjectPage extends ConsumerWidget {
   const ProjectPage({super.key, required this.id});
@@ -38,7 +40,7 @@ class ProjectPage extends ConsumerWidget {
       );
     }
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text(b.project.name),
@@ -50,6 +52,7 @@ class ProjectPage extends ConsumerWidget {
                   (_Action.pdf, Icons.picture_as_pdf_outlined, l.exportPdf),
                   (_Action.csv, Icons.table_chart_outlined, l.exportCsv),
                   (_Action.backup, Icons.save_alt, l.exportBackup),
+                  (_Action.merge, Icons.call_merge, l.mergeMenu),
                   (_Action.notes, Icons.notes, l.notes),
                   (_Action.rename, Icons.edit_outlined, l.rename),
                   (_Action.delete, Icons.delete_outline, l.delete),
@@ -68,15 +71,26 @@ class ProjectPage extends ConsumerWidget {
             ),
           ],
           bottom: TabBar(
+            // Quatre onglets : ils défilent quand leurs noms ne tiennent plus.
+            isScrollable:
+                MediaQuery.sizeOf(context).width /
+                    MediaQuery.textScalerOf(context).scale(1) <
+                400,
             tabs: [
               Tab(text: l.plans),
               Tab(text: l.materials),
               Tab(text: l.purchases),
+              Tab(text: l.site),
             ],
           ),
         ),
         body: TabBarView(
-          children: [_PlansTab(b), _EstimatesTab(b), PurchasesView(b)],
+          children: [
+            _PlansTab(b),
+            _EstimatesTab(b),
+            PurchasesView(b),
+            SiteView(b),
+          ],
         ),
       ),
     );
@@ -96,6 +110,8 @@ class ProjectPage extends ConsumerWidget {
           _Action.csv => ExportFormat.csv,
           _ => ExportFormat.backup,
         });
+      case _Action.merge:
+        await openBackup(context, ref, only: id);
       case _Action.rename:
         final name = await askText(
           context,
@@ -178,18 +194,13 @@ class _PlansTab extends ConsumerWidget {
       if (_role(p) == LevelRole.separate) p,
   ];
 
-  static Quantity _area(Plan plan) => plan.rooms.values.fold(
-    Quantity.zero(Dimension.area),
-    (s, r) => s + RoomTakeoff.of(plan, r).floorArea,
-  );
-
   /// La maison en une seule carte : maquette, puis ses étages en lignes.
   Widget _house(BuildContext context, WidgetRef ref, Fmt fmt) {
     final l = context.l, base = '/project/${b.project.id}';
     final drawn = b.house.levels;
     final area = drawn.fold(
       Quantity.zero(Dimension.area),
-      (s, x) => s + _area(x.plan),
+      (s, x) => s + planArea(x.plan),
     );
     void see() => context.go('$base/house');
     return PlanCard(
@@ -317,7 +328,9 @@ class _PlansTab extends ConsumerWidget {
     return ListTile(
       leading: leading,
       title: Text(row.name),
-      subtitle: Text(l.planSummary(plan.rooms.length, fmt.area(_area(plan)))),
+      subtitle: Text(
+        l.planSummary(plan.rooms.length, fmt.area(planArea(plan))),
+      ),
       onTap: () => context.go('/project/${b.project.id}/plan/${row.id}'),
       trailing: PopupMenuButton<bool?>(
         itemBuilder: (_) => [

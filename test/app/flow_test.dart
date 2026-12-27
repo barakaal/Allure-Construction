@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show File, Platform;
 
 import 'package:allure_construction/application/settings.dart';
 import 'package:allure_construction/data/repository.dart';
@@ -305,6 +306,132 @@ void main() {
     await h.stop();
   });
 
+  testWidgets('deux points, portes relevées et journal d’essais', (t) async {
+    const channel = MethodChannel(ScanBridge.channelName);
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'capabilities') {
+        return {'support': 'guidedPoints', 'device': 'fixture'};
+      }
+      final args = call.arguments as Map;
+      const head = {
+        'schema': 'allure.capture',
+        'version': 1,
+        'source': 'fixture',
+        'device': 'fixture',
+        'quality': 'normal',
+      };
+      // Tous les textes de l'écran natif sont fournis.
+      expect(
+        (args['labels'] as Map).keys,
+        containsAll(['firstPoint', 'openingLow', 'closeFirst', 'takePoint']),
+      );
+      if (args['mode'] == 'twoPoints') return {...head, 'distance': 3.03};
+      return {
+        ...head,
+        'corners': [
+          [0.0, 0.0],
+          [4.0, 0.0],
+          [4.0, 3.0],
+          [0.0, 3.0],
+        ],
+        'returnPoint': [0.02, 0.0],
+        'height': 2.4,
+        'openings': [
+          {
+            'kind': 'door',
+            'a': [1.0, 0.0],
+            'b': [1.9, 0.0],
+            'sill': 0.0,
+            'height': 2.0,
+          },
+          {
+            'kind': 'window',
+            'a': [4.0, 1.0],
+            'b': [4.0, 2.2],
+            'sill': 0.9,
+            'height': 1.2,
+          },
+        ],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    late (String, String) ids;
+    final h = await Harness.start(
+      t,
+      settings: const AppSettings(language: 'fr', imperial: false),
+      seed: (r) async {
+        final p = await r.createProject('P');
+        ids = (p, await r.createPlan(p, 'RDC'));
+      },
+    );
+    await h.tapText('P');
+    await h.tapText('RDC');
+    await h.menu('Allure Scan (relevé)');
+    await h.tapText('Mesurer une distance (deux points)');
+    // La longueur au ruban corrigée remplace l'essai, sans le doubler.
+    for (final tape in ['2', '3']) {
+      await h.tap(find.text('Distance mesurée : 3,03 m'));
+      await h.enter('real', tape);
+      await h.tapText('OK');
+    }
+    await h.see(find.text('Ajouté au journal d’essais'));
+    await h.tapText('Pointer les coins à la caméra');
+    await h.tap(find.byTooltip('Journal d’essais'));
+    final trials = await h.run(() => h.repo.watchTrials().first);
+    expect(
+      {for (final x in trials) x.kind},
+      {TrialKind.distance, TrialKind.closure},
+    );
+    expect(trials.length, 2);
+    await h.see(find.textContaining('Erreur maximale : 30 mm (1 %)'));
+    await h.see(find.textContaining('Erreur maximale : 20 mm'));
+    await h.tapText('Partager le tableau (CSV)');
+    expect(
+      utf8.decode(h.gateway.shared['allure-scan-essais.csv']!),
+      contains(';3000;3030;30;1;ok'),
+    );
+    await h.tap(find.byTooltip('Supprimer').first);
+    expect((await h.run(() => h.repo.watchTrials().first)).length, 1);
+    await h.tap(find.byType(BackButton));
+    await h.tapText('Créer une pièce brouillon');
+    final plan = (await h.run(() => h.repo.loadPlan(ids.$2)))!.plan;
+    expect(
+      {for (final o in plan.openings.values) o.kind},
+      {OpeningKind.door, OpeningKind.window},
+    );
+    await h.stop();
+  });
+
+  testWidgets('mesure ratée : notée comme échec, annulation ignorée', (
+    t,
+  ) async {
+    const channel = MethodChannel(ScanBridge.channelName);
+    final messenger = t.binding.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'capabilities') {
+        return {'support': 'guidedPoints', 'device': 'fixture'};
+      }
+      if (calls++ == 0) return null;
+      throw PlatformException(code: 'failed');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final h = await Harness.start(
+      t,
+      seed: (r) async => r.createPlan(await r.createProject('P'), 'RDC'),
+    );
+    await h.tapText('P');
+    await h.tapText('RDC');
+    await h.menu('Allure Scan (relevé)');
+    await h.tapText('Mesurer une distance (deux points)');
+    expect(await h.run(() => h.repo.watchTrials().first), isEmpty);
+    await h.tapText('Mesurer une distance (deux points)');
+    final [x] = await h.run(() => h.repo.watchTrials().first);
+    expect((x.failed, x.device), (true, 'fixture'));
+    await h.stop();
+  });
+
   testWidgets('comparer un relevé : accepter un changement', (t) async {
     late (String, String) ids;
     final h = await Harness.start(
@@ -459,6 +586,156 @@ void main() {
     await h.stop();
   });
 
+  testWidgets('demande de prix : partager, relire, confirmer', (t) async {
+    final h = await Harness.start(
+      t,
+      seed: (r) async {
+        final p = await r.createProject('P');
+        await r.saveEstimate(
+          projectId: p,
+          name: 'Sol',
+          calculatorId: 'floor_covering',
+          params: {'area': sf(120), 'boxCoverage': sf(20)},
+        );
+      },
+    );
+    await h.tapText('P');
+    await h.tapText('Achats');
+    await h.tapText('Partager le tableau de prix');
+    final sheet = utf8.decode(h.gateway.shared['P-prix.csv']!);
+    // Le prix indicatif part avec sa page d'origine.
+    expect(sheet, contains('Canac'));
+    expect(sheet, contains('https://www.canac.ca/'));
+    final rows = parseCsv(sheet).rows;
+    rows[1]
+      ..[3] = 'emballage'
+      ..[4] = '52,25'
+      ..[5] = 'Fournisseur local'
+      ..[6] = '2026-12-20'
+      ..[8] = '';
+    rows.add([...rows[1]]..[0] = 'inconnu');
+    h.gateway.next = utf8.encode(toCsv(rows, separator: ';'));
+    await h.tapText('Lire un tableau rempli');
+    expect(find.text('1 prix lu, 1 ligne refusée'), findsOneWidget);
+    expect(find.textContaining('Ligne 3 : article absent'), findsOneWidget);
+    // Rien n'est écrit avant la confirmation.
+    await h.tapText('Annuler');
+    expect(find.textContaining('Canac · indicatif'), findsOneWidget);
+    await h.tapText('Lire un tableau rempli');
+    await h.tapText('Utiliser ces prix');
+    expect(
+      find.textContaining('Fournisseur local · 2026-12-20'),
+      findsOneWidget,
+    );
+    // Le prix remplacé reste dans l'historique.
+    await h.tap(find.widgetWithText(TextButton, '365,75\u00a0\$'));
+    await t.enterText(find.byType(TextField).first, '49,00');
+    await h.tapText('OK');
+    await h.tap(find.widgetWithText(TextButton, '343,00\u00a0\$'));
+    expect(find.text('Historique des prix'), findsOneWidget);
+    expect(
+      find.text('2026-12-20 · 52,25\u00a0\$ · Fournisseur local'),
+      findsOneWidget,
+    );
+    await h.tapText('Annuler');
+    h.gateway.next = utf8.encode('a;b\n1;2');
+    await h.tapText('Lire un tableau rempli');
+    expect(find.textContaining('pas un tableau de prix'), findsOneWidget);
+    await h.stop();
+  });
+
+  testWidgets('consigner puis retirer la vérification d’une règle', (t) async {
+    final h = await Harness.start(t);
+    await h.tap(find.byTooltip('Réglages'));
+    await h.reveal(find.text('Référentiels à vérifier'));
+    final button = find.text('Consigner une vérification');
+    expect(find.textContaining('Vérifiée par'), findsNothing);
+    await h.tap(button.first);
+    await h.tapText('OK');
+    expect(find.text('« Vérifié par » est requis.'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('by')), 'A. Exemple, arch.');
+    await t.enterText(find.byKey(const ValueKey('from')), '2026-02-31');
+    await h.tapText('OK');
+    expect(find.text('Date attendue : AAAA-MM-JJ'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('from')), '2025-04-17');
+    await h.tapText('OK');
+    expect(find.textContaining('Vérifiée par A. Exemple'), findsOneWidget);
+    await h.tapText('Retirer la vérification');
+    expect(find.textContaining('Vérifiée par'), findsNothing);
+    await h.stop();
+  });
+
+  testWidgets(
+    'sous-sol : le plan donne les longueurs, l’utilisateur le béton',
+    (t) async {
+      late String project;
+      final h = await Harness.start(
+        t,
+        seed: (r) async {
+          project = await r.createProject('P');
+          await r.createPlan(
+            project,
+            'Bas',
+            plan: Plan.empty.addRectangle(
+              name: 'Cave',
+              length: ft(28),
+              width: ft(24),
+              height: ft(8),
+              thickness: Quantity.of(8, Unit.inch),
+            ),
+          );
+        },
+      );
+      await h.tapText('P');
+      await h.tapText('Bas');
+      await h.tap(find.byTooltip('Matériaux du plan'));
+      await h.tapText('Sous-sol : semelles, murs et dalle');
+      // Rien n'est supposé : l'épaisseur est demandée.
+      final card = find.widgetWithText(
+        ExpansionTile,
+        'Sous-sol : semelles, murs et dalle',
+      );
+      await h.reveal(card);
+      expect(
+        find.descendant(of: card, matching: find.textContaining('requis')),
+        findsOneWidget,
+      );
+      await h.tap(find.descendant(of: card, matching: find.text('Compléter')));
+      expect(find.byKey(const ValueKey('param-length')), findsNothing);
+      for (final (k, v) in const [
+        ('thickness', '8'),
+        ('footingWidth', '20'),
+        ('footingHeight', '8'),
+        ('slab', '4'),
+      ]) {
+        await h.reveal(find.byKey(ValueKey('param-$k')));
+        await h.enter(k, v);
+      }
+      await h.tap(find.byTooltip('Enregistrer'));
+      await h.tapText('OK');
+      late EstimateResult r;
+      await t.runAsync(() async {
+        final b = (await h.repo.loadProject(project))!;
+        r = b.lists.singleWhere((x) => x.calculatorId == 'foundation').result!;
+      });
+      // Axe : 2 × (28 + 24) + 4 × 8 po; dalle de 672 pi².
+      Quantity po(int v) => Quantity.of(v, Unit.inch);
+      expect(r.line('concrete.slab').net, ft(28) * ft(24) * po(4));
+      expect(r.line('concrete.footing').net, ft('320/3') * po(20) * po(8));
+      await h.stop();
+    },
+  );
+
+  testWidgets('vérifier 2D et 3D depuis le plan', (t) async {
+    final h = await Harness.start(t, seed: seedHouse);
+    await h.tapText('Maison Tremblay');
+    await h.tapText('Rez-de-chaussée');
+    await h.menu('Vérifier 2D et 3D');
+    expect(find.text('La 3D a les dimensions du plan'), findsOneWidget);
+    expect(find.textContaining('Plus grand écart : 0 mm'), findsOneWidget);
+    await h.stop();
+  });
+
   testWidgets('exports PDF et CSV', (t) async {
     final h = await Harness.start(t, seed: seedHouse);
     await h.tapText('Maison Tremblay');
@@ -479,6 +756,9 @@ void main() {
     );
     final pdf = h.gateway.shared['Maison Tremblay.pdf']!;
     expect(ascii.decode(pdf.sublist(0, 5)), '%PDF-');
+    if (Platform.environment['ALLURE_PDF'] case final out?) {
+      File(out).writeAsBytesSync(pdf);
+    }
     await h.stop();
   });
 

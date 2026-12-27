@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/pricing.dart';
 import '../application/providers.dart';
 import '../data/repository.dart';
+import '../export/project_export.dart';
 import 'format.dart';
 import 'param_form.dart';
 import 'price_sheet.dart';
@@ -50,6 +53,7 @@ class PurchasesView extends ConsumerWidget {
           for (final i in items) _item(context, ref, i, fmt, pricing, names),
           SectionTitle(l.budget),
           _budget(context, ref, totals, fmt),
+          _priceList(context, ref, pricing, fmt),
         ],
       ],
     );
@@ -92,6 +96,131 @@ class PurchasesView extends ConsumerWidget {
     );
   }
 
+  /// Demande de prix : partager le tableau, puis relire ce qu'un fournisseur
+  /// a rempli.
+  Widget _priceList(
+    BuildContext context,
+    WidgetRef ref,
+    Pricing pricing,
+    Fmt fmt,
+  ) {
+    final l = context.l;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.priceList, style: Theme.of(context).textTheme.titleSmall),
+            Text(l.priceListHint, style: Theme.of(context).textTheme.bodySmall),
+            Wrap(
+              spacing: 8,
+              children: [
+                Builder(
+                  builder: (context) => TextButton.icon(
+                    onPressed: () => ref
+                        .read(fileGatewayProvider)
+                        .share(
+                          context,
+                          '${safeFileName(b.project.name)}-${l.priceListFile}.csv',
+                          'text/csv',
+                          buildPriceList(pricing, fmt),
+                        ),
+                    icon: const Icon(Icons.share_outlined),
+                    label: Text(l.priceListShare),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _readPrices(context, ref, pricing, fmt),
+                  icon: const Icon(Icons.upload_file),
+                  label: Text(l.priceListRead),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _readPrices(
+    BuildContext context,
+    WidgetRef ref,
+    Pricing pricing,
+    Fmt fmt,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context), l = context.l;
+    final PriceListImport r;
+    try {
+      final bytes = await ref.read(fileGatewayProvider).pick();
+      if (bytes == null) return;
+      String text;
+      try {
+        text = utf8.decode(bytes);
+      } on FormatException {
+        // Certains tableurs enregistrent encore en codage occidental.
+        text = latin1.decode(bytes);
+      }
+      r = readPriceList(text, pricing.items, today: DateTime.now());
+    } on FormatException {
+      messenger.showSnackBar(SnackBar(content: Text(l.priceListInvalid)));
+      return;
+    }
+    if (!context.mounted) return;
+    final names = {for (final i in pricing.items) i.key: i.label};
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l.priceListFound(r.quotes.length, r.problems.length)),
+        content: SizedBox(
+          width: 420,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final e in r.quotes.entries)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(context.bi(names[e.key]!)),
+                  subtitle: Text(
+                    '${e.value.$1.supplier} · ${isoDay(e.value.$1.date)}',
+                  ),
+                  trailing: Text(unitPriceText(e.value.$1, fmt)),
+                ),
+              for (final (line, why) in r.problems)
+                Notice(
+                  l.priceListLine(line, context.bi(why)),
+                  error: true,
+                  icon: Icons.error_outline,
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: r.quotes.isEmpty
+                ? null
+                : () => Navigator.pop(context, true),
+            child: Text(l.priceListUse),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) {
+      await ref.read(repositoryProvider).saveQuotes(b.project.id, {
+        for (final e in r.quotes.entries)
+          e.key: (
+            e.value.$1,
+            e.value.$2.isEmpty ? l.priceListOrigin : e.value.$2,
+          ),
+      });
+    }
+  }
+
   Widget _item(
     BuildContext context,
     WidgetRef ref,
@@ -103,9 +232,9 @@ class PurchasesView extends ConsumerWidget {
     final l = context.l, quote = pricing.quotes[i.key], cost = quote?.costOf(i);
     final p = b.progress[i.key], n = i.orderCount;
     // Coût de toute la quantité dans chaque magasin : ils se comparent.
-    final offers = <Store, PriceQuote>{};
+    final offers = <Store, (WebPrice, PriceQuote)>{};
     for (final (w, q) in pricing.web(i)) {
-      if (q.costOf(i) != null) offers.putIfAbsent(w.store, () => q);
+      if (q.costOf(i) != null) offers.putIfAbsent(w.store, () => (w, q));
     }
     final bought = p?.bought ?? 0, installed = p?.installed ?? 0;
     Future<void> save(int x, int y) => ref
@@ -137,7 +266,7 @@ class PurchasesView extends ConsumerWidget {
                           i.sources.map((s) => names[s] ?? '').join(', '),
                           if (cost != null)
                             pricing.isOwn(i)
-                                ? quote!.supplier
+                                ? '${quote!.supplier} · ${isoDay(quote.date)}'
                                 : l.priceSource(quote!.supplier),
                         ].where((s) => s.isNotEmpty).join('\n'),
                         style: Theme.of(context).textTheme.bodySmall,
@@ -162,11 +291,16 @@ class PurchasesView extends ConsumerWidget {
                           ? const Icon(Icons.check, size: 18)
                           : null,
                       label: Text(
-                        '${e.key.label} · ${fmt.money(e.value.costOf(i)!)}',
+                        '${e.key.label} · ${fmt.money(e.value.$2.costOf(i)!)}',
                       ),
                       onPressed: () => ref
                           .read(repositoryProvider)
-                          .saveQuote(b.project.id, i.key, e.value),
+                          .saveQuote(
+                            b.project.id,
+                            i.key,
+                            e.value.$2,
+                            source: e.value.$1.url,
+                          ),
                     ),
                 ],
               ),

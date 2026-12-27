@@ -191,6 +191,53 @@ void main() {
     },
   );
 
+  test('historique des prix : origine, remplacement, suppression', () async {
+    final p = await repo.createProject('P');
+    PriceQuote q(String v) => PriceQuote(
+      unitPrice: rat(v),
+      supplier: 'S',
+      date: DateTime.utc(2026, 5, 1, 12),
+    );
+    await repo.saveQuote(p, 'k', q('10'), source: 'https://a.test');
+    await repo.saveQuote(p, 'k', q('12'));
+    var b = (await repo.loadProject(p))!;
+    expect(b.quotes['k']!.unitPrice, rat(12));
+    expect(
+      [for (final r in b.priceHistory['k']!) r.source],
+      ['https://a.test', ''],
+    );
+    await repo.saveQuote(p, 'k', null);
+    b = (await repo.loadProject(p))!;
+    expect(b.quotes, isEmpty);
+    expect(b.priceHistory['k'], hasLength(2));
+    for (var i = 0; i < ProjectRepository.historyLimit + 3; i++) {
+      await repo.saveQuote(p, 'k', q('${i + 20}'));
+    }
+    b = (await repo.loadProject(p))!;
+    expect(b.priceHistory['k'], hasLength(ProjectRepository.historyLimit));
+    await repo.deleteProject(p);
+    expect(
+      (await repo.loadSettings()).keys.where((k) => k.startsWith('prices.')),
+      isEmpty,
+    );
+  });
+
+  test('vérification de règle : relue, remplacée, retirée', () async {
+    RuleReview r(String by) => RuleReview(
+      ruleId: 'municipal',
+      by: by,
+      on: DateTime.utc(2026, 5),
+      edition: 'E',
+      reference: 'R',
+      effectiveFrom: DateTime.utc(2026),
+    );
+    await repo.saveReview(r('A'));
+    await repo.saveReview(r('B'));
+    expect((await repo.loadReviews()).values.single.by, 'B');
+    await repo.deleteReview('municipal');
+    expect(await repo.loadReviews(), isEmpty);
+  });
+
   test('entrées refusées : rien n’est écrit', () async {
     final project = await repo.createProject('P');
     await expectLater(
@@ -262,6 +309,10 @@ void main() {
         reason: 'installé ≤ acheté',
       );
       expect(b.project.notes, 'Note');
+      expect(
+        [for (final r in b.priceHistory.values.single) r.quote.unitPrice],
+        [rat('49.99')],
+      );
       expect(b.estimates.single.planId, b.plans.single.id);
       expect((await repo.watchRevisions(b.plans.single.id).first).length, 1);
     });
@@ -274,6 +325,14 @@ void main() {
         {...j, 'version': 2},
         {...j, 'plans': 3},
         {...j, 'plans': <Object>[]},
+        // Nombre piégé : son calcul bloquerait l'application.
+        {
+          ...j,
+          'project': {
+            ...j['project']! as Map<String, Object?>,
+            'delivery': '1e2000000',
+          },
+        },
         {
           ...j,
           'estimates': [

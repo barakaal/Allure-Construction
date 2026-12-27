@@ -10,6 +10,8 @@ import '../application/settings.dart';
 import '../data/repository.dart';
 import '../l10n/app_localizations.dart';
 import '../presentation/format.dart';
+import '../presentation/price_sheet.dart';
+import '../presentation/site_view.dart';
 import 'project_export.dart';
 
 class PdfAssets {
@@ -35,6 +37,7 @@ Future<Uint8List> buildPdf(
   required Fmt fmt,
   required AppLocalizations l,
   required AppSettings settings,
+  required RuleBook rules,
   required DateTime now,
   required PdfAssets assets,
 }) {
@@ -202,7 +205,7 @@ Future<Uint8List> buildPdf(
         if (items.isNotEmpty) ...[
           heading(l.purchases),
           table(
-            [l.material, l.quantity, l.supplier, l.cost],
+            [l.material, l.quantity, l.unitPrice, l.supplier, l.cost],
             [
               for (final i in items)
                 [
@@ -214,9 +217,13 @@ Future<Uint8List> buildPdf(
                         )
                       : '${fmt.packages(i.packages!, i.packageLabel)}${i.packageSize == null ? '' : ' (${fmt.quantity(i.packageSize!, liquid: i.key.startsWith('paint.'))})'}',
                   switch (pricing.quotes[i.key]) {
+                    null => '—',
+                    final q => unitPriceText(q, fmt),
+                  },
+                  switch (pricing.quotes[i.key]) {
                     null => '',
-                    final q when pricing.isOwn(i) => q.supplier,
-                    final q => l.priceSource(q.supplier),
+                    final q =>
+                      '${pricing.isOwn(i) ? q.supplier : l.priceSource(q.supplier)}\n${isoDay(q.date)}',
                   },
                   switch (pricing.quotes[i.key]?.costOf(i)) {
                     final Rational r => fmt.money(r),
@@ -227,8 +234,9 @@ Future<Uint8List> buildPdf(
             const {
               0: pw.FlexColumnWidth(3),
               1: pw.FlexColumnWidth(2),
-              2: pw.FlexColumnWidth(2),
-              3: pw.FlexColumnWidth(1.2),
+              2: pw.FlexColumnWidth(1.4),
+              3: pw.FlexColumnWidth(2),
+              4: pw.FlexColumnWidth(1.2),
             },
           ),
           if (totals.subtotal != Rational.zero) ...[
@@ -244,7 +252,74 @@ Future<Uint8List> buildPdf(
             if (totals.unpriced > 0) warning(l.unpriced(totals.unpriced)),
             if (pricing.simulated) warning(l.onlinePricesNotice(WebPrice.days)),
           ],
+          if (items.any((i) => pricing.quotes[i.key] != null)) ...[
+            heading(l.priceSources),
+            for (final i in items)
+              if (pricing.quotes[i.key] case final x?)
+                pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 2),
+                  child: pw.Text(
+                    '${i.label.of(lang)} — ${x.supplier}, ${isoDay(x.date)} — ${switch (pricing.sourceOf(i)) {
+                      '' => l.typedPrice,
+                      final s => s,
+                    }}',
+                    style: small,
+                  ),
+                ),
+          ],
         ],
+        if (b.tasks.isNotEmpty) ...[
+          heading(l.site),
+          table(
+            [l.site, l.siteDue, l.siteDone, l.siteNote],
+            [
+              for (final e in siteEntries(b))
+                [
+                  '${e.stage.label.of(lang)} — ${e.title.of(lang)}',
+                  switch (e.row?.due) {
+                    null => '',
+                    final d => isoDay(d),
+                  },
+                  switch (e.row?.doneAt) {
+                    null => '',
+                    final d => isoDay(d),
+                  },
+                  e.row?.note ?? '',
+                ],
+            ],
+            const {
+              0: pw.FlexColumnWidth(4),
+              1: pw.FlexColumnWidth(1.2),
+              2: pw.FlexColumnWidth(1.2),
+              3: pw.FlexColumnWidth(2.5),
+            },
+          ),
+        ],
+        heading(l.references),
+        warning(l.referencesNotice),
+        table(
+          [l.reference, l.jurisdiction, l.edition, l.validation],
+          [
+            for (final r in rules.rules)
+              [
+                r.title.of(lang),
+                r.jurisdiction.of(lang),
+                [
+                  r.edition ?? '—',
+                  ?r.reference,
+                  if (r.effectiveFrom case final d?) l.ruleSince(isoDay(d)),
+                  if (r.effectiveTo case final d?) l.ruleUntil(isoDay(d)),
+                ].join('\n'),
+                ruleStatus(r, l),
+              ],
+          ],
+          const {
+            0: pw.FlexColumnWidth(3),
+            1: pw.FlexColumnWidth(1.4),
+            2: pw.FlexColumnWidth(2),
+            3: pw.FlexColumnWidth(2),
+          },
+        ),
       ],
     ),
   );

@@ -55,6 +55,24 @@ class RegulatoryRule {
     if (validatedOn == null) 'validatedOn',
   ];
 
+  /// La même règle, vérifiée selon ce que consigne [r]. Rien n'est complété à
+  /// sa place : une vérification sans auteur ou sans édition est refusée.
+  RegulatoryRule reviewed(RuleReview r) => RegulatoryRule(
+    id: id,
+    title: title,
+    jurisdiction: jurisdiction,
+    nature: nature,
+    scope: scope,
+    links: links,
+    edition: r.edition,
+    reference: r.reference,
+    effectiveFrom: r.effectiveFrom,
+    effectiveTo: r.effectiveTo,
+    validatedBy: r.by,
+    validatedOn: r.on,
+    validation: RuleValidation.verified,
+  );
+
   bool isActiveOn(DateTime date) =>
       validation == RuleValidation.verified &&
       missing.isEmpty &&
@@ -62,10 +80,80 @@ class RegulatoryRule {
       (effectiveTo == null || date.isBefore(effectiveTo!));
 }
 
+/// Vérification d'une règle par une personne nommée. L'application consigne ce
+/// qu'on lui déclare; elle ne vérifie rien elle-même.
+@immutable
+class RuleReview {
+  RuleReview({
+    required this.ruleId,
+    required String by,
+    required this.on,
+    required String edition,
+    required String reference,
+    required this.effectiveFrom,
+    this.effectiveTo,
+    this.note = '',
+  }) : by = _filled(by, 'by', 'Vérifié par', 'Verified by'),
+       edition = _filled(edition, 'edition', 'Édition', 'Edition'),
+       reference = _filled(reference, 'reference', 'Référence', 'Reference') {
+    if (effectiveTo != null && !effectiveTo!.isAfter(effectiveFrom)) {
+      throw const EngineException(
+        'out_of_range',
+        Bi(
+          'La fin d’effet doit suivre la date d’effet.',
+          'The end date must follow the effective date.',
+        ),
+        field: 'effectiveTo',
+      );
+    }
+  }
+
+  factory RuleReview.fromJson(Map<String, Object?> j) => RuleReview(
+    ruleId: j['rule']! as String,
+    by: j['by']! as String,
+    on: DateTime.parse(j['on']! as String),
+    edition: j['edition']! as String,
+    reference: j['reference']! as String,
+    effectiveFrom: DateTime.parse(j['from']! as String),
+    effectiveTo: j['to'] == null ? null : DateTime.parse(j['to']! as String),
+    note: j['note'] as String? ?? '',
+  );
+
+  static String _filled(String v, String field, String fr, String en) {
+    final t = v.trim();
+    if (t.isNotEmpty) return t;
+    throw EngineException(
+      'missing_param',
+      Bi('« $fr » est requis.', '“$en” is required.'),
+      field: field,
+    );
+  }
+
+  final String ruleId, by, edition, reference, note;
+  final DateTime on, effectiveFrom;
+  final DateTime? effectiveTo;
+
+  Map<String, Object?> toJson() => {
+    'rule': ruleId,
+    'by': by,
+    'on': on.toIso8601String(),
+    'edition': edition,
+    'reference': reference,
+    'from': effectiveFrom.toIso8601String(),
+    if (effectiveTo != null) 'to': effectiveTo!.toIso8601String(),
+    if (note.isNotEmpty) 'note': note,
+  };
+}
+
 /// Accès unique aux règles : refuse toute règle inactive.
 class RuleBook {
   const RuleBook(this.rules);
   final List<RegulatoryRule> rules;
+
+  RuleBook withReviews(Map<String, RuleReview> reviews) => RuleBook([
+    for (final r in rules)
+      if (reviews[r.id] case final x?) r.reviewed(x) else r,
+  ]);
 
   RegulatoryRule require(String id, DateTime on) {
     final r = rules.where((r) => r.id == id && r.isActiveOn(on)).firstOrNull;
@@ -176,6 +264,21 @@ final ruleBook = RuleBook([
     ],
   ),
   const RegulatoryRule(
+    id: 'qc.debords',
+    title: Bi(
+      'Protection des débords de toit contre la glace',
+      'Eave protection against ice',
+    ),
+    jurisdiction: _quebec,
+    nature: RuleNature.obligation,
+    reference: 'B-1.1, r. 2, CNB 9.26.5.1',
+    scope: Bi(
+      'Lu par extrait d’un document de l’APCHQ : 900 mm le long de la pente et 300 mm passé la face intérieure du mur, avec des exceptions. Départs modifiables de la membrane de toit.',
+      'Read from an excerpt of an APCHQ document: 900 mm up the slope and 300 mm past the inner wall face, with exceptions. Editable starting values for the roof membrane.',
+    ),
+    links: [_quebecCode],
+  ),
+  const RegulatoryRule(
     id: 'municipal',
     title: Bi(
       'Règlements et permis municipaux',
@@ -184,8 +287,8 @@ final ruleBook = RuleBook([
     jurisdiction: Bi('Municipalité du chantier', 'Site municipality'),
     nature: RuleNature.obligation,
     scope: Bi(
-      'Chaque municipalité a les siens : trouvez la vôtre, puis demandez ses règlements avant les travaux.',
-      'Each municipality has its own: find yours, then ask for its by-laws before work begins.',
+      'Chaque municipalité a les siens : trouvez la vôtre, puis demandez ses règlements et sa profondeur de gel avant les travaux.',
+      'Each municipality has its own: find yours, then ask for its by-laws and frost depth before work begins.',
     ),
     links: [
       RuleLink(

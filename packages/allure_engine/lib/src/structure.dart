@@ -5,6 +5,7 @@ import 'package:rational/rational.dart';
 
 import 'calculator.dart';
 import 'carpentry.dart';
+import 'foundation.dart';
 import 'framing.dart';
 import 'framing_estimate.dart';
 import 'items.dart';
@@ -15,6 +16,7 @@ import 'placement.dart';
 import 'plan.dart';
 import 'quantity.dart';
 import 'roof.dart';
+import 'shell.dart';
 import 'stair_framing.dart';
 import 'text.dart';
 
@@ -27,6 +29,9 @@ enum StructureLayer {
   stairs(Bi('Escaliers', 'Stairs')),
   ceiling(Bi('Solives de plafond', 'Ceiling joists')),
   roof(Bi('Charpente du toit', 'Roof framing')),
+  foundation(Bi('Fondation', 'Foundation')),
+  earth(Bi('Excavation', 'Excavation')),
+  winter(Bi('Protection d’hiver', 'Winter protection')),
   electrical(Bi('Électricité', 'Electrical')),
   plumbing(Bi('Plomberie', 'Plumbing')),
   hvac(Bi('Chauffage et climatisation', 'Heating & cooling'));
@@ -225,6 +230,104 @@ const Map<MemberKind, (Bi, Bi)> memberInfo = {
     Bi(
       'Relie le bas des chevrons et reçoit la gouttière.',
       'Ties the rafter tails together and receives the gutter.',
+    ),
+  ),
+  MemberKind.trussChord: (
+    Bi('Membrure de ferme', 'Truss top chord'),
+    Bi(
+      'Dessus de la ferme : elle suit la pente et reçoit les panneaux de toit.',
+      'Top of the truss: it follows the slope and receives the roof deck.',
+    ),
+  ),
+  MemberKind.trussTie: (
+    Bi('Entrait de ferme', 'Truss bottom chord'),
+    Bi(
+      'Bas de la ferme : il retient les murs et porte le plafond.',
+      'Bottom of the truss: it ties the walls and carries the ceiling.',
+    ),
+  ),
+  MemberKind.trussWeb: (
+    Bi('Diagonale de ferme', 'Truss web'),
+    Bi(
+      'Relie le haut et le bas. Ne jamais couper ni percer une ferme sans l’accord de son concepteur.',
+      'Links top and bottom. Never cut or drill a truss without its designer’s approval.',
+    ),
+  ),
+  MemberKind.excavation: (
+    Bi('Fouille', 'Excavation'),
+    Bi(
+      'Trou à ouvrir, espace de travail compris. La pente des parois dépend du sol : à faire valider avant d’y descendre.',
+      'Hole to open, working space included. Side slope depends on the soil: have it validated before anyone goes down.',
+    ),
+  ),
+  MemberKind.footing: (
+    Bi('Semelle', 'Footing'),
+    Bi(
+      'Répartit le poids sur le sol. Largeur et épaisseur : plan approuvé.',
+      'Spreads the load over the soil. Width and thickness: approved plan.',
+    ),
+  ),
+  MemberKind.foundationWall: (
+    Bi('Mur de fondation', 'Foundation wall'),
+    Bi(
+      'Porte la maison et retient la terre. Épaisseur et armature : plan approuvé.',
+      'Carries the house and holds back the earth. Thickness and reinforcement: approved plan.',
+    ),
+  ),
+  MemberKind.pier: (
+    Bi('Pilier de béton', 'Concrete pier'),
+    Bi(
+      'Colonne coulée dans un tube de carton. Écart et diamètre : plan approuvé.',
+      'Column poured in a cardboard tube. Spacing and diameter: approved plan.',
+    ),
+  ),
+  MemberKind.screwPile: (
+    Bi('Pieu vissé', 'Screw pile'),
+    Bi(
+      'Tube d’acier à hélice, vissé jusqu’au couple demandé par l’installateur.',
+      'Steel tube with a helix, screwed to the torque set by the installer.',
+    ),
+  ),
+  MemberKind.concreteSlab: (
+    Bi('Dalle', 'Slab'),
+    Bi(
+      'Plancher de béton coulé sur le lit de pierre.',
+      'Concrete floor poured on the stone bed.',
+    ),
+  ),
+  MemberKind.rebar: (
+    Bi('Barre d’armature', 'Rebar'),
+    Bi(
+      'Acier noyé au milieu du béton. Nombre, diamètre et recouvrements : plan approuvé.',
+      'Steel set inside the concrete. Number, diameter and laps: approved plan.',
+    ),
+  ),
+  MemberKind.gravel: (
+    Bi('Lit de pierre', 'Stone bed'),
+    Bi(
+      'Pierre nette compactée : elle draine et coupe l’humidité.',
+      'Compacted clean stone: it drains and stops moisture.',
+    ),
+  ),
+  MemberKind.rigidFoam: (
+    Bi('Isolant rigide', 'Rigid insulation'),
+    Bi(
+      'Garde la chaleur et éloigne le gel. Épaisseur et résistance : plan approuvé.',
+      'Keeps heat in and frost away. Thickness and strength: approved plan.',
+    ),
+  ),
+  MemberKind.drainTile: (
+    Bi('Drain de fondation', 'Foundation drain'),
+    Bi(
+      'Tuyau perforé au pied des semelles; il mène l’eau loin de la maison.',
+      'Perforated pipe at the footings; it carries water away from the house.',
+    ),
+  ),
+  MemberKind.blanket: (
+    Bi('Protection contre le froid', 'Cold protection'),
+    Bi(
+      'Couvertures ou abri chauffé pendant que le béton durcit. Aérer un abri chauffé au combustible.',
+      'Blankets or heated enclosure while concrete hardens. Ventilate an enclosure heated with fuel.',
     ),
   ),
   MemberKind.anchor: (
@@ -460,7 +563,13 @@ StructureModel structureModel(
     );
   }
 
-  final runs = _runs(plan);
+  // Des murs coulés ne sont pas charpentés.
+  final runs = [
+    for (final r in _runs(plan))
+      if (!plan.shell.concreteWalls ||
+          r.walls.any((w) => plan.roomsOf(w.$1.id).length > 1))
+        r,
+  ];
   final depth = [for (final r in runs) studDepthFor(r.thickness)];
   final nailed = layers.contains(StructureLayer.connections);
   var wide = false;
@@ -920,6 +1029,8 @@ StructureModel structureModel(
       layers.contains(StructureLayer.subfloor)) {
     for (final r in plan.rooms.values) {
       if (rooms != null && !rooms.contains(r.id)) continue;
+      // Une dalle n'a ni solives ni sous-plancher.
+      if (plan.shell.foundation != null && plan.shell.concreteFloor) break;
       final frame = _JoistFrame.of(plan, r, holes);
       if (layers.contains(StructureLayer.floor)) {
         frame.joists(
@@ -973,7 +1084,15 @@ StructureModel structureModel(
       );
     }
   }
-  if (layers.contains(StructureLayer.ceiling)) {
+  // Les entraits des fermes portent le plafond; une cathédrale n'en a pas.
+  final framing = plan.shell.roof?.built ?? RoofFraming.rafters;
+  final covered =
+      layers.contains(StructureLayer.roof) ||
+          layers.contains(StructureLayer.ceiling)
+      ? (roof == null ? roofModel(plan) : roof())
+      : null;
+  if (layers.contains(StructureLayer.ceiling) &&
+      (framing == RoofFraming.rafters || (covered?.isEmpty ?? true))) {
     rims.clear();
     for (final r in plan.rooms.values) {
       if (rooms != null && !rooms.contains(r.id)) continue;
@@ -988,7 +1107,7 @@ StructureModel structureModel(
     }
   }
   if (layers.contains(StructureLayer.roof)) {
-    final model = roof == null ? roofModel(plan) : roof();
+    final model = covered;
     if (model == null) {
       warnings.add(
         const Bi(
@@ -999,7 +1118,18 @@ StructureModel structureModel(
     } else {
       warnings.addAll(model.notes);
       final top = V3(0, 0, plan.ceiling.toDouble());
-      for (final beam in roofBeams(model, p.q('spacing').si.toDouble())) {
+      final gap = p.q('spacing').si.toDouble();
+      final beams = framing == RoofFraming.trusses
+          ? [
+              for (final t in roofTrusses(model, outlines(plan), gap))
+                ...t.beams,
+              for (final b in roofBeams(model, gap))
+                if (b.kind == MemberKind.fascia) b,
+            ]
+          : roofBeams(model, gap);
+      if (framing == RoofFraming.trusses) warnings.add(trussNotice);
+      if (framing == RoofFraming.cathedral) warnings.add(ridgeNotice);
+      for (final beam in beams) {
         final ref = 'm${parts.length}';
         parts[ref] = StructurePart(
           beam.kind,
@@ -1012,6 +1142,45 @@ StructureModel structureModel(
           ).map((f) => f.withPoints([for (final v in f.points) v + top])),
         );
       }
+    }
+  }
+
+  // ---------------------------------------------------------- Fondation
+  final ground = {
+    StructureLayer.foundation,
+    StructureLayer.earth,
+    StructureLayer.winter,
+  }.intersection(layers);
+  if (ground.isNotEmpty && onFoundation) {
+    final base = foundationModel(plan);
+    if (base == null) {
+      if (!layers.contains(StructureLayer.walls)) {
+        warnings.add(
+          const Bi(
+            'Aucune fondation choisie : créez-la dans la vue Maison 3D.',
+            'No foundation chosen: create it in the 3D house view.',
+          ),
+        );
+      }
+    } else {
+      final on = ground.contains(StructureLayer.foundation);
+      for (final x in base.parts(
+        concrete: on,
+        bars: on,
+        earth: ground.contains(StructureLayer.earth),
+        winter: ground.contains(StructureLayer.winter),
+      )) {
+        final ref = 'm${parts.length}';
+        parts[ref] = StructurePart(
+          x.kind,
+          length: x.length == null ? null : _len(fromDouble(x.length!)),
+        );
+        faces.addAll([
+          for (final f in x.faces)
+            Face3(FaceKind.member, f, ref: ref, member: x.kind),
+        ]);
+      }
+      warnings.addAll(base.notes);
     }
   }
 
@@ -1070,6 +1239,15 @@ StructureModel structureModel(
   }
   return StructureModel(faces, parts, {...warnings}.toList());
 }
+
+const trussNotice = Bi(
+  'Fermes dessinées à titre de principe : le fabricant les conçoit et fournit leur plan de pose et de contreventement.',
+  'Trusses drawn in principle only: the manufacturer designs them and supplies the layout and bracing plan.',
+);
+const ridgeNotice = Bi(
+  'Plafond cathédrale : sans solives de plafond, la poutre de faîte et ses appuis doivent être conçus par un professionnel.',
+  'Cathedral ceiling: without ceiling joists, the ridge beam and its supports must be designed by a professional.',
+);
 
 typedef _Put = void Function(
   LineFrame f,

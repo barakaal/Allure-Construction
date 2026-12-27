@@ -88,6 +88,54 @@ fun wallCorner(walls: List<Wall>, aim: Vec, near: Double = 0.2): Vec? {
     return best
 }
 
+/** Point visé sur le côté [side] : [along] depuis son premier coin, [up] du sol. */
+data class SideHit(val side: Int, val along: Double, val up: Double)
+
+/**
+ * Premier côté de la pièce rencontré par [ray]. Les murs montent à la verticale
+ * des coins relevés : une porte se vise sur ce plan, même si l'ouverture est
+ * vide ou le mur trop uni pour être détecté.
+ */
+fun sideHit(corners: List<Vec>, ray: Ray, reach: Double = 12.0): SideHit? {
+    var best: SideHit? = null
+    var nearest = reach
+    for (i in corners.indices) {
+        val a = corners[i]
+        val b = corners[(i + 1) % corners.size]
+        val length = hypot(b.x - a.x, b.z - a.z)
+        if (length < 0.05) continue
+        val ux = (b.x - a.x) / length
+        val uz = (b.z - a.z) / length
+        val cross = ray.direction.x * uz - ray.direction.z * ux
+        // Mur vu presque par la tranche : la visée serait mal définie.
+        if (abs(cross) < 0.1) continue
+        val t = ((a.x - ray.origin.x) * uz - (a.z - ray.origin.z) * ux) / cross
+        if (t <= 0.1 || t >= nearest) continue
+        val p = ray.origin + ray.direction * t
+        val along = (p.x - a.x) * ux + (p.z - a.z) * uz
+        if (along < 0 || along > length) continue
+        nearest = t
+        best = SideHit(i, along, p.y - a.y)
+    }
+    return best?.takeIf { it.up > -0.15 }
+}
+
+/** Point du monde correspondant à [hit] sur le contour [corners]. */
+fun onSide(corners: List<Vec>, hit: SideHit): Vec {
+    val a = corners[hit.side]
+    val b = corners[(hit.side + 1) % corners.size]
+    val length = hypot(b.x - a.x, b.z - a.z)
+    val k = hit.along / length
+    return Vec(a.x + (b.x - a.x) * k, a.y + hit.up, a.z + (b.z - a.z) * k)
+}
+
+/** Porte ou fenêtre donnée par deux coins opposés, sur un même côté. */
+data class Hole(val window: Boolean, val from: SideHit, val to: SideHit) {
+    val low get() = if (window) maxOf(0.0, minOf(from.up, to.up)) else 0.0
+    val high get() = maxOf(from.up, to.up)
+    val valid get() = from.side == to.side && abs(from.along - to.along) > 0.2 && high - low > 0.2
+}
+
 /** Angle en degrés, vu de dessus, entre [from]–[at] et [at]–[to]. */
 fun cornerAngle(from: Vec, at: Vec, to: Vec): Double? {
     val ux = from.x - at.x

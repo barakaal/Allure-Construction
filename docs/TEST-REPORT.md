@@ -66,3 +66,47 @@ Trois formes dessinées sous trois angles (`renders/escalier_structurel.jpg`, re
 
 ## Portes et fenêtres ouvrantes
 `packages/allure_engine/test/leaves_test.dart` : pour chaque modèle, les vantaux fermés ne bougent pas, ouverts ils ne se déforment pas et dégagent la baie. `test/app/freehand_test.dart` : ouvrir, fermer, puis traverser une porte en marchant, sans modifier le plan. `test/app/gpu_test.dart` : la puce graphique (simulée) déplace le vantail sans refaire la scène.
+
+## Correspondance 2D/3D
+`packages/allure_engine/test/dimension_check_test.dart` relit les cotes sur les faces 3D, sans reprendre les valeurs qui les ont construites : longueur, hauteur, épaisseur et surface percée des murs, planchers, position et taille des ouvertures, hauteur de l'ossature et absence de bois dans une ouverture. Écart admis : 0,001 mm. Un déplacement volontaire de 1 mm et un mur manquant sont détectés. Le mode réel et les objets décoratifs ne sont pas couverts par ce contrôle. Sur téléphone : **Non testé**.
+
+## Assurance qualité, phase 9
+`test/app/qa_test.dart` ouvre douze écrans dans quatre configurations : petit téléphone avec texte à 200 %, écran de 320 points en anglais, pliable ouvert en sombre, tablette couchée en métrique. Contrôles : aucun débordement, cibles d'au moins 48 points, commandes nommées, contraste d'au moins 4,5 (3 pour les grands textes). Captures regardées pour les cas extrêmes.
+
+La mesure de contraste fournie avec Flutter lit les bords fondus des lettres fines et signalait des textes conformes. L'essai compare plutôt la couleur déclarée au fond réel; un texte volontairement trop pâle est bien détecté.
+
+| Anomalie | Correction |
+|---|---|
+| Sélecteur 2D/3D réduit à 32 points de haut avec un grand texte | il défile au lieu de rapetisser |
+| Noms d'onglets coupés sur un écran étroit | les onglets défilent |
+| Mots coupés dans les choix des réglages et des étages | les choix s'empilent |
+| Noms de pièces coupés et cotes superposées sur le plan | le nom rapetisse, les cotes attendent la sélection |
+
+Lecteur d'écran réel (TalkBack, VoiceOver) : **Non testé**. Voir `ESSAIS-APPAREILS.md`.
+
+## Maisons à étages
+Quatorze maisons (`test/app/houses.dart`) : trois étages, étage en retrait, porte-à-faux, étage décalé, plan en L, sous-sol, plafonds inégaux, murs de biais, deux corps, croix. Mode croquis : contrôle par rayons, 14 réussis. Mode réel, puce graphique logicielle : 14 réussis, images regardées; cinq maisons regardées aussi en lumière complète.
+
+| Anomalie | Correction |
+|---|---|
+| Toit du bas visible dans l'étage, débords qui le traversent | toit coupé au volume de l'étage |
+| Dessous d'un étage en porte-à-faux absent en visite | dessous fermé, percé aux trémies |
+| Haut d'escalier et garde-corps cachés par l'étage | dessinés avec l'étage du dessus |
+| Bandes de plancher flottantes en vue éclatée | chaque étage garde la sienne |
+| Traits noirs en pointillé aux joints, mode réel | faces noyées reculées d'un pixel |
+| Coin de pignon ouvert sous le débord | retour de corniche |
+
+Vrai téléphone : **Non testé**.
+
+## Fondation et toit
+Six maisons de plus (cinq modes de fondation et un sous-sol en L). Mode croquis : contrôle par rayons, 20 maisons réussies. Mode réel, puce graphique logicielle : 20 réussies. Images de trois fondations regardées en mode réel; six modes et trois formes de fermes regardés en croquis ou en vue Structure.
+
+| Anomalie | Correction |
+|---|---|
+| Bande sans herbe d'environ 30 cm autour de la maison, mode réel | terrain découpé sur le contour des murs |
+| Traits noirs aux coins du sous-sol, mode réel | murs du sous-sol dessinés sans faces cachées |
+| Herbe visible derrière les fenêtres du sous-sol | fond sombre |
+| Marches cachées ou peintes derrière le mur du sous-sol | dessinées seulement avec le terrain |
+| Fondation cachée par la feuille de réglage | maison recadrée au-dessus |
+
+Vrai téléphone : **Non testé**.

@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../application/providers.dart';
+import '../export/project_export.dart';
 import 'format.dart';
+import 'merge_sheet.dart';
 import 'param_form.dart';
 import 'price_sheet.dart';
+import 'rule_review.dart';
 import 'web_page.dart';
 import 'widgets.dart';
 
@@ -23,6 +26,7 @@ class SettingsPage extends ConsumerWidget {
         children: [
           SectionTitle(l.language),
           SegmentedButton<String?>(
+            direction: choicesDirection(context),
             segments: [
               ButtonSegment(value: null, label: Text(l.deviceLanguage)),
               const ButtonSegment(value: 'fr', label: Text('Français')),
@@ -34,6 +38,7 @@ class SettingsPage extends ConsumerWidget {
           ),
           SectionTitle(l.units),
           SegmentedButton<bool>(
+            direction: choicesDirection(context),
             segments: [
               ButtonSegment(value: true, label: Text(l.imperial)),
               ButtonSegment(value: false, label: Text(l.metric)),
@@ -80,10 +85,60 @@ class SettingsPage extends ConsumerWidget {
                 },
               ),
             ),
+          SectionTitle(l.backup),
+          Text(l.backupHint),
+          Text(switch (ref.watch(backupProvider).value) {
+            null => l.backupNever,
+            final d => l.backupLast(isoDay(d)),
+          }, style: Theme.of(context).textTheme.bodySmall),
+          Wrap(
+            spacing: 8,
+            children: [
+              Builder(
+                builder: (context) => TextButton.icon(
+                  onPressed: () => shareEverything(context, ref),
+                  icon: const Icon(Icons.save_alt),
+                  label: Text(l.backupAll),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => openBackup(context, ref),
+                icon: const Icon(Icons.file_open_outlined),
+                label: Text(l.importProject),
+              ),
+            ],
+          ),
+          Notice(l.syncHint, icon: Icons.call_merge),
           SectionTitle(l.references),
           Notice(l.referencesNotice, icon: Icons.gavel),
           Text(l.rulesRead(rulesRead)),
-          for (final r in ruleBook.rules) _RuleCard(r),
+          for (final r
+              in ruleBook
+                  .withReviews(ref.watch(reviewsProvider).value ?? const {})
+                  .rules)
+            _RuleCard(r),
+          SectionTitle(l.privacy),
+          for (final (icon, text) in [
+            (Icons.phonelink_lock, l.privacyLocal),
+            (Icons.photo_camera_outlined, l.privacyCamera),
+            (Icons.view_in_ar, l.privacyArcore),
+            (Icons.public, l.privacyWeb),
+            (Icons.backup_outlined, l.privacyBackup),
+          ])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(icon),
+              title: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+          TextButton.icon(
+            onPressed: () => showWebPage(
+              context,
+              title: l.privacyArcoreLink,
+              uri: Uri.https('policies.google.com', '/privacy'),
+            ),
+            icon: const Icon(Icons.open_in_new),
+            label: Text(l.privacyArcoreLink),
+          ),
           SectionTitle(l.about),
           Text(l.aboutText),
           TextButton(
@@ -108,13 +163,14 @@ class SettingsPage extends ConsumerWidget {
 }
 
 /// Référence, son édition et ses pages officielles, ouvertes dans l'app.
-class _RuleCard extends StatelessWidget {
+class _RuleCard extends ConsumerWidget {
   const _RuleCard(this.rule);
   final RegulatoryRule rule;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l, r = rule, from = r.effectiveFrom;
+    final verified = r.validation == RuleValidation.verified;
     void open(RuleLink k) => showWebPage(
       context,
       title: context.bi(r.title),
@@ -123,7 +179,8 @@ class _RuleCard extends StatelessWidget {
     final edition = [
       if (r.edition != null) l.ruleEdition(r.edition!),
       ?r.reference,
-      if (from != null) l.ruleSince(from.toIso8601String().substring(0, 10)),
+      if (from != null) l.ruleSince(isoDay(from)),
+      if (r.effectiveTo case final to?) l.ruleUntil(isoDay(to)),
     ].join(' · ');
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -137,11 +194,7 @@ class _RuleCard extends StatelessWidget {
                 context.bi(r.jurisdiction),
                 if (edition.isNotEmpty) edition,
                 context.bi(r.scope),
-                switch (r.validation) {
-                  RuleValidation.unverified => l.ruleUnverified,
-                  RuleValidation.verified => l.ruleVerified,
-                  RuleValidation.superseded => l.ruleSuperseded,
-                },
+                ruleStatus(r, l),
               ].join('\n'),
             ),
             onTap: r.links.isEmpty ? null : () => open(r.links.first),
@@ -157,6 +210,15 @@ class _RuleCard extends StatelessWidget {
                     icon: const Icon(Icons.menu_book_outlined),
                     label: Text(context.bi(k.label)),
                   ),
+                TextButton.icon(
+                  onPressed: () => verified
+                      ? ref.read(repositoryProvider).deleteReview(r.id)
+                      : reviewRule(context, ref, r),
+                  icon: Icon(
+                    verified ? Icons.undo : Icons.verified_user_outlined,
+                  ),
+                  label: Text(verified ? l.ruleReviewRemove : l.ruleReview),
+                ),
               ],
             ),
           ),

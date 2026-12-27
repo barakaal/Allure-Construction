@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:allure_construction/presentation/item_library.dart';
 import 'package:allure_construction/app.dart';
@@ -10,6 +11,7 @@ import 'package:allure_construction/export/file_gateway.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -166,6 +168,21 @@ class Harness {
     await reveal(f);
     await tester.tap(f);
     await settle();
+  }
+
+  /// Image de l'écran, pour contrôle à l'œil : `ALLURE_SHOTS=<dossier>`.
+  Future<void> shot(String name) async {
+    final folder = Platform.environment['ALLURE_SHOTS'];
+    if (folder == null) return;
+    await tester.runAsync(() async {
+      final view = tester.binding.renderViews.first;
+      // Seul accès à l'image complète, boîtes de dialogue comprises.
+      // ignore: invalid_use_of_protected_member
+      final layer = view.layer! as OffsetLayer;
+      final image = await layer.toImage(Offset.zero & tester.view.physicalSize);
+      final png = await image.toByteData(format: ImageByteFormat.png);
+      File('$folder/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+    });
   }
 
   Future<void> menu(String entry) async {

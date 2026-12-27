@@ -37,6 +37,9 @@ class RealScene {
   /// [closed] : plafonds posés, lumière par les fenêtres. Sinon la scène est
   /// ouverte au ciel; chaque vue peut escamoter des murs ([Tracer]).
   ///
+  /// [pits] : contours convexes antihoraires sans herbe, sous une maison
+  /// montée au-dessus du terrain.
+  ///
   /// [open] : portes et fenêtres ouvertes, par [leafRef]. En scène close,
   /// chaque vantail garde un nom ([leafName]) : la puce graphique le déplace
   /// sans rien reconstruire.
@@ -49,6 +52,7 @@ class RealScene {
     Mood mood = Mood.day,
     bool? lights,
     double? grade,
+    List<List<(double, double)>> pits = const [],
     Map<String, double> open = const {},
   }) {
     final s = RealScene._(closed).._open = open;
@@ -57,6 +61,7 @@ class RealScene {
     final low = grade ?? pile.first.$2;
     // Un sous-sol passe sous le terrain : l'herbe s'ouvre à ses escaliers.
     s._ground(low, [
+      ...pits,
       for (final (p, z) in pile)
         if (z < low)
           for (final i in p.items.values)
@@ -225,6 +230,7 @@ class RealScene {
     if (closed) {
       // Dessus des murs, sans quoi le soleil filtrerait au ras des cloisons.
       final cap = _mat(Matter.concrete, 0xFF8A8F95);
+      _soup.inner = true;
       for (final up in [.1, .2]) {
         for (final w in plan.walls.values) {
           final h = w.thickness.toDouble() / 2, z = w.height.toDouble() + up;
@@ -241,6 +247,7 @@ class RealScene {
           );
         }
       }
+      _soup.inner = false;
     }
     for (final w in plan.walls.values) {
       for (final f in wallSkin(plan, w)) {
@@ -321,6 +328,7 @@ class RealScene {
   }
 
   void _face(Face3 f, double dz) {
+    _soup.inner = f.kind == FaceKind.wallEdge;
     final n = _unit(f.normal), s = f.finish;
     final color = f.color ?? 0xFF3C4B5A;
     final int m;
@@ -357,6 +365,7 @@ class RealScene {
       n,
       grow: f.kind == FaceKind.wall ? .0008 : 0,
     );
+    _soup.inner = false;
   }
 
   /// Contour de [p] repoussé de [by] vers l'extérieur, dans son plan.

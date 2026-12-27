@@ -58,6 +58,7 @@ class _Plan3dViewState extends ConsumerState<Plan3dView>
     StructureLayer.walls,
     StructureLayer.connections,
     StructureLayer.stairs,
+    StructureLayer.foundation,
   };
   bool _cut = true;
   bool _real = false;

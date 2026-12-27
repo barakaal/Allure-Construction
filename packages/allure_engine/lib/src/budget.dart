@@ -113,6 +113,47 @@ class PriceQuote {
   }
 }
 
+/// Un prix retenu à un moment donné et l'endroit d'où il vient. L'historique
+/// garde les prix remplacés.
+@immutable
+class PriceRecord {
+  const PriceRecord(this.quote, {required this.savedAt, this.source = ''});
+
+  factory PriceRecord.fromJson(Map<String, Object?> j) => PriceRecord(
+    PriceQuote(
+      unitPrice: decodeRational(j['price']! as String),
+      supplier: j['supplier']! as String,
+      date: DateTime.parse(j['date']! as String),
+      per: j['per'] == null ? null : Unit.values.byName(j['per']! as String),
+      taxable: j['taxable']! as bool,
+    ),
+    savedAt: DateTime.parse(j['saved']! as String),
+    source: j['source'] as String? ?? '',
+  );
+
+  final PriceQuote quote;
+  final DateTime savedAt;
+
+  /// Page ou fichier d'origine; vide pour un prix saisi à la main.
+  final String source;
+
+  /// Vrai si [q] est le prix consigné ici.
+  bool matches(PriceQuote q) =>
+      q.unitPrice == quote.unitPrice &&
+      q.supplier == quote.supplier &&
+      q.per == quote.per;
+
+  Map<String, Object?> toJson() => {
+    'price': encodeRational(quote.unitPrice),
+    'supplier': quote.supplier,
+    'date': quote.date.toIso8601String(),
+    if (quote.per != null) 'per': quote.per!.name,
+    'taxable': quote.taxable,
+    'saved': savedAt.toIso8601String(),
+    if (source.isNotEmpty) 'source': source,
+  };
+}
+
 @immutable
 class TaxRate {
   const TaxRate(this.name, this.rate);

@@ -10,8 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import '../application/providers.dart';
 import '../application/real_render.dart';
 import '../data/repository.dart';
+import 'decor_sheets.dart';
 import 'doors.dart';
 import 'format.dart';
+import 'foundation_sheet.dart';
 import 'house_sheets.dart';
 import 'plan_canvas.dart';
 import 'real_view.dart';
@@ -75,17 +77,30 @@ class HouseScene {
     return HouseScene._(b, v, flat, old);
   }
 
-  HouseScene._(this.building, this.view, this.flat, HouseScene? old)
-    : slices = flat != null
-          ? [HouseSlice(Level('*', '', flat.plan, Rational.zero), flat.wells)]
-          : houseSlices(
-              building,
-              top: _top(building, view),
-              roofs: view.roofs && view.top == null && !view.apart,
-              basements: !view.ground || view.apart || _buried(building, view),
-              inside: view.inside,
-            ) {
-    for (final s in slices) {
+  HouseScene._(this.building, this.view, this.flat, HouseScene? old) {
+    final all = flat != null
+        ? [HouseSlice(Level('*', '', flat!.plan, Rational.zero), flat!.wells)]
+        : houseSlices(
+            building,
+            top: _top(building, view),
+            roofs: view.roofs && view.top == null && !view.apart,
+            inside: view.inside,
+            spread: view.apart,
+          );
+    final whole = !view.ground || view.apart || _buried(building, view);
+    slices = [
+      for (final s in all)
+        if (whole || !s.level.basement) s,
+    ];
+    _sunk = [
+      for (final s in all)
+        if (!slices.contains(s)) s,
+    ];
+    // Le terrain cache le sous-sol, sauf par la trémie de son escalier.
+    buried = open && !view.flat && slices.first.wells.isNotEmpty
+        ? _sunk
+        : const [];
+    for (final s in [...buried, ...slices]) {
       final before = old?.scenes[s.level.id];
       scenes[s.level.id] = Scene3.finish(
         s.level.plan,
@@ -93,21 +108,107 @@ class HouseScene {
         s.wells,
         // Les plafonds sont triés avec le reste : ils cachent ce qui est
         // au-dessus, sauf dans les trémies.
-        view.inside ? [...s.shell, ..._ceilings(s.level)] : s.shell,
+        [...s.shell, ...s.raised, if (view.inside) ..._ceilings(s.level)],
+        s.top,
+        s.depth,
       );
       if (view.inside) scenes[s.level.id]!.ceilings = const [];
     }
+    if (_under.isNotEmpty) {
+      footings = Scene3.finish(Plan.empty, null, const [], _under);
+    }
   }
+
+  /// Fondation, et haut du sous-sol au-dessus du terrain.
+  Scene3? footings;
+
+  /// Terrain fini, dans le repère de la maison.
+  late final double grade = grass ? building.grade : 0;
+
+  /// La fondation s'écarte avec les étages.
+  double get footingsBase => view.apart ? -1.6 : 0;
+
+  /// Montrer une fondation, tant que la vue garde le bas de la maison.
+  bool get _based =>
+      building.foundation != null &&
+      !view.flat &&
+      slices.first.level == building.levels.first;
+
+  static List<Face3> _raise(Iterable<Face3> faces, double dz) => [
+    for (final f in faces)
+      f.withPoints([for (final v in f.points) V3(v.x, v.y, v.z + dz)]),
+  ];
+
+  /// Faces de la fondation, plancher du rez-de-chaussée à zéro.
+  late final List<Face3> _concrete = () {
+    final f = building.foundation;
+    if (f == null || view.flat || (!grass && !_based)) return const <Face3>[];
+    return [
+      ..._raise(
+        f.faces(above: grass ? f.grade.toDouble() : null),
+        building.levels.first.base.toDouble(),
+      ),
+      // Les portes sont à l'étage, pas au sous-sol.
+      if (grass && building.levels.first.basement)
+        for (final l in building.levels.where((l) => !l.basement).take(1))
+          for (final p in doorSteps(l.plan, f.spec.exposed.toDouble()))
+            Face3(
+              FaceKind.wall,
+              p,
+              color: claddings['concrete']!.color,
+              finish: claddings['concrete'],
+            ),
+    ];
+  }();
+
+  /// Haut du sous-sol, laissé hors de terre.
+  late final List<Face3> _cellar = [
+    if (grade < 0) ...[
+      for (final s in _sunk)
+        for (final f in _raise([
+          for (final w in s.level.plan.walls.values)
+            if (s.level.plan.roomsOf(w.id).length < 2)
+              ...wallSkin(s.level.plan, w),
+          ...s.shell,
+        ], s.base))
+          if (betweenHeights(f.points, grade, double.infinity) case final p
+              when p.length > 2)
+            f.withPoints(p),
+      // Derrière ses fenêtres, l'ombre plutôt que l'herbe.
+      if (_sunk.isNotEmpty && buried.isEmpty)
+        for (final p in _pits)
+          Face3(FaceKind.wall, [
+            for (final (x, y) in p) V3(x, y, grade + .01),
+          ], color: 0xFF2C3034),
+    ],
+  ];
+  late final List<Face3> _under = [..._concrete, ..._cellar];
+
+  /// Sous la maison, là où l'herbe s'ouvre.
+  late final List<List<(double, double)>> _pits = [
+    if (grade < 0)
+      for (final level in building.levels.where((l) => !l.basement).take(1))
+        for (final l in outlines(level.plan))
+          if (signedArea(l).signum > 0)
+            for (final t in triangulate(l))
+              [for (final p in t) (p.x.toDouble(), p.y.toDouble())],
+  ];
 
   Iterable<Face3> _ceilings(Level l) sync* {
     final open = building.above(l.id) == null
         ? const <List<(double, double)>>[]
         : stairWells(l.plan);
-    for (final f in floorFaces(l.plan, holes: open)) {
-      final z = l.plan.rooms[f.ref]!.ceilingHeight.toDouble();
-      yield Face3(FaceKind.trim, [
-        for (final p in f.points.reversed) V3(p.x, p.y, z),
-      ], color: 0xFFFAFAF8);
+    final wells = [for (final w in open) column(w)];
+    for (final r in l.plan.rooms.values) {
+      final z = r.ceilingHeight.toDouble();
+      // Morceaux convexes : une pièce en L ne l'est pas.
+      for (final t in triangulate(l.plan.interior(r).points)) {
+        for (final p in outsideAll([
+          for (final q in t.reversed) V3(q.x.toDouble(), q.y.toDouble(), z),
+        ], wells)) {
+          yield Face3(FaceKind.trim, p, color: 0xFFFAFAF8);
+        }
+      }
     }
   }
 
@@ -135,7 +236,11 @@ class HouseScene {
 
   /// Niveaux réunis, quand la vue les met sur un même plan.
   final FlatHouse? flat;
-  final List<HouseSlice> slices;
+  late final List<HouseSlice> slices;
+
+  /// Sous-sols sous le terrain, vus seulement par la trémie de l'escalier.
+  late final List<HouseSlice> buried;
+  late final List<HouseSlice> _sunk;
   final Map<String, Scene3> scenes = {};
 
   /// Réseaux des niveaux affichés, avec la place de chacun.
@@ -153,7 +258,11 @@ class HouseScene {
   /// La maison est ouverte par le dessus : murs avant escamotés.
   bool get open => view.top != null || !view.roofs || view.apart || view.flat;
   bool get grass =>
-      view.inside || (view.ground && !slices.any((s) => s.level.basement));
+      view.inside ||
+      (view.ground &&
+          !slices.any((s) => s.level.basement) &&
+          // Étages écartés : la fondation se montre en entier.
+          !(view.apart && building.foundation != null));
 
   Camera3 fit(double aspect) => Camera3.around(
     [
@@ -164,6 +273,14 @@ class HouseScene {
           baseOf(s) +
               s.level.plan.ceiling.toDouble() +
               (s == slices.last && !open ? 1.2 : 0),
+        ),
+      if (footings != null && !grass)
+        (
+          slices.first.level.plan,
+          footingsBase +
+              slices.first.level.base.toDouble() +
+              building.foundation!.bottom.toDouble(),
+          baseOf(slices.first),
         ),
     ],
     yaw: view.flat ? 0 : -.6,
@@ -209,7 +326,8 @@ class HouseScene {
       last.level.plan,
       closed: view.inside,
       holes: flat == null ? const [] : slices.single.wells,
-      grade: view.inside ? -z : null,
+      grade: grass ? grade - z : null,
+      pits: _pits,
       hidden: open
           ? scenes[last.level.id]!.cutWalls(c.eye - V3(0, 0, z))
           : const {},
@@ -222,12 +340,15 @@ class HouseScene {
   }
 
   late final _others = [
-    for (final s in slices)
+    for (final s in [...buried, ...slices])
       if (s != slices.last) (s.level.plan, s.base - slices.last.base),
   ];
   late final _extra = [
-    for (final s in slices)
+    for (final s in [...buried, ...slices])
       if (s.shell.isNotEmpty) (s.shell, s.base - slices.last.base),
+    if (_concrete.isNotEmpty) (_concrete, -slices.last.base),
+    // Un sous-sol visible par sa trémie est déjà dessiné au complet.
+    if (_cellar.isNotEmpty && buried.isEmpty) (_cellar, -slices.last.base),
   ];
 }
 
@@ -250,6 +371,10 @@ class _HousePageState extends ConsumerState<HousePage>
   RealSubject? _subject;
   Size _size = Size.zero;
   bool _real = false, _wired = false;
+
+  /// Une feuille est ouverte : la maison se tient au-dessus.
+  bool _lifted = false;
+  Rational? _bottom;
   double _zoom = 1;
 
   /// Vue et caméra d'avant la visite.
@@ -451,7 +576,7 @@ class _HousePageState extends ConsumerState<HousePage>
       _doors.toggle(DoorAt(plan, opening, scene.doorBase(on)));
       return;
     }
-    if (item != null && isStairs(item.type)) {
+    if (ref == HouseSlice.fromBelow || (item != null && isStairs(item.type))) {
       final r = walk.routes(c).firstOrNull;
       if (r != null) _go(Glide(c, r.points, end: r.facing));
       return;
@@ -540,9 +665,16 @@ class _HousePageState extends ConsumerState<HousePage>
             : Column(
                 children: [
                   Expanded(child: _stage(context, scene)),
-                  _walking
-                      ? _visitBar(context, scene)
-                      : _bar(context, b, scene),
+                  if (_lifted)
+                    SizedBox(
+                      height:
+                          MediaQuery.sizeOf(context).height * lowSheetShare -
+                          MediaQuery.paddingOf(context).bottom,
+                    )
+                  else
+                    _walking
+                        ? _visitBar(context, scene)
+                        : _bar(context, b, scene),
                 ],
               ),
       ),
@@ -555,6 +687,14 @@ class _HousePageState extends ConsumerState<HousePage>
       builder: (context, box) {
         _size = box.biggest;
         final aspect = _size.shortestSide / _size.longestSide;
+        // La fondation change sous la feuille ouverte : on la garde en vue,
+        // sous le même angle.
+        final bottom = scene.building.foundation?.bottom;
+        if (_lifted && bottom != _bottom && _camera != null) {
+          final c = _camera!;
+          _camera = scene.fit(aspect).copyWith(yaw: c.yaw, pitch: c.pitch);
+        }
+        _bottom = bottom;
         final camera = _camera ??= scene.flat == null && !scene.view.apart
             ? scene.fit(aspect)
             : scene.fill(aspect, _size);
@@ -747,7 +887,8 @@ class _HousePageState extends ConsumerState<HousePage>
                           HouseView(roofs: scene.open, ground: _view.ground),
                         ),
                       ),
-                      if (scene.building.levels.any((x) => x.basement))
+                      if (scene.building.foundation != null ||
+                          scene.building.levels.any((x) => x.basement))
                         IconButton(
                           tooltip: l.showGround,
                           isSelected: _view.ground,
@@ -841,6 +982,28 @@ class _HousePageState extends ConsumerState<HousePage>
     );
   }
 
+  /// Le terrain s'efface pendant le choix : la fondation se voit au complet.
+  Future<void> _foundation(BuildContext context) async {
+    final before = _view;
+    _show(const HouseView(ground: false));
+    await _above(() => showFoundation(context, widget.projectId));
+    if (mounted && _view == const HouseView(ground: false)) _show(before);
+  }
+
+  /// Garde la maison au-dessus de la feuille ouverte par [sheet].
+  Future<void> _above(Future<void> Function() sheet) async {
+    setState(() {
+      _lifted = true;
+      _camera = null;
+    });
+    await sheet();
+    if (!mounted) return;
+    setState(() {
+      _lifted = false;
+      _camera = null;
+    });
+  }
+
   Widget _bar(BuildContext context, ProjectBundle b, HouseScene scene) {
     final l = context.l, building = scene.building;
     final chosen = _view.top ?? building.levels.last.id;
@@ -928,6 +1091,28 @@ class _HousePageState extends ConsumerState<HousePage>
                     label: Text(l.visitHouse),
                   ),
                   FilledButton.tonalIcon(
+                    onPressed: () => _above(
+                      () => showShell(
+                        context,
+                        widget.projectId,
+                        building.levels
+                            .lastWhere(
+                              (x) => x.plan.shell.roof != null,
+                              orElse: () => building.levels.last,
+                            )
+                            .id,
+                        roofOnly: true,
+                      ),
+                    ),
+                    icon: const Icon(Icons.roofing),
+                    label: Text(l.roof),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => _foundation(context),
+                    icon: const Icon(Icons.foundation),
+                    label: Text(l.foundation),
+                  ),
+                  FilledButton.tonalIcon(
                     onPressed: () =>
                         showShell(context, widget.projectId, chosen),
                     icon: const Icon(Icons.format_paint_outlined),
@@ -987,12 +1172,51 @@ class HousePainter extends CustomPainter {
     }
     _sky(canvas, size);
     if (house.grass) _lawn(canvas, size);
+    if (house.buried.isNotEmpty && z > 0) {
+      // Le sous-sol, découpé à l'ouverture de l'escalier.
+      final holes = Path();
+      for (final w in slices.first.wells) {
+        final p = [for (final (x, y) in w) ?camera.project(V3(x, y, 0), size)];
+        if (p.length == w.length) holes.addPolygon(p, true);
+      }
+      canvas
+        ..save()
+        ..clipPath(holes);
+      for (final s in house.buried) {
+        _slice(canvas, size, s, cut: false);
+      }
+      canvas.restore();
+    }
+    // Tout est sous le premier plancher montré : on le peint d'abord.
+    if (house.footings case final f? when z > house.grade) {
+      Scene3Painter(
+        scene: f,
+        camera: camera.copyWith(
+          target: camera.target - V3(0, 0, house.footingsBase),
+        ),
+        selected: const {},
+        accent: const Color(0xFFE0702E),
+        dark: dark,
+        cut: false,
+        backdrop: false,
+      ).paint(canvas, size);
+    }
     for (final i in [
       for (var i = 0; i < own; i++) i,
       for (var i = slices.length - 1; i > own; i--) i,
       own,
     ]) {
-      final s = slices[i];
+      _slice(
+        canvas,
+        size,
+        slices[i],
+        cut: house.open && (house.view.apart || i == slices.length - 1),
+      );
+    }
+    if (networks) _networks(canvas, size);
+  }
+
+  void _slice(Canvas canvas, Size size, HouseSlice s, {required bool cut}) =>
       Scene3Painter(
         scene: house.scenes[s.level.id]!,
         camera: camera.copyWith(
@@ -1001,13 +1225,10 @@ class HousePainter extends CustomPainter {
         selected: const {},
         accent: const Color(0xFFE0702E),
         dark: dark,
-        cut: house.open && (house.view.apart || i == slices.length - 1),
+        cut: cut,
         open: doors?.level(house.doorBase(s)) ?? const {},
         backdrop: false,
       ).paint(canvas, size);
-    }
-    if (networks) _networks(canvas, size);
-  }
 
   void _networks(Canvas canvas, Size size) {
     final f = camera.focal(size) / camera.distance;
@@ -1071,7 +1292,10 @@ class HousePainter extends CustomPainter {
       if (signedArea(o).signum < 0) continue;
       final p = [
         for (final q in o)
-          ?c.project(V3(q.x.toDouble() + .5, q.y.toDouble() + .5, 0), size),
+          ?c.project(
+            V3(q.x.toDouble() + .5, q.y.toDouble() + .5, house.grade),
+            size,
+          ),
       ];
       if (p.length < 3) continue;
       canvas.drawPath(

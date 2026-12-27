@@ -20,7 +20,15 @@ Rational fromDouble(double value, {int decimals = 6}) {
 String encodeRational(Rational r) =>
     r.isInteger ? '${r.numerator}' : '${r.numerator}/${r.denominator}';
 
+///
+/// Longueur et exposant sont bornés : un fichier reçu contenant « 1e2000000 »
+/// bloquerait l'application pendant des minutes.
 Rational decodeRational(String s) {
+  final e = s.lastIndexOf(RegExp('[eE]'));
+  if (s.length > 4096 ||
+      e >= 0 && (int.tryParse(s.substring(e + 1))?.abs() ?? 1000) > 60) {
+    throw const FormatException('Nombre démesuré');
+  }
   final slash = s.indexOf('/');
   if (slash < 0) return Rational.parse(s);
   final den = BigInt.parse(s.substring(slash + 1));

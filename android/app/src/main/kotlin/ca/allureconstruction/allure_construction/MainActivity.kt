@@ -63,7 +63,8 @@ class MainActivity : FlutterActivity() {
             result.error("busy", null, null)
             return
         }
-        if (call.argument<String>("mode") != "guidedPoints") {
+        val mode = call.argument<String>("mode")
+        if (mode != "guidedPoints" && mode != "twoPoints") {
             result.error("unsupported", null, null)
             return
         }
@@ -72,6 +73,7 @@ class MainActivity : FlutterActivity() {
         @Suppress("DEPRECATION")
         startActivityForResult(
             Intent(this, ArMeasureActivity::class.java)
+                .putExtra(ArMeasureActivity.TWO_POINTS, mode == "twoPoints")
                 .putExtra(ArMeasureActivity.LABELS, HashMap(labels))
                 .putExtra(ArMeasureActivity.IMPERIAL, call.argument<Boolean>("imperial") ?: true),
             REQUEST,
@@ -100,15 +102,27 @@ class MainActivity : FlutterActivity() {
                     "device" to deviceName(),
                     "quality" to data.getStringExtra(ArMeasureActivity.QUALITY),
                     "corners" to corners.toList().chunked(2),
+                    "distance" to data.number(ArMeasureActivity.DISTANCE),
+                    "openings" to data.getDoubleArrayExtra(ArMeasureActivity.OPENINGS)
+                        ?.toList().orEmpty().chunked(7).map {
+                            mapOf(
+                                "kind" to if (it[0] == 1.0) "window" else "door",
+                                "a" to it.subList(1, 3).toList(),
+                                "b" to it.subList(3, 5).toList(),
+                                "sill" to it[5],
+                                "height" to it[6],
+                            )
+                        },
                     "returnPoint" to
                         data.getDoubleArrayExtra(ArMeasureActivity.RETURN_POINT)?.toList(),
-                    "height" to
-                        data.getDoubleExtra(ArMeasureActivity.HEIGHT, Double.NaN)
-                            .takeUnless { it.isNaN() },
+                    "height" to data.number(ArMeasureActivity.HEIGHT),
                 ),
             )
         }
     }
+
+    private fun Intent.number(key: String) =
+        getDoubleExtra(key, Double.NaN).takeUnless { it.isNaN() }
 
     private fun deviceName() = "${Build.MANUFACTURER} ${Build.MODEL}"
 

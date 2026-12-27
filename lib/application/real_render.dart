@@ -18,6 +18,7 @@ class RealSubject {
     this.mood = Mood.day,
     this.lights,
     this.grade,
+    this.pits = const [],
     this.open = const {},
   });
   final Plan plan;
@@ -35,6 +36,9 @@ class RealSubject {
   /// Hauteur du terrain; sinon au pied du niveau le plus bas.
   final double? grade;
 
+  /// Sous la maison, l'herbe s'arrête aux murs de fondation.
+  final List<List<(double, double)>> pits;
+
   /// Portes et fenêtres ouvertes, de 0 à 1 (voir [leafRef]). La puce
   /// graphique les déplace; seule l'image calculée les reconstruit.
   final Map<String, double> open;
@@ -48,6 +52,7 @@ class RealSubject {
     mood: mood,
     lights: lights,
     grade: grade,
+    pits: pits,
     open: open,
   );
 
@@ -65,6 +70,7 @@ class RealSubject {
     mood: mood,
     lights: lights,
     grade: grade,
+    pits: pits,
     open: open,
   );
 
@@ -84,6 +90,7 @@ class RealSubject {
       mood == o.mood &&
       lights == o.lights &&
       grade == o.grade &&
+      identical(pits, o.pits) &&
       identical(holes, o.holes) &&
       identical(extra, o.extra) &&
       identical(others, o.others);

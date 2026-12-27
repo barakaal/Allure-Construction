@@ -63,8 +63,20 @@ class _WebPageState extends ConsumerState<WebPage> {
       ..loadRequest(widget.uri);
   }
 
+  /// Rien de la consultation n'est gardé : témoins, cache et stockage du site.
+  static Future<void> _forget(WebViewController web) async {
+    try {
+      await WebViewCookieManager().clearCookies();
+      await web.clearCache();
+      await web.clearLocalStorage();
+    } on Exception {
+      // Vue web déjà fermée par le système : rien d'autre à effacer.
+    }
+  }
+
   @override
   void dispose() {
+    if (_web case final web?) _forget(web);
     _query.dispose();
     super.dispose();
   }

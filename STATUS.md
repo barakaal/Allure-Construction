@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 6 et 3A à 3C écrit; éditeur visuel, maison à plusieurs niveaux, réseaux schématiques et mode réel ajoutés; 3D « dessin » confirmée fluide sur le téléphone du propriétaire, mode réel jamais essayé sur téléphone; essais de mesure AR non commencés (3D et 9).
+Phase actuelle : code des phases 0 à 9 et 3A à 3D écrit; rien n'est publié. Restent, hors code : essais au ruban (3D), relecture des hypothèses (4) et des règles (5) par une personne compétente, contrôle 2D/3D (6) et essais de la phase 9 sur appareils réels (`docs/ESSAIS-APPAREILS.md`), puis accord du propriétaire avant toute publication.
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -519,3 +519,201 @@ Demande du propriétaire : trouver sur Internet les références des réglages; 
 
 ### Prochaine action
 Relever une pièce mesurée au ruban et noter les écarts du scan.
+
+## Session du 2026-12-27 (suite) — sécurité, confidentialité et fin du code de la phase 3
+Demande du propriétaire : commencer la revue de sécurité et de confidentialité, et poursuivre la phase 3 jusqu'à la fin. La PR 2 est fusionnée dans `main`; 3329651 est installé sur le Z Fold.
+
+### Changements
+- **Sécurité** : constats, corrections et points restants dans `docs/SECURITY-PRIVACY.md`. Section « Confidentialité » dans les réglages, avis ARCore sur l'accueil.
+- **Deux points** : distance entre deux points de n'importe quelle surface vue.
+- **Portes et fenêtres** : après la fermeture au coin 1, un coin bas puis le coin haut opposé donnent position, largeur, allège et hauteur. Le point est lu sur les murs déjà relevés : une ouverture vide se vise aussi.
+- **iPhone** : la visée stabilisée, l'aimant sur le coin des murs, le plancher prolongé et les nouveautés ci-dessus rejoignent Android.
+- **Aperçu coté** du relevé, avec ses ouvertures.
+- **Journal d'essais** : longueur au ruban contre valeur brute de la caméra, par appareil et condition; erreurs absolue et relative, tendance, dérive, échecs, partage en CSV. Recaler un côté ou une hauteur y ajoute l'essai.
+
+### Décisions
+- Le journal est gardé dans la table des réglages : aucune migration. Il ne fait pas partie des sauvegardes de projet.
+- Une annulation n'est pas un échec. Le bilan constate des essais; aucun seuil ni aucune précision n'est annoncé.
+- Une ouverture n'est relevée qu'une fois le contour refermé, pour que ses murs ne bougent plus.
+
+### Fichiers
+`trial.dart`, `capture.dart`, `numeric.dart`, `ArMath.kt`, `ArMeasureActivity.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `res/xml/`, `ArMeasureController.swift`, `ScanPlugin.swift`, `scan_bridge.dart`, `scan_page.dart`, `trials_page.dart`, `settings_page.dart`, `home_page.dart`, `web_page.dart`, `file_gateway.dart`, `repository.dart`, `providers.dart`, textes, `ci.yml`; essais `trial_test.dart`, `flow_test.dart`, `repository_test.dart`, `ArMathTest.kt`.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 300 réussis |
+| `flutter test` (application, données, migrations) | 92 réussis, 1 ignoré |
+| Calculs de visée Android (JUnit) | 8 réussis |
+| Écran de mesure Android compilé avec des ébauches d'ARCore | Réussi |
+| Code iPhone, types vérifiés avec le SDK iOS 26.5 sur un Mac | Aucune erreur |
+| Calculs de visée iPhone exécutés sur un Mac | Tous justes |
+| Compilation iPhone sur GitHub | **Jamais faite sur ce code** : la tâche de `main` a été annulée, faute de machine disponible |
+| Contrôle visuel | Accueil, scan, aperçu coté, journal, confidentialité : regardés |
+| Nouvelles mesures avec une vraie caméra, Android ou iPhone | **Non essayées** |
+
+### Prochaine action
+Phase 3D : essais physiques au ruban, notés dans le journal d'essais. La phase 3 n'est pas terminée avant eux.
+
+## Session du 2026-12-27 (suite) — phases 4, 5 et 6
+Demande du propriétaire : installer la version du scan, puis faire les phases 4, 5 et 6 au complet. 3d38bf9 est installé sur le Z Fold, par-dessus la version précédente.
+
+### Changements
+- **Phase 4, calculateurs** (`catalog_more.dart`) : sous-sol (semelles, murs, dalle, granulats, coffrage, enduit, drain), faîtières, noues et larmier, coins et moulures de revêtement, descentes, charpente de terrasse, colle de plancher, rubans et scellants. Sous-sol, bordures de toit et moulures prennent leurs longueurs sur le plan; ils sont proposés, jamais ajoutés d'office.
+- **Phase 4, revue** : `docs/HYPOTHESES.md`, produit à partir du catalogue; un essai échoue s'il est périmé.
+- **Phase 5, règles** : une personne nommée peut consigner sa vérification (édition, référence, dates). La déclaration est affichée comme telle, dans les réglages et le PDF, et peut être retirée.
+- **Phase 5, prix** : historique et origine de chaque prix; demande de prix en CSV à faire remplir par un fournisseur, relue puis confirmée; chaque ligne douteuse est refusée avec sa raison.
+- **Phase 5, PDF** : prix unitaire, date et origine de chaque prix; référentiels avec leur état de validation.
+- **Phase 6** (`dimension_check.dart`) : murs, planchers, ouvertures et ossature remesurés sur les faces 3D puis comparés au plan 2D; accessible sur l'appareil par le menu du plan, « Vérifier 2D et 3D ».
+
+### Décisions
+- Aucune dimension de béton ni de terrasse n'est proposée : elles se lisent sur un plan approuvé. Ces calculs sont « non certifiés ».
+- Aucun calcul ne dépend d'une règle, même vérifiée.
+- Historique et vérifications sont gardés dans la table des réglages : aucune migration. L'historique suit la sauvegarde du projet, les vérifications restent sur l'appareil.
+- Dans un tableau de prix à virgules (anglais), un prix contenant une virgule est refusé plutôt que deviné.
+
+### Erreurs rencontrées et corrigées
+- Noues d'une maison en L introuvables : le toit y est dessiné par deux volumes qui se croisent. Les arêtes sont maintenant cherchées sur la surface visible.
+- Un prix relevé à minuit UTC se serait affiché la veille au Québec : daté à midi.
+- Prix unitaire sous le cent affiché « 0,02 $ » : quatre décimales quand il ne tombe pas au cent.
+
+### Limite connue
+- Toit à plusieurs ailes : les chevrons cachés sous l'aile voisine sont comptés aussi, donc possiblement en trop.
+
+### Fichiers
+Moteur : `catalog_more.dart`, `dimension_check.dart`, `price_list.dart`, `catalog.dart`, `takeoff.dart`, `materials.dart`, `building.dart`, `roof.dart`, `mesh.dart`, `regulation.dart`, `budget.dart`, `csv.dart`, `prices.dart`, `tool/hypotheses.dart`. Application : `repository.dart`, `providers.dart`, `pricing.dart`, `project_export.dart`, `pdf_export.dart`, `purchases_view.dart`, `price_sheet.dart`, `rule_review.dart`, `dimension_sheet.dart`, `settings_page.dart`, `plan_editor_page.dart`, textes. Essais : `catalog_more_test.dart`, `dimension_check_test.dart`, `budget_test.dart`, `materials_test.dart`, `flow_test.dart`, `repository_test.dart`.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 337 réussis |
+| `flutter test` (application, données, migrations) | 98 réussis, 1 ignoré |
+| Correspondance 2D/3D : rectangle, mur partagé, L, biais, ouverture modifiée | Écart sous 0,001 mm; un écart volontaire de 1 mm est détecté |
+| Contrôle visuel | PDF (achats, référentiels), contrôle 2D/3D, vérification de règle, demande de prix, ajout du sous-sol : regardés |
+| Contrôle 2D/3D sur un vrai Android ou un iPhone | **Non essayé** |
+| Relecture des hypothèses ou des règles par un professionnel | **Non faite** |
+
+### Prochaine action
+Essais au ruban (3D) et « Vérifier 2D et 3D » sur le Z Fold; puis phase 9.
+
+## Session du 2026-12-27 (suite) — phase 7
+Demande du propriétaire : installer la version des phases 4 à 6, puis continuer avec les phases 7, 8 et 9. 31fe6c5 est installé sur le Z Fold, par-dessus la version précédente.
+
+### Changements
+- **Chantier** : quatrième onglet du projet. Étapes proposées d'après les matériaux du plan, à cocher, dater, annoter, retirer ou ajouter; matériaux achetés par étape; part du budget déjà achetée. Reprises dans le PDF.
+- **Réunion de deux versions** (`sync.dart`) : chaque appareil compte ses modifications. Une version qui a tout vu remplace l'autre; deux versions qui s'ignorent sont montrées côte à côte et l'utilisateur choisit. Fonctionne avec un simple fichier partagé, à deux appareils ou plus.
+- **Sauvegarde complète** : tous les projets dans un fichier, date de la dernière, restauration.
+- **Révisions** : miniature, surface, et version nommée à la demande.
+
+### Décisions
+- Aucun serveur, compte ni fournisseur : la synchronisation facultative passe par un fichier que l'utilisateur envoie. Une synchronisation automatique demanderait de choisir un service et un budget.
+- L'heure des appareils ne sert jamais à trancher un conflit.
+- Les résultats de calcul ne sont jamais réunis : ils sont refaits à partir du plan.
+- Un projet restauré garde son identité si elle est libre; sinon il s'ajoute comme copie. Rien n'est écrasé.
+- Base de données version 2 : une table s'ajoute (`site_tasks`), aucune donnée existante n'est touchée.
+- L'ordre des étapes est un aide-mémoire, pas une exigence.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| Moteur | 349 réussis |
+| Application, données, migrations | 110 réussis, 1 ignoré |
+| Migration 1 vers 2 | Structure conforme; données d'un projet complet identiques avant et après |
+| Conflits | Plan modifié des deux côtés, suppression contre modification, fichier retouché, 200 séries d'échanges au hasard entre trois appareils |
+| Contrôle visuel | Chantier, réunion, révisions, sauvegarde : regardés |
+| Migration et réunion sur de vrais téléphones | **Non essayées** |
+
+## Session du 2026-12-27 (suite) — phase 8
+### Changements
+- **Idées d'ambiance** (Décor → Idées d'ambiance) : cinq palettes calculées sur l'appareil d'après la surface, les fenêtres et les appareils de chaque pièce. L'essai se voit sur le plan et en 3D sans être enregistré; « Appliquer » fait une seule modification, annulable.
+- **Explications** : chaque choix cite le fait mesuré qui l'a guidé. Constats à part : objets qui se chevauchent, pièce sans luminaire.
+- **IA externe, au choix de l'utilisateur** : l'application prépare une demande à copier, puis relit la réponse collée. Elle n'envoie rien et ne contient aucune clé.
+
+### Décisions
+- Séparation visuel/plan mesuré par construction : une idée ne sait décrire que peinture, plancher et couleurs. `measuredPart` vérifie à chaque application que murs, ouvertures, pièces et objets sont restés identiques.
+- La réponse d'une IA est une donnée non fiable : planchers et couleurs connus seulement, le reste est écarté et compté.
+- La demande numérote les pièces : leurs noms peuvent être personnels.
+- Changer de famille de plancher change la liste de matériaux : c'est dit avant d'appliquer.
+- Aucun service d'IA payant n'est branché; l'interface `IdeaSource` permet d'en ajouter un après accord.
+- Les seuils « peu de lumière » et « petite pièce » sont des usages de décoration, pas des normes.
+
+### Tests réellement exécutés
+Moteur : 7 essais ajoutés. Application : parcours complet (aperçu, abandon, application, annulation, réponse d'IA valide et illisible). Écrans regardés. Aucune IA réelle n'a été interrogée.
+
+## Session du 2026-12-27 (suite) — phase 9
+### Changements
+- **Accessibilité** : `test/app/qa_test.dart`, douze écrans dans quatre configurations. Sélecteur de vue, onglets, choix des réglages et des étages, noms de pièces corrigés pour les grands textes et les écrans étroits.
+- **Performance** : `packages/allure_engine/tool/bench.dart`; ambiances et recherche des objets d'une pièce accélérées.
+- **Sécurité** : `test/data/hostile_test.dart` (900 fichiers abîmés), `PrivacyInfo.xcprivacy`, clé de production lue hors de Git.
+- **Documents** : `docs/AUDIT-REGLES.md` (produit par le code), `docs/GUIDE.md`, `docs/ESSAIS-APPAREILS.md`; sécurité, performance et rapport d'essais à jour.
+
+### Décisions
+- Contraste mesuré par un essai maison : l'outil de Flutter signalait des textes conformes. Un cas volontairement mauvais prouve que l'essai détecte.
+- Aucune publication, aucun compte, aucune clé créés.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. Moteur : 357 réussis. Application, données et migrations : 119 réussis, 1 ignoré (exige une vraie puce graphique).
+- Captures regardées : écrans à 200 %, 320 points, pliable et tablette.
+
+### Non testé
+Appareils réels, lecteurs d'écran, compilation iOS avec la déclaration de confidentialité, signature avec une vraie clé de production, temps de calcul sur téléphone.
+
+### Prochaine étape
+Installer sur le téléphone après accord, puis suivre `docs/ESSAIS-APPAREILS.md`.
+
+## Session du 2026-12-27 (suite) — rendu 3D des maisons à étages
+### Changements
+- **Toits** (`roof.dart`) : le toit du bas s'arrête au volume de l'étage et de tout étage plus haut; les corps d'un même toit ne se traversent plus; un étage du bas aux murs de biais, en partie couvert, reçoit un toit au lieu d'un refus; retour de corniche fermé au coin des pignons.
+- **Étages** (`building.dart`) : dessous fermé sous un porte-à-faux, percé aux trémies; dalle neutre si le toit choisi est impossible; garde-corps d'escalier dessiné au-dessus du plancher suivant; vue éclatée où chaque étage garde son plancher.
+- **Mode croquis** (`scene3d.dart`, `house_page.dart`) : ordre de peinture corrigé, plafonds en L, bandes sombres et jours entre faces supprimés, sous-sol visible par la trémie.
+- **Mode réel** (`mesh.dart`, `real_mesh.dart`, `real_scene.dart`, `tracer.dart`, `real_gpu.dart`) : les faces noyées dans les murs sont dessinées un pixel en retrait; les traits noirs en pointillé aux joints entre étages et entre murs ont disparu.
+- **Essais** : `test/app/houses.dart` (14 maisons difficiles), `house_render_test.dart`, `house_real_test.dart`, `packages/allure_engine/test/storeys_test.dart`.
+
+### Décisions
+- **Quantités corrigées** : rives, débords et surface de toit ne comptent plus ce qui est dans l'étage ou contre son mur. La liste de matériaux d'une maison à étage en retrait peut donc baisser.
+- L'essai du mode croquis lance des rayons et vérifie que la dernière face peinte est bien la plus proche, plutôt que de comparer des images.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. Moteur : 362 réussis. Application, données et migrations : 133 réussis; 15 ignorés sans puce graphique.
+- Avec puce graphique logicielle : `gpu_test.dart` et les 14 maisons de `house_real_test.dart` réussis. Images regardées dans les deux modes.
+
+### Erreurs et limites
+- Un toit à deux versants bas contre un étage garde une pente qui descend en partie vers son mur : l'eau et le solin ne sont pas étudiés.
+- Au premier jet de lumière, avant l'affinage, des murs à l'ombre peuvent paraître noirs.
+- **Non testé** sur téléphone; fluidité non mesurée de nouveau.
+
+### Prochaine étape
+Installer sur le téléphone après accord, puis `docs/ESSAIS-APPAREILS.md`.
+
+## Session du 2026-12-27 (suite) — fondation et toit selon le mode de construction
+### Changements
+- **Moteur** : `foundation.dart` (six modes : sous-sol, vide sanitaire, mur antigel et dalle, dalle monolithique, piliers, pieux vissés), `foundation_takeoff.dart` (béton, coffrage, armature, isolant, drain, excavation, remblai, hiver, membrane contre la glace), `shell.dart` (`FoundationSpec`, `RoofFraming`), `carpentry.dart` (fermes), `structure.dart`, `building.dart`, `structure_takeoff.dart`, `takeoff.dart`, `materials.dart`, `site.dart`, `regulation.dart`.
+- **Interface** : `foundation_sheet.dart` (cartes dessinées, coupe à l'échelle dont on glisse le terrain, la profondeur et le gel, hiver), feuille « Toit » dans `house_sheets.dart`, maison gardée au-dessus de la feuille ouverte (`house_page.dart`).
+- **3D** : terrain à sa vraie hauteur, fondation visible sans le terrain, haut du sous-sol hors de terre, marches devant les portes; armature vue à travers le béton dans la vue Structure.
+- **Mode réel** (`real_mesh.dart`) : l'herbe s'arrête exactement au mur de fondation.
+- **Essais** : `foundation_test.dart`, `foundation_ui_test.dart`, six maisons de plus dans `houses.dart`, deux feuilles de plus dans `qa_test.dart`.
+
+### Décisions
+- Aucune profondeur de gel supposée : elle est demandée, et un avis reste tant qu'elle manque.
+- Nouveaux calculs marqués « non certifié ». Dimensions, jours de protection, foisonnement et largeur de membrane : hypothèses modifiables. Sources sur le gel, l'hiver et la glace lues par extraits seulement; aucune règle activée.
+- Les champs ajoutés au plan sont facultatifs : un ancien plan s'ouvre sans changement et sans migration.
+- Une fondation déjà calculée à la main n'est pas comptée une seconde fois. Sous une dalle, il n'y a plus de solives de plancher; avec des fermes, plus de chevrons ni de solives de plafond.
+- Creuser un sous-sol demande une confirmation et ne modifie pas le rez-de-chaussée.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. Moteur : 374 réussis. Application, données et migrations : 143 réussis; ignorés sans puce graphique.
+- Avec puce graphique logicielle : les 20 maisons de `house_real_test.dart` et `gpu_test.dart` réussis.
+- Volumes refaits à la main pour un vide sanitaire de 10 × 8 m; le béton dessiné en 3D enferme le volume compté pour les modes à murs et à dalle.
+- Images regardées : feuilles, croquis, Structure et mode réel.
+
+### Erreurs et limites
+- Trouvé et corrigé pendant le travail : liseré gris au pied des murs en mode réel, fentes noires aux coins du sous-sol, marches manquantes au-dessus d'un sous-sol, cadrage qui coupait la fondation.
+- Non comptés : semelles intérieures, colonnes, ancrages, noues, dégel du sol, combustible. Terrain supposé plat.
+- Dans une pièce sans fenêtre, un mur peut paraître noir au premier jet de lumière.
+- **Non testé** sur téléphone. Aucun professionnel n'a relu ces calculs.
+
+### Prochaine étape
+Installer sur le Z Fold, puis `docs/ESSAIS-APPAREILS.md`.

@@ -111,7 +111,9 @@ class WebPrice {
 
   /// Jour du relevé, en décembre 2026.
   final int day;
-  DateTime get seen => DateTime.utc(2026, 12, day);
+
+  /// Midi UTC : le même jour partout au Canada, une fois l'heure convertie.
+  DateTime get seen => DateTime.utc(2026, 12, day, 12);
 
   /// Premier et dernier jours de relevé, pour les avis.
   static final String days = () {

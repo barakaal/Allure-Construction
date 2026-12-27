@@ -470,10 +470,22 @@ class Plan {
     return null;
   }
 
-  List<Item> itemsIn(Room r) => [
-    for (final i in items.values)
-      if (locate(i.at, axisPolygon(r)) == Side.inside) i,
-  ];
+  List<Item> itemsIn(Room r) {
+    final poly = axisPolygon(r);
+    final x0 = poly.map((p) => p.x).reduce(minR);
+    final x1 = poly.map((p) => p.x).reduce(maxR);
+    final y0 = poly.map((p) => p.y).reduce(minR);
+    final y1 = poly.map((p) => p.y).reduce(maxR);
+    return [
+      for (final i in items.values)
+        if (i.at.x > x0 &&
+            i.at.x < x1 &&
+            i.at.y > y0 &&
+            i.at.y < y1 &&
+            locate(i.at, poly) == Side.inside)
+          i,
+    ];
+  }
 
   /// Objets des pièces choisies; le plan entier compte aussi ceux posés dehors.
   List<Item> itemsOf(Iterable<Room> chosen) {
@@ -916,6 +928,21 @@ class Plan {
     });
   }
 
+  /// Change d'un coup les apparences : [rooms] donne peinture et plancher,
+  /// [colors] la couleur de chaque objet.
+  Plan restyle(
+    Map<String, ({String? paint, String? floor})> rooms,
+    Map<String, String> colors,
+  ) => _edit((d) {
+    for (final MapEntry(:key, :value) in rooms.entries) {
+      d.rooms[key] = _room(key)
+          .copyWith(paint: value.paint, floor: value.floor);
+    }
+    for (final MapEntry(:key, :value) in colors.entries) {
+      d.items[key] = items[key]!.copyWith(color: () => value);
+    }
+  });
+
   Plan updateShell(Shell shell) {
     final roof = shell.roof;
     if (shell.floorAbove.signum < 0 ||
@@ -924,6 +951,16 @@ class Plan {
         'invalid_dimension',
         'La dimension ne peut pas être négative.',
         'The dimension cannot be negative.',
+      );
+    }
+    if (shell.foundation?.fault case final f?) {
+      throw EngineException(
+        'invalid_dimension',
+        const Bi(
+          'Cette dimension de fondation est impossible.',
+          'This foundation dimension is not possible.',
+        ),
+        field: f,
       );
     }
     return _edit((d) => d.shell = shell);

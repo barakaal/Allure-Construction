@@ -171,7 +171,7 @@ void main() {
       final sheet = item(lists(empty)['drywall']!.line('drywall.sheet'));
       final (w, q) = webPricesFor(sheet, Region.qc, first: Store.bmr).first;
       expect((w.store, w.price), (Store.bmr, '19.98'));
-      expect(q.date, DateTime.utc(2026, 12, 27));
+      expect(q.date, DateTime.utc(2026, 12, 27, 12));
       // Un magasin sans ce produit ne masque pas les autres.
       expect(
         webPricesFor(sheet, Region.qc, first: Store.renoDepot).first.$1.store,

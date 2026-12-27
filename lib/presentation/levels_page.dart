@@ -60,6 +60,13 @@ class _LevelsPageState extends ConsumerState<LevelsPage> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                     child: SegmentedButton<bool>(
+                      direction: choicesDirection(context),
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
                       segments: [
                         ButtonSegment(
                           value: false,

@@ -149,9 +149,12 @@ List<MaterialList> listsOf(
       );
     } else if (stored.any(
       (e) =>
-          e.calculatorId == s.calculatorId &&
+          // Un sous-sol déjà calculé à la main remplace la fondation dessinée.
+          (e.calculatorId == s.calculatorId ||
+              (s.calculatorId == 'foundation_build' &&
+                  e.calculatorId == 'foundation')) &&
           // Une enveloppe calculée sans plan vaut pour toute la maison.
-          (e.planId == row.id || envelopeCalculators.contains(s.calculatorId)),
+          (e.planId == row.id || envelopeCalculators.contains(e.calculatorId)),
     )) {
       continue;
     }

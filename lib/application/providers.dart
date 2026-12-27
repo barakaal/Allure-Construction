@@ -50,6 +50,20 @@ final revisionsProvider = StreamProvider.autoDispose.family(
   (ref, String planId) => ref.watch(repositoryProvider).watchRevisions(planId),
 );
 
+final trialsProvider = StreamProvider.autoDispose(
+  (ref) => ref.watch(repositoryProvider).watchTrials(),
+);
+
+/// Vérifications de règles consignées sur cet appareil.
+final reviewsProvider = StreamProvider.autoDispose(
+  (ref) => ref.watch(repositoryProvider).watchReviews(),
+);
+
+/// Dernière sauvegarde complète partagée.
+final backupProvider = StreamProvider.autoDispose(
+  (ref) => ref.watch(repositoryProvider).watchBackup(),
+);
+
 final fileGatewayProvider = Provider<FileGateway>((_) => const FileGateway());
 
 final scanBridgeProvider = Provider<ScanBridge>((_) => const ScanBridge());

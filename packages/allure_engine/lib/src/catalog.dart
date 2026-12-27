@@ -1,6 +1,7 @@
 import 'package:rational/rational.dart';
 
 import 'calculator.dart';
+import 'catalog_more.dart';
 import 'cutting.dart';
 import 'estimate.dart';
 import 'framing_estimate.dart';
@@ -1640,6 +1641,7 @@ final List<Calculator> catalog = List.unmodifiable([
       );
     },
   ),
+  ...moreCalculators,
 ]);
 
 final Map<String, Calculator> _byId = {for (final c in catalog) c.id: c};
