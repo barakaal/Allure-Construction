@@ -5,6 +5,7 @@ import 'package:allure_construction/data/repository.dart';
 import 'package:allure_construction/platform/scan_bridge.dart';
 import 'package:allure_construction/presentation/plan_panel.dart';
 import 'package:allure_construction/presentation/plan_painter.dart';
+import 'package:allure_construction/presentation/web_page.dart';
 import 'package:allure_engine/allure_engine.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,25 @@ import 'package:material_ui/material_ui.dart';
 import 'harness.dart';
 
 void main() {
+  testWidgets('une référence ouvre sa page officielle dans l’application', (
+    t,
+  ) async {
+    final h = await Harness.start(t);
+    await h.tap(find.byTooltip('Réglages'));
+    await h.tapText('Trouver ma municipalité');
+    expect(find.byType(WebPage), findsOneWidget);
+    expect(find.text('www.quebec.ca'), findsOneWidget);
+    // Sans vue web, comme dans cet essai, le navigateur prend le relais.
+    await h.tapText('Ouvrir dans le navigateur');
+    expect(
+      h.gateway.opened.single.path,
+      '/gouvernement/portrait-quebec/repertoire-municipalites',
+    );
+    await h.tap(find.byTooltip('Fermer'));
+    expect(find.text('Trouver ma municipalité'), findsOneWidget);
+    await h.stop();
+  });
+
   testWidgets('calcul rapide hors ligne puis enregistrement et restauration', (
     t,
   ) async {

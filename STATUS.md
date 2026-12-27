@@ -476,9 +476,41 @@ Demande du propriétaire : « vérifie le scan caméra et améliore-le, parfois 
 | Calculs de visée (JUnit) | 7 réussis |
 | Compilation de l'écran avec des doublures ARCore | Réussie, sauf une annotation antérieure retirée de la copie d'essai |
 | Mesure réelle avec la caméra | **Non essayée** : aucune précision annoncée |
+| Téléphone | 0ca692a installée et ouverte sur le Z Fold par-dessus l'ancienne |
 
 ### Limites
 Les seuils (immobilité, 20 cm, 4 m) sont des choix d'usage à régler sur l'appareil. L'écran iPhone garde l'ancienne visée.
 
 ### Prochaine action
 Installer, puis relever une pièce mesurée au ruban et noter les écarts.
+
+## Session du 2026-12-27 (suite) — références ouvrables
+Demande du propriétaire : trouver sur Internet les références des réglages; un toucher ouvre dans l'application la page où chercher les articles.
+
+### Changements
+- Chaque référence a sa ou ses pages officielles (Légis Québec, CNRC, RBQ, Gouvernement du Québec, Colombie-Britannique), avec édition et date d'effet quand la source les donne. Le statut reste « non vérifiée » : aucun calcul n'en dépend.
+- « Efficacité énergétique » précise maintenant la partie 11 (petits bâtiments d'habitation). La référence de la Colombie-Britannique, déjà citée par la vue Structure, est ajoutée à la liste.
+- Page web dans l'application : adresse visible, recherche d'un article ou d'un mot avec surlignage et compte, retour, recharger, ouvrir dans le navigateur. Pages chiffrées seulement; les PDF vont au navigateur.
+- Dépendance ajoutée : `webview_flutter` 4.14.1 (équipe Flutter, licence BSD à trois clauses). Permission Android `INTERNET` déclarée; aucune donnée du projet n'est envoyée.
+
+### Fichiers
+`regulation.dart`, `text.dart`, `settings_page.dart`, `web_page.dart`, `page_find.dart`, `AndroidManifest.xml`, `pubspec.yaml`, textes; essais `budget_test.dart`, `flow_test.dart`.
+
+### Limites
+- Pages trouvées par un moteur de recherche et lues par extraits : ces sites ne sont pas joignables depuis l'environnement de travail. À ouvrir une à une sur l'appareil.
+- Aucun site ne réunit les guides des fabricants : le lien mène au recueil de produits évalués du CNRC.
+- Les pages de la RBQ se contredisent sur la fin de la période transitoire (octobre 2026 ou 2027) : l'application n'affiche pas de date.
+- L'édition 2012 citée pour le clouage n'a pas été trouvée en ligne : le lien mène à l'édition 2024.
+
+### Tests réellement exécutés
+| Vérification | Résultat |
+|---|---|
+| `flutter analyze` | Aucun problème |
+| `dart test` (moteur) | 296 réussis |
+| `flutter test` (application, données, migrations) | 90 réussis, 1 ignoré |
+| Recherche dans la page (Chromium, page d'essai) | Accents, casse, retour au début, page protégée : conformes |
+| Contrôle visuel | Liste des références et surlignage : regardés |
+| Vue web sur téléphone | **Non essayée** |
+
+### Prochaine action
+Installer, ouvrir chaque lien sur le téléphone, puis relever une pièce au ruban.

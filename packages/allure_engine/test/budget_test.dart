@@ -73,6 +73,17 @@ void main() {
     final now = DateTime.utc(2026, 6);
     for (final r in ruleBook.rules) {
       expect(() => ruleBook.require(r.id, now), throwsCode('rule_not_active'));
+      expect(r.links, isNotEmpty, reason: r.id);
+      for (final k in r.links) {
+        for (final u in [k.url.fr, k.url.en].map(Uri.parse)) {
+          expect(u.scheme, 'https');
+          // Sources publiques officielles seulement.
+          expect(
+            u.host,
+            matches(r'(\.gouv\.qc\.ca|\.canada\.ca|quebec\.ca|\.gov\.bc\.ca)$'),
+          );
+        }
+      }
     }
     RegulatoryRule r({String? reference, DateTime? to}) => RegulatoryRule(
       id: 't',

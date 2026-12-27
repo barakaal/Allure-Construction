@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Allure Scan : caméra demandée seulement à l'ouverture d'une mesure. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Pages officielles des références, ouvertes à la demande. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application

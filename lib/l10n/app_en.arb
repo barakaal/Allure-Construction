@@ -554,5 +554,19 @@
   "scanMagnet": "Magnet: snap to the corner of seen walls",
   "scanTooDark": "Too dark: turn on a light",
   "scanTooFast": "Too fast: move more slowly",
-  "scanTooPlain": "Surface too plain: include furniture, a baseboard or a rug"
+  "scanTooPlain": "Surface too plain: include furniture, a baseboard or a rug",
+  "openInBrowser": "Open in browser",
+  "findInPage": "Find in page",
+  "findHint": "Section or word, e.g. 9.23",
+  "findPrevious": "Previous match",
+  "findNext": "Next match",
+  "findNone": "No match",
+  "pageFailed": "Page unavailable. Check the internet connection.",
+  "reload": "Reload",
+  "ruleEdition": "Edition {name}",
+  "@ruleEdition": {"placeholders": {"name": {"type": "String"}}},
+  "ruleSince": "in force since {date}",
+  "@ruleSince": {"placeholders": {"date": {"type": "String"}}},
+  "rulesRead": "Pages, editions and dates collected on {date}. Tap a reference to open it and search for a section.",
+  "@rulesRead": {"placeholders": {"date": {"type": "String"}}}
 }

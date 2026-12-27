@@ -4,6 +4,9 @@ import 'package:meta/meta.dart';
 @immutable
 class Bi {
   const Bi(this.fr, this.en);
+
+  /// Même texte dans les deux langues.
+  const Bi.same(String text) : fr = text, en = text;
   final String fr;
   final String en;
 

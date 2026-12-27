@@ -770,5 +770,19 @@
   "scanMagnet": "Aimant : se caler sur le coin des murs vus",
   "scanTooDark": "Trop sombre : allumez une lumière",
   "scanTooFast": "Trop vite : bougez plus lentement",
-  "scanTooPlain": "Surface trop unie : visez aussi un meuble, une plinthe ou un tapis"
+  "scanTooPlain": "Surface trop unie : visez aussi un meuble, une plinthe ou un tapis",
+  "openInBrowser": "Ouvrir dans le navigateur",
+  "findInPage": "Chercher dans la page",
+  "findHint": "Article ou mot, ex. 9.23",
+  "findPrevious": "Résultat précédent",
+  "findNext": "Résultat suivant",
+  "findNone": "Aucun résultat",
+  "pageFailed": "Page inaccessible. Vérifiez la connexion Internet.",
+  "reload": "Recharger",
+  "ruleEdition": "Édition {name}",
+  "@ruleEdition": {"placeholders": {"name": {"type": "String"}}},
+  "ruleSince": "en vigueur depuis le {date}",
+  "@ruleSince": {"placeholders": {"date": {"type": "String"}}},
+  "rulesRead": "Pages, éditions et dates relevées le {date}. Touchez une référence pour l’ouvrir et y chercher un article.",
+  "@rulesRead": {"placeholders": {"date": {"type": "String"}}}
 }
