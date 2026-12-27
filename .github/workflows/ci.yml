@@ -69,6 +69,15 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+      # Format exigé par Google Play. Signature d'essai : à remplacer par la clé
+      # d'envoi du propriétaire (store/MARCHE-A-SUIVRE.md).
+      - run: flutter build appbundle --release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: allure-construction-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
   ios:
     # Gratuit tant que le dépôt est public; à revoir s'il devient privé.
     runs-on: macos-latest

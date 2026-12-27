@@ -171,8 +171,8 @@ class Harness {
   }
 
   /// Image de l'écran, pour contrôle à l'œil : `ALLURE_SHOTS=<dossier>`.
-  Future<void> shot(String name) async {
-    final folder = Platform.environment['ALLURE_SHOTS'];
+  Future<void> shot(String name, {String? folder}) async {
+    folder ??= Platform.environment['ALLURE_SHOTS'];
     if (folder == null) return;
     await tester.runAsync(() async {
       final view = tester.binding.renderViews.first;

@@ -1,0 +1,32 @@
+{
+  "google": {
+    "fr-CA": {
+      "titre": "Allure Construction",
+      "courte": "Dessinez la maison, voyez-la en 3D, obtenez la liste de matériaux.",
+      "longue": "Allure Construction réunit le plan, la 3D et la liste de matériaux d’une maison ou d’une rénovation.\n\nDESSINER\n• Pièces au doigt, à la main levée ou par dimensions\n• Portes, fenêtres et meubles à glisser et à agrandir\n• Plusieurs étages, escaliers, toit et fondation\n\nVOIR\n• Vue 3D dessinée, vue réaliste et visite pièce par pièce\n• Vue de la structure : montants, linteaux, solives, chevrons ou fermes\n• Couleurs, planchers et ambiances à essayer\n\nCALCULER\n• Liste de matériaux qui suit chaque modification du plan\n• Pertes, formats d’achat et prix à ajuster soi-même\n• Export en PDF et en CSV, suivi des achats et du chantier\n\nRELEVER\n• Sur les appareils compatibles, la caméra propose les murs d’une pièce. Vérifiez toujours les mesures au ruban : leur précision dépend de l’appareil.\n\nCHEZ VOUS\n• Aucun compte, aucune publicité\n• Vos projets restent sur l’appareil; les calculs se font sans Internet\n\nÀ SAVOIR\nLes quantités et les coûts sont des estimations. L’application ne remplace ni un plan d’architecte ou d’ingénieur, ni la vérification du code et des règlements municipaux. Les calculs de structure, de toit et de fondation ne sont pas certifiés. La recherche de prix et les pages de référence demandent une connexion Internet."
+    },
+    "en-CA": {
+      "titre": "Allure Construction",
+      "courte": "Draw the house, see it in 3D, and get the list of materials.",
+      "longue": "Allure Construction brings together the plan, the 3D view and the list of materials for a house or a renovation.\n\nDRAW\n• Rooms by finger, freehand or by dimensions\n• Doors, windows and furniture you can drag and resize\n• Several storeys, stairs, roof and foundation\n\nSEE\n• Drawn 3D view, realistic view and room-by-room walkthrough\n• Structure view: studs, headers, joists, rafters or trusses\n• Colours, floors and moods to try\n\nCALCULATE\n• A list of materials that follows every change to the plan\n• Waste, package sizes and prices you can adjust\n• PDF and CSV export, purchase and site tracking\n\nSURVEY\n• On compatible devices, the camera suggests the walls of a room. Always check measurements with a tape: accuracy depends on the device.\n\nYOURS\n• No account, no advertising\n• Your projects stay on the device; calculations work offline\n\nGOOD TO KNOW\nQuantities and costs are estimates. The app does not replace an architect’s or engineer’s plan, nor a check of the building code and municipal by-laws. Structure, roof and foundation calculations are not certified. Price search and reference pages need an Internet connection."
+    }
+  },
+  "apple": {
+    "fr-CA": {
+      "nom": "Allure Construction",
+      "sous_titre": "Plan, 3D et matériaux",
+      "mots_cles": "métré,rénovation,maison,charpente,toit,fondation,peinture,plancher,décoration,estimation",
+      "promotion": "Dessinez du doigt, visitez la maison en 3D et suivez les quantités, même sans Internet.",
+      "description": "Allure Construction réunit le plan, la 3D et la liste de matériaux d’une maison ou d’une rénovation.\n\nDESSINER\n• Pièces au doigt, à la main levée ou par dimensions\n• Portes, fenêtres et meubles à glisser et à agrandir\n• Plusieurs étages, escaliers, toit et fondation\n\nVOIR\n• Vue 3D dessinée, vue réaliste et visite pièce par pièce\n• Vue de la structure : montants, linteaux, solives, chevrons ou fermes\n• Couleurs, planchers et ambiances à essayer\n\nCALCULER\n• Liste de matériaux qui suit chaque modification du plan\n• Pertes, formats d’achat et prix à ajuster soi-même\n• Export en PDF et en CSV, suivi des achats et du chantier\n\nRELEVER\n• Sur les appareils compatibles, la caméra propose les murs d’une pièce. Vérifiez toujours les mesures au ruban : leur précision dépend de l’appareil.\n\nCHEZ VOUS\n• Aucun compte, aucune publicité\n• Vos projets restent sur l’appareil; les calculs se font sans Internet\n\nÀ SAVOIR\nLes quantités et les coûts sont des estimations. L’application ne remplace ni un plan d’architecte ou d’ingénieur, ni la vérification du code et des règlements municipaux. Les calculs de structure, de toit et de fondation ne sont pas certifiés. La recherche de prix et les pages de référence demandent une connexion Internet.",
+      "nouveautes": "Première version."
+    },
+    "en-CA": {
+      "nom": "Allure Construction",
+      "sous_titre": "Plans, 3D and materials",
+      "mots_cles": "takeoff,renovation,house,framing,roof,foundation,paint,flooring,decor,estimate,floor plan",
+      "promotion": "Draw with your finger, walk through the house in 3D and keep track of quantities, even offline.",
+      "description": "Allure Construction brings together the plan, the 3D view and the list of materials for a house or a renovation.\n\nDRAW\n• Rooms by finger, freehand or by dimensions\n• Doors, windows and furniture you can drag and resize\n• Several storeys, stairs, roof and foundation\n\nSEE\n• Drawn 3D view, realistic view and room-by-room walkthrough\n• Structure view: studs, headers, joists, rafters or trusses\n• Colours, floors and moods to try\n\nCALCULATE\n• A list of materials that follows every change to the plan\n• Waste, package sizes and prices you can adjust\n• PDF and CSV export, purchase and site tracking\n\nSURVEY\n• On compatible devices, the camera suggests the walls of a room. Always check measurements with a tape: accuracy depends on the device.\n\nYOURS\n• No account, no advertising\n• Your projects stay on the device; calculations work offline\n\nGOOD TO KNOW\nQuantities and costs are estimates. The app does not replace an architect’s or engineer’s plan, nor a check of the building code and municipal by-laws. Structure, roof and foundation calculations are not certified. Price search and reference pages need an Internet connection.",
+      "nouveautes": "First release."
+    }
+  }
+}

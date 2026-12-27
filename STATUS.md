@@ -1,5 +1,5 @@
 # État du projet
-Phase actuelle : code des phases 0 à 9 et 3A à 3D écrit; rien n'est publié. Restent, hors code : essais au ruban (3D), relecture des hypothèses (4) et des règles (5) par une personne compétente, contrôle 2D/3D (6) et essais de la phase 9 sur appareils réels (`docs/ESSAIS-APPAREILS.md`), puis accord du propriétaire avant toute publication.
+Phase actuelle : code des phases 0 à 9 et 3A à 3D écrit; dossiers des magasins préparés dans `store/`; rien n'est publié. Restent, hors code : essais au ruban (3D), relecture des hypothèses (4) et des règles (5) par une personne compétente, contrôle 2D/3D (6) et essais de la phase 9 sur appareils réels (`docs/ESSAIS-APPAREILS.md`), puis accord du propriétaire avant toute publication.
 Nom choisi : Allure Construction; disponibilité commerciale non vérifiée. Références réglementaires à vérifier avant activation.
 ## Journal
 - Décisions initiales : Flutter, moteur Dart pur, local-first, quantités prioritaires.
@@ -717,3 +717,27 @@ Installer sur le téléphone après accord, puis `docs/ESSAIS-APPAREILS.md`.
 
 ### Prochaine étape
 Installer sur le Z Fold, puis `docs/ESSAIS-APPAREILS.md`.
+
+## Session du 2026-12-27 (suite) — dossiers pour Google Play et l'App Store
+### Changements
+- **`store/`** : fiches français et anglais (`textes/fiches.json`), page de confidentialité à compléter, réponses aux formulaires, marche à suivre.
+- **Images** : `test/app/store_shots_test.dart` (sept écrans, trois tailles, deux langues, maison fictive), `tool/store/graphics.py` (icône, bannières). Les images ne sont pas dans Git.
+- **CI** : paquet `.aab` exigé par Google Play, signé pour les essais seulement.
+- **Version** 1.0.0+2; exemption de chiffrement déclarée pour Apple (HTTPS du système seulement).
+- **Mode réel** (`real_gpu.dart`) : vu du dehors, l'intérieur caché sous un toit ne compte plus dans l'exposition. La façade au soleil et le toit gardent leur teinte. En entrant dans une pièce, la vue d'avant tient jusqu'à la nouvelle lumière : la pièce n'apparaît plus un instant sans plafond. La barre d'attente ne fait plus redessiner la scène.
+
+### Décisions
+- ARCore recueille des identifiants et des diagnostics : à déclarer à Google, même si l'application n'envoie rien.
+- Aucun compte créé, aucun paiement, aucune page mise en ligne, rien envoyé aux magasins.
+
+### Tests réellement exécutés
+- `flutter analyze` : aucun problème. Moteur : 374 réussis. Application, données et migrations, hors maisons dessinées : 123 réussis, 7 ignorés sans puce graphique, avant le dernier réglage de l'exposition; la CI les refait.
+- Fiches : longueurs mesurées, toutes sous les limites. Captures regardées.
+
+### Erreurs et limites
+- Clé d'envoi Google Play : **pas créée**.
+- Captures faites par le moteur d'essai, pas sur un appareil; celles d'Apple utilisent Roboto au lieu de la police du système.
+- À fournir par le propriétaire : éditeur, courriel, adresse de la page de confidentialité, logo plus grand, vérification du nom. Le lien vers la page manque encore dans l'application.
+
+### Prochaine étape
+Compléter ces renseignements, créer la clé d'envoi, puis test fermé Google Play.
