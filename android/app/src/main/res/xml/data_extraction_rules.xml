@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 et plus. Seuls les projets sont sauvegardés, et dans le compte
+     Google seulement si la sauvegarde y est chiffrée par le verrouillage de
+     l'appareil. Les traces de navigation des références sont exclues. -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="root" path="app_flutter/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="root" path="app_flutter/" />
+    </device-transfer>
+</data-extraction-rules>

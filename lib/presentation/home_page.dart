@@ -73,9 +73,9 @@ class _Projects extends ConsumerWidget {
   Future<void> _import(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     final l = context.l;
-    final bytes = await ref.read(fileGatewayProvider).pick();
-    if (bytes == null) return;
     try {
+      final bytes = await ref.read(fileGatewayProvider).pick();
+      if (bytes == null) return;
       final json = jsonDecode(utf8.decode(bytes));
       if (json is! Map) throw const FormatException();
       final id = await ref

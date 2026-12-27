@@ -37,9 +37,17 @@ class FileGateway {
     }
   }
 
-  /// Contenu du fichier choisi, ou null si l'utilisateur annule.
+  /// Taille maximale d'une sauvegarde relue, en octets.
+  static const maxBytes = 64 * 1024 * 1024;
+
+  /// Contenu du fichier choisi, ou null si l'utilisateur annule. Un fichier
+  /// démesuré est refusé avant d'être chargé en mémoire.
   Future<Uint8List?> pick() async {
     final f = await FilePicker.pickFile();
-    return f?.readAsBytes();
+    if (f == null) return null;
+    if ((await f.length() ?? 0) > maxBytes) {
+      throw const FormatException('Fichier trop volumineux');
+    }
+    return f.readAsBytes();
   }
 }
